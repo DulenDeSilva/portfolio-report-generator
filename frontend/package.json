@@ -1,0 +1,9 @@
+{
+  "name": "@prg/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React UI (to be scaffolded with Vite): upload → params → generate → download.",
+  "scripts": {
+    "placeholder": "echo \"frontend not scaffolded yet\""
+  }
+}

@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build output
+dist/
+build/
+**/dist/
+**/build/
+*.tsbuildinfo
+
+# Test / coverage
+coverage/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# --- Client data (do NOT commit real financial data) ---
+# Real master uploads and generated reports stay local only.
+*.xlsx
+*.xls
+*.xlsm
+/samples/*
+!/samples/.gitkeep
+!/samples/README.md
+/output/
