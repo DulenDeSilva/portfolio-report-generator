@@ -11,6 +11,20 @@ export async function renderMaturityWiseExcel(
   report: MaturityWiseReport,
   outputPath: string,
 ): Promise<void> {
+  const wb = buildMaturityWiseWorkbook(report);
+  await wb.xlsx.writeFile(outputPath);
+}
+
+/** Render the report to an in-memory .xlsx buffer (for HTTP download). */
+export async function renderMaturityWiseExcelBuffer(
+  report: MaturityWiseReport,
+): Promise<Buffer> {
+  const wb = buildMaturityWiseWorkbook(report);
+  const data = await wb.xlsx.writeBuffer();
+  return Buffer.from(data as ArrayBuffer);
+}
+
+export function buildMaturityWiseWorkbook(report: MaturityWiseReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Maturity Date wise", {
     pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
@@ -114,7 +128,7 @@ export async function renderMaturityWiseExcel(
   // Page marker.
   ws.getCell(r + 1, 10).value = `Page - ${report.pageNumber}`;
 
-  await wb.xlsx.writeFile(outputPath);
+  return wb;
 }
 
 function writeFooterRow(

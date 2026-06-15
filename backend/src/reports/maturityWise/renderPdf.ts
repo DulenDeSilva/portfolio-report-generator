@@ -1,25 +1,28 @@
 import PDFDocument from "pdfkit";
 import { createWriteStream } from "node:fs";
+import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
 import { formatDate } from "../shared/dates.js";
 import type { MaturityWiseReport } from "./types.js";
 
 type PdfDoc = InstanceType<typeof PDFDocument>;
 
-const MARGIN = 30;
+const MARGIN = 28;
 const BLUE = "#1F4E78";
 
+// Column widths sum to ~531pt, fitting A4 portrait content width
+// (595.28pt - 2*28pt margin = 539.28pt).
 const COLS = [
-  { key: "fileNo", label: "FILE NO", w: 38, align: "left" as const },
-  { key: "institution", label: "INSTITUTION", w: 92, align: "left" as const },
-  { key: "type", label: "TYPE", w: 70, align: "left" as const },
-  { key: "amount", label: "AMOUNT (Rs)", w: 92, align: "right" as const },
-  { key: "rate", label: "RATE%", w: 36, align: "right" as const },
-  { key: "period", label: "PERIOD", w: 50, align: "left" as const },
-  { key: "start", label: "START", w: 58, align: "left" as const },
-  { key: "maturity", label: "MATURITY", w: 58, align: "left" as const },
-  { key: "year", label: "YEAR", w: 34, align: "center" as const },
-  { key: "subtotal", label: "SUBTOTAL (Rs)", w: 96, align: "right" as const },
+  { key: "fileNo", label: "FILE NO", w: 30, align: "left" as const },
+  { key: "institution", label: "INSTITUTION", w: 78, align: "left" as const },
+  { key: "type", label: "TYPE", w: 56, align: "left" as const },
+  { key: "amount", label: "AMOUNT (Rs)", w: 82, align: "right" as const },
+  { key: "rate", label: "RATE%", w: 30, align: "right" as const },
+  { key: "period", label: "PERIOD", w: 44, align: "left" as const },
+  { key: "start", label: "START", w: 50, align: "left" as const },
+  { key: "maturity", label: "MATURITY", w: 50, align: "left" as const },
+  { key: "year", label: "YEAR", w: 30, align: "center" as const },
+  { key: "subtotal", label: "SUBTOTAL (Rs)", w: 81, align: "right" as const },
 ];
 
 const TABLE_W = COLS.reduce((s, c) => s + c.w, 0);
@@ -28,10 +31,32 @@ export async function renderMaturityWisePdf(
   report: MaturityWiseReport,
   outputPath: string,
 ): Promise<void> {
+  const stream = createWriteStream(outputPath);
+  await renderMaturityWisePdfToStream(report, stream);
+}
+
+/** Render the report PDF into an in-memory buffer (for HTTP download). */
+export async function renderMaturityWisePdfBuffer(
+  report: MaturityWiseReport,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  const collector = new Writable({
+    write(chunk, _enc, cb) {
+      chunks.push(Buffer.from(chunk));
+      cb();
+    },
+  });
+  await renderMaturityWisePdfToStream(report, collector);
+  return Buffer.concat(chunks);
+}
+
+export async function renderMaturityWisePdfToStream(
+  report: MaturityWiseReport,
+  stream: NodeJS.WritableStream,
+): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    // Landscape A4 to fit all columns comfortably.
-    const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: MARGIN });
-    const stream = createWriteStream(outputPath);
+    // A4 portrait — the report slots into the annual report as a portrait page.
+    const doc = new PDFDocument({ size: "A4", layout: "portrait", margin: MARGIN });
     doc.pipe(stream);
 
     drawHeader(doc, report);
