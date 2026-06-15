@@ -9,14 +9,18 @@
     "dev": "tsx watch src/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "inspect:master": "tsx src/cli/inspectMaster.ts"
+    "inspect:master": "tsx src/cli/inspectMaster.ts",
+    "generate:schedule-c3": "tsx src/cli/generateScheduleC3.ts",
+    "generate:maturity-wise": "tsx src/cli/generateMaturityWise.ts"
   },
   "dependencies": {
     "decimal.js": "^10.4.3",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "pdfkit": "^0.15.0"
   },
   "devDependencies": {
     "@types/node": "^20.14.2",
+    "@types/pdfkit": "^0.13.4",
     "tsx": "^4.15.6",
     "typescript": "^5.4.5",
     "vitest": "^1.6.0"

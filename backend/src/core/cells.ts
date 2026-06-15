@@ -8,7 +8,7 @@ export function rawValue(value: ExcelJS.CellValue | undefined): number | string 
   if (value === null || value === undefined) return null;
   if (value instanceof Date) return value;
   if (typeof value === "object") {
-    const v = value as Record<string, unknown>;
+    const v = value as unknown as Record<string, unknown>;
     if ("result" in v) return rawValue(v.result as ExcelJS.CellValue);
     if ("richText" in v && Array.isArray(v.richText)) {
       return (v.richText as Array<{ text?: string }>).map((t) => t.text ?? "").join("");

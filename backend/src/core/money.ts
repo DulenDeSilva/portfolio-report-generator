@@ -1,4 +1,4 @@
-import Decimal from "decimal.js";
+import { Decimal } from "decimal.js";
 
 // Money is handled with decimal.js to avoid binary float drift. All portfolio
 // amounts are in Sri Lankan Rupees (Rs) with 2 decimal places.
