@@ -3,6 +3,7 @@ import { asDate, asNumber, asString } from "./cells.js";
 import { money } from "./money.js";
 import {
   type BlockSubtotal,
+  type ComparisonPeriod,
   type CouponRule,
   type Holding,
   type MasterPortfolio,
@@ -68,8 +69,13 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
   const holdings: Holding[] = [];
   const sections: SectionSummary[] = [];
   const blockSubtotals: BlockSubtotal[] = [];
-  const summary: PortfolioSummary = {};
+  const summary: PortfolioSummary = { comparisons: [] };
   const couponRules: CouponRule[] = [];
+
+  // Comparison columns: U (21) = prior month, X (24) = prior year; labels in
+  // V (22) and Y (25), found on the "Total Investments" row.
+  const priorMonth: ComparisonPeriod = { label: "" };
+  const priorYear: ComparisonPeriod = { label: "" };
 
   let entity = "";
   let asAtLabel = "";
@@ -130,9 +136,18 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
       continue;
     }
 
+    // Comparison columns on summary rows.
+    const uNum = asNumber(row.getCell(21).value); // U prior-month value
+    const xNum = asNumber(row.getCell(24).value); // X prior-year value
+
     // Bottom summary rows.
     if (/total\s+investments/i.test(b)) {
       summary.totalInvestments = money(fNum);
+      // Period labels live on this row (cols V and Y).
+      priorMonth.label = asString(row.getCell(22).value);
+      priorYear.label = asString(row.getCell(25).value);
+      if (uNum !== undefined) priorMonth.totalInvestments = money(uNum);
+      if (xNum !== undefined) priorYear.totalInvestments = money(xNum);
       continue;
     }
     if (/sub\s*total/i.test(a) || /sub\s*total/i.test(b)) {
@@ -141,14 +156,20 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
     }
     if (/savings\s+a\/c/i.test(b)) {
       summary.savings = money(fNum);
+      if (uNum !== undefined) priorMonth.savings = money(uNum);
+      if (xNum !== undefined) priorYear.savings = money(xNum);
       continue;
     }
     if (/loans\s+to\s+members/i.test(b)) {
       summary.loans = money(fNum);
+      if (uNum !== undefined) priorMonth.loans = money(uNum);
+      if (xNum !== undefined) priorYear.loans = money(xNum);
       continue;
     }
     if (/total\s+portfolio/i.test(a) || /total\s+portfolio/i.test(b)) {
       summary.totalPortfolio = money(fNum);
+      if (uNum !== undefined) priorMonth.totalPortfolio = money(uNum);
+      if (xNum !== undefined) priorYear.totalPortfolio = money(xNum);
       continue;
     }
 
@@ -184,6 +205,13 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
     // Everything else (blank rows, stray notes) is ignored.
   }
 
+  for (const cmp of [priorMonth, priorYear]) {
+    if (cmp.label) {
+      cmp.date = parseDottedDate(cmp.label);
+      summary.comparisons.push(cmp);
+    }
+  }
+
   return {
     entity,
     asAtLabel,
@@ -214,6 +242,13 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
     pendingSubtotals = [];
     sectionIdx += 1;
   }
+}
+
+/** Parse a label like "as at 31.12.2025" or "31.12.2025" into a UTC date. */
+function parseDottedDate(label: string): Date | undefined {
+  const m = label.match(/(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})/);
+  if (!m) return undefined;
+  return new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
 }
 
 function parseAsAtDate(label: string): Date | undefined {

@@ -35,6 +35,7 @@ function buildMaster(overrides: Partial<MasterPortfolio> = {}): MasterPortfolio 
       subTotal: money("160"),
       loans: money("40"),
       totalPortfolio: money("200"),
+      comparisons: [],
     },
     ...overrides,
   };

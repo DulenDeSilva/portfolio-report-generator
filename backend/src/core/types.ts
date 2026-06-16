@@ -54,12 +54,25 @@ export interface SectionSummary {
   sourceRow: number;
 }
 
+/** A prior-period snapshot captured from the master's comparison columns. */
+export interface ComparisonPeriod {
+  /** Raw label, e.g. "as at 31.12.2025". */
+  label: string;
+  date?: Date;
+  totalInvestments?: Money;
+  savings?: Money;
+  loans?: Money;
+  totalPortfolio?: Money;
+}
+
 export interface PortfolioSummary {
   totalInvestments?: Money;
   savings?: Money;
   subTotal?: Money;
   loans?: Money;
   totalPortfolio?: Money;
+  /** Prior-period comparison snapshots (master cols U, X). Newest first. */
+  comparisons: ComparisonPeriod[];
 }
 
 export interface CouponRule {
