@@ -16,6 +16,7 @@
     "generate:maturity-wise": "tsx src/cli/generateMaturityWise.ts"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.0.0",
     "cors": "^2.8.5",
     "decimal.js": "^10.4.3",
     "exceljs": "^4.4.0",

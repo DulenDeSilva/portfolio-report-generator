@@ -22,6 +22,69 @@ export interface PreviewResult {
 
 export type ReportFormat = "pdf" | "xlsx";
 
+export type ReportId =
+  | "maturity-wise"
+  | "schedule-c4"
+  | "schedule-c5"
+  | "schedule-c6"
+  | "schedule-c6i"
+  | "schedule-h";
+
+export interface ReportMeta {
+  id: ReportId;
+  label: string;
+  description: string;
+  defaultPage: number;
+  supportsPreview: boolean;
+  supportsRatings?: boolean;
+}
+
+export const REPORTS: ReportMeta[] = [
+  {
+    id: "maturity-wise",
+    label: "Maturity Date wise",
+    description: "All holdings sorted by maturity date, grouped by year.",
+    defaultPage: 22,
+    supportsPreview: true,
+  },
+  {
+    id: "schedule-c4",
+    label: "Schedule C4 — Period wise",
+    description: "Total investments by maturity year plus loans comparison.",
+    defaultPage: 23,
+    supportsPreview: false,
+  },
+  {
+    id: "schedule-c5",
+    label: "Schedule C5 — FDs by institution",
+    description: "Fixed deposits grouped by bank with share of total FDs.",
+    defaultPage: 24,
+    supportsPreview: false,
+    supportsRatings: true,
+  },
+  {
+    id: "schedule-c6",
+    label: "Schedule C6 — Debentures by institution",
+    description: "Debentures grouped by bank with share of total.",
+    defaultPage: 25,
+    supportsPreview: false,
+  },
+  {
+    id: "schedule-c6i",
+    label: "Schedule C6i — Debenture maturities",
+    description: "Debenture holdings by maturity year with profile chart.",
+    defaultPage: 26,
+    supportsPreview: false,
+  },
+  {
+    id: "schedule-h",
+    label: "Schedule H — Portfolio breakdown",
+    description: "Government vs commercial institutions with percentage splits.",
+    defaultPage: 31,
+    supportsPreview: false,
+  },
+];
+
 export async function previewMaturityWise(
   file: File,
   pageNumber: number,
@@ -41,16 +104,19 @@ export async function previewMaturityWise(
   return res.json();
 }
 
-export async function generateMaturityWise(
+export async function generateReport(
+  reportId: ReportId,
   file: File,
   pageNumber: number,
   format: ReportFormat,
+  extras?: { ratingsJson?: string },
 ): Promise<{ blob: Blob; filename: string }> {
   const form = new FormData();
   form.append("master", file);
   form.append("pageNumber", String(pageNumber));
+  if (extras?.ratingsJson) form.append("ratings", extras.ratingsJson);
 
-  const res = await fetch(`/api/reports/maturity-wise?format=${format}`, {
+  const res = await fetch(`/api/reports/${reportId}?format=${format}`, {
     method: "POST",
     body: form,
   });
@@ -60,8 +126,19 @@ export async function generateMaturityWise(
   }
 
   const blob = await res.blob();
-  const filename = format === "xlsx" ? "Maturity-Date-Wise.xlsx" : "Maturity-Date-Wise.pdf";
+  const meta = REPORTS.find((r) => r.id === reportId)!;
+  const ext = format === "xlsx" ? "xlsx" : "pdf";
+  const filename = `${meta.label.replace(/[^a-z0-9]+/gi, "-")}.${ext}`;
   return { blob, filename };
+}
+
+/** @deprecated use generateReport */
+export async function generateMaturityWise(
+  file: File,
+  pageNumber: number,
+  format: ReportFormat,
+): Promise<{ blob: Blob; filename: string }> {
+  return generateReport("maturity-wise", file, pageNumber, format);
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {

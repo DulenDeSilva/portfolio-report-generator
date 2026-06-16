@@ -9,6 +9,7 @@ import {
   renderMaturityWiseExcelBuffer,
   renderMaturityWisePdfBuffer,
 } from "../reports/maturityWise/index.js";
+import { registerScheduleRoutes } from "./reports.js";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
 
@@ -31,6 +32,8 @@ export function createServer() {
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", service: "portfolio-report-generator" });
   });
+
+  registerScheduleRoutes(app, upload, loadMaster);
 
   /**
    * Preview: parse + reconcile the uploaded master and return summary JSON

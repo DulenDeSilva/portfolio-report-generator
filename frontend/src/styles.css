@@ -25,7 +25,7 @@ body {
 }
 
 .page {
-  max-width: 760px;
+  max-width: 820px;
   margin: 0 auto;
   padding: 32px 20px 48px;
 }
@@ -119,6 +119,30 @@ body {
   border: 1px solid var(--line);
   border-radius: 8px;
   font-size: 15px;
+}
+
+.field select,
+.field textarea {
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.report-picker select {
+  min-width: 280px;
+}
+
+.ratings-field {
+  margin-bottom: 8px;
+}
+
+.ratings-field textarea {
+  width: 100%;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  resize: vertical;
 }
 
 .actions {

@@ -1,22 +1,37 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
+  REPORTS,
   type PreviewResult,
   type ReportFormat,
+  type ReportId,
   downloadBlob,
-  generateMaturityWise,
+  generateReport,
   previewMaturityWise,
 } from "./api.js";
 
 type Status = { kind: "idle" | "loading" | "error" | "ready"; message?: string };
 
+const DEFAULT_RATINGS = `{
+  "Seylan Bank": { "prior": "A+", "current": "A+" },
+  "Bank of Ceylon": { "prior": "AA-", "current": "AA-" },
+  "National Savings Bank": { "prior": "A", "current": "A" },
+  "National Development Bank": { "prior": "A", "current": "A" },
+  "DFCC Bank": { "prior": "A", "current": "A" },
+  "People's Bank": { "prior": "AA-", "current": "AA-" }
+}`;
+
 export function App() {
   const [file, setFile] = useState<File | null>(null);
+  const [reportId, setReportId] = useState<ReportId>("maturity-wise");
   const [pageNumber, setPageNumber] = useState(22);
+  const [ratingsJson, setRatingsJson] = useState(DEFAULT_RATINGS);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [busyFormat, setBusyFormat] = useState<ReportFormat | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const report = useMemo(() => REPORTS.find((r) => r.id === reportId)!, [reportId]);
 
   const onSelectFile = useCallback((f: File | null) => {
     setFile(f);
@@ -37,8 +52,16 @@ export function App() {
     [onSelectFile],
   );
 
+  const onReportChange = useCallback((id: ReportId) => {
+    const meta = REPORTS.find((r) => r.id === id)!;
+    setReportId(id);
+    setPageNumber(meta.defaultPage);
+    setPreview(null);
+    setStatus({ kind: "idle" });
+  }, []);
+
   const runPreview = useCallback(async () => {
-    if (!file) return;
+    if (!file || !report.supportsPreview) return;
     setStatus({ kind: "loading", message: "Parsing and reconciling…" });
     try {
       const result = await previewMaturityWise(file, pageNumber);
@@ -48,7 +71,7 @@ export function App() {
       setPreview(null);
       setStatus({ kind: "error", message: err instanceof Error ? err.message : String(err) });
     }
-  }, [file, pageNumber]);
+  }, [file, pageNumber, report.supportsPreview]);
 
   const runDownload = useCallback(
     async (format: ReportFormat) => {
@@ -56,7 +79,15 @@ export function App() {
       setBusyFormat(format);
       setStatus({ kind: "loading", message: `Generating ${format.toUpperCase()}…` });
       try {
-        const { blob, filename } = await generateMaturityWise(file, pageNumber, format);
+        const extras =
+          report.supportsRatings && ratingsJson.trim() ? { ratingsJson: ratingsJson.trim() } : undefined;
+        const { blob, filename } = await generateReport(
+          reportId,
+          file,
+          pageNumber,
+          format,
+          extras,
+        );
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
       } catch (err) {
@@ -65,7 +96,7 @@ export function App() {
         setBusyFormat(null);
       }
     },
-    [file, pageNumber],
+    [file, pageNumber, report.supportsRatings, ratingsJson, reportId],
   );
 
   return (
@@ -76,10 +107,19 @@ export function App() {
       </header>
 
       <main className="card">
-        <h2>Maturity Date wise report</h2>
-        <p className="muted">
-          Upload the master investment portfolio workbook to generate the report (PDF or Excel).
-        </p>
+        <h2>{report.label}</h2>
+        <p className="muted">{report.description}</p>
+
+        <label className="field report-picker">
+          <span>Report</span>
+          <select value={reportId} onChange={(e) => onReportChange(e.target.value as ReportId)}>
+            {REPORTS.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <div
           className={`dropzone${dragging ? " dragging" : ""}${file ? " has-file" : ""}`}
@@ -117,6 +157,18 @@ export function App() {
           )}
         </div>
 
+        {report.supportsRatings && (
+          <label className="field ratings-field">
+            <span>Credit ratings (JSON, optional)</span>
+            <textarea
+              value={ratingsJson}
+              onChange={(e) => setRatingsJson(e.target.value)}
+              rows={6}
+              spellCheck={false}
+            />
+          </label>
+        )}
+
         <div className="controls">
           <label className="field">
             <span>Start page number</span>
@@ -129,9 +181,11 @@ export function App() {
           </label>
 
           <div className="actions">
-            <button className="btn ghost" disabled={!file || status.kind === "loading"} onClick={runPreview}>
-              Preview totals
-            </button>
+            {report.supportsPreview && (
+              <button className="btn ghost" disabled={!file || status.kind === "loading"} onClick={runPreview}>
+                Preview totals
+              </button>
+            )}
             <button
               className="btn"
               disabled={!file || busyFormat !== null}
