@@ -1,12 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   REPORTS,
-  type PreviewResult,
   type ReportFormat,
   type ReportId,
   downloadBlob,
   generateReport,
-  previewMaturityWise,
+  previewReportPdf,
 } from "./api.js";
 
 type Status = { kind: "idle" | "loading" | "error" | "ready"; message?: string };
@@ -25,53 +24,70 @@ export function App() {
   const [reportId, setReportId] = useState<ReportId>("maturity-wise");
   const [pageNumber, setPageNumber] = useState(22);
   const [ratingsJson, setRatingsJson] = useState(DEFAULT_RATINGS);
-  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [busyFormat, setBusyFormat] = useState<ReportFormat | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const previewUrlRef = useRef<string | null>(null);
 
   const report = useMemo(() => REPORTS.find((r) => r.id === reportId)!, [reportId]);
 
-  const onSelectFile = useCallback((f: File | null) => {
-    setFile(f);
-    setPreview(null);
-    setStatus({ kind: "idle" });
+  // Replace (and revoke) the current preview object URL.
+  const setPreview = useCallback((url: string | null) => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = url;
+    setPreviewUrl(url);
   }, []);
 
-  const handleFiles = useCallback(
-    (files: FileList | null) => {
-      const f = files?.[0];
-      if (!f) return;
-      if (!/\.xlsx$/i.test(f.name)) {
-        setStatus({ kind: "error", message: "Please select a .xlsx master file." });
-        return;
-      }
-      onSelectFile(f);
-    },
-    [onSelectFile],
-  );
+  // Any input change makes the current preview stale.
+  useEffect(() => {
+    setPreview(null);
+    setStatus({ kind: "idle" });
+  }, [file, reportId, pageNumber, ratingsJson, setPreview]);
+
+  // Revoke the object URL on unmount.
+  useEffect(() => () => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+  }, []);
+
+  const handleFiles = useCallback((files: FileList | null) => {
+    const f = files?.[0];
+    if (!f) return;
+    if (!/\.xlsx$/i.test(f.name)) {
+      setStatus({ kind: "error", message: "Please select a .xlsx master file." });
+      return;
+    }
+    setFile(f);
+  }, []);
 
   const onReportChange = useCallback((id: ReportId) => {
     const meta = REPORTS.find((r) => r.id === id)!;
     setReportId(id);
     setPageNumber(meta.defaultPage);
-    setPreview(null);
-    setStatus({ kind: "idle" });
   }, []);
 
+  const ratingsExtras = useCallback(
+    () => (report.supportsRatings && ratingsJson.trim() ? { ratingsJson: ratingsJson.trim() } : undefined),
+    [report.supportsRatings, ratingsJson],
+  );
+
   const runPreview = useCallback(async () => {
-    if (!file || !report.supportsPreview) return;
-    setStatus({ kind: "loading", message: "Parsing and reconciling…" });
+    if (!file) return;
+    setPreviewing(true);
+    setStatus({ kind: "loading", message: "Generating preview…" });
     try {
-      const result = await previewMaturityWise(file, pageNumber);
-      setPreview(result);
+      const url = await previewReportPdf(reportId, file, pageNumber, ratingsExtras());
+      setPreview(url);
       setStatus({ kind: "ready" });
     } catch (err) {
       setPreview(null);
       setStatus({ kind: "error", message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setPreviewing(false);
     }
-  }, [file, pageNumber, report.supportsPreview]);
+  }, [file, reportId, pageNumber, ratingsExtras, setPreview]);
 
   const runDownload = useCallback(
     async (format: ReportFormat) => {
@@ -79,14 +95,12 @@ export function App() {
       setBusyFormat(format);
       setStatus({ kind: "loading", message: `Generating ${format.toUpperCase()}…` });
       try {
-        const extras =
-          report.supportsRatings && ratingsJson.trim() ? { ratingsJson: ratingsJson.trim() } : undefined;
         const { blob, filename } = await generateReport(
           reportId,
           file,
           pageNumber,
           format,
-          extras,
+          ratingsExtras(),
         );
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
@@ -96,7 +110,7 @@ export function App() {
         setBusyFormat(null);
       }
     },
-    [file, pageNumber, report.supportsRatings, ratingsJson, reportId],
+    [file, reportId, pageNumber, ratingsExtras],
   );
 
   return (
@@ -181,11 +195,9 @@ export function App() {
           </label>
 
           <div className="actions">
-            {report.supportsPreview && (
-              <button className="btn ghost" disabled={!file || status.kind === "loading"} onClick={runPreview}>
-                Preview totals
-              </button>
-            )}
+            <button className="btn ghost" disabled={!file || previewing} onClick={runPreview}>
+              {previewing ? "Generating…" : "Preview"}
+            </button>
             <button
               className="btn"
               disabled={!file || busyFormat !== null}
@@ -206,95 +218,25 @@ export function App() {
         {status.kind === "error" && <div className="banner error">{status.message}</div>}
         {status.kind === "loading" && <div className="banner info">{status.message}</div>}
 
-        {preview && <PreviewPanel preview={preview} />}
+        {previewUrl && (
+          <section className="pdf-preview">
+            <div className="preview-bar">
+              <span className="muted">Preview — {report.label}</span>
+              <div className="preview-actions">
+                <button className="btn ghost small" onClick={() => runDownload("pdf")}>
+                  Download PDF
+                </button>
+                <button className="btn ghost small" onClick={() => runDownload("xlsx")}>
+                  Download Excel
+                </button>
+              </div>
+            </div>
+            <iframe className="preview-frame" title="Report preview" src={previewUrl} />
+          </section>
+        )}
       </main>
 
       <footer className="foot muted">Runs offline · no data is stored on the server.</footer>
     </div>
   );
-}
-
-function PreviewPanel({ preview }: { preview: PreviewResult }) {
-  return (
-    <section className="preview">
-      <div className="preview-head">
-        <div>
-          <div className="muted">Entity</div>
-          <div className="strong">{preview.entity}</div>
-        </div>
-        <div>
-          <div className="muted">As at</div>
-          <div className="strong">{preview.asAtLabel}</div>
-        </div>
-        <div>
-          <div className="muted">Reconciliation</div>
-          <div className={preview.reconciliation.ok ? "ok" : "bad"}>
-            {preview.reconciliation.ok ? "PASS" : "FAIL"}
-          </div>
-        </div>
-      </div>
-
-      {!preview.reconciliation.ok && (
-        <div className="banner error">
-          Reconciliation failed:
-          <ul>
-            {preview.reconciliation.failures.map((f) => (
-              <li key={f.name}>
-                {f.name} (diff {f.difference})
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <table className="grid">
-        <thead>
-          <tr>
-            <th>Year</th>
-            <th>Holdings</th>
-            <th className="num">Subtotal (Rs)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {preview.years.map((y) => (
-            <tr key={y.year}>
-              <td>{y.year}</td>
-              <td>{y.holdings}</td>
-              <td className="num">{fmt(y.subtotal)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={2}>Subtotal (Total Investments)</td>
-            <td className="num">{fmt(preview.footer.subtotal)}</td>
-          </tr>
-          {preview.footer.savings && (
-            <tr>
-              <td colSpan={2}>Savings A/C - DFCC BANK</td>
-              <td className="num">{fmt(preview.footer.savings)}</td>
-            </tr>
-          )}
-          {preview.footer.loans && (
-            <tr>
-              <td colSpan={2}>Loans to Members</td>
-              <td className="num">{fmt(preview.footer.loans)}</td>
-            </tr>
-          )}
-          {preview.footer.totalPortfolio && (
-            <tr className="grand">
-              <td colSpan={2}>Total Portfolio</td>
-              <td className="num">{fmt(preview.footer.totalPortfolio)}</td>
-            </tr>
-          )}
-        </tfoot>
-      </table>
-    </section>
-  );
-}
-
-function fmt(value: string): string {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return value;
-  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }

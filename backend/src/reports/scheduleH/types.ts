@@ -20,6 +20,15 @@ export interface ScheduleHParams {
   scheduleLabel?: string;
   pageNumber?: number;
   asAtLabel?: string;
+  /** Minimum government-institution share required by regulation (default 0.40). */
+  minimumGovtLimit?: number;
+}
+
+/** A row in the "Investments as a % of Total Portfolio" summary table. */
+export interface SchHSummaryRow {
+  label: string;
+  amount: Money;
+  share: number;
 }
 
 export interface ScheduleHReport {
@@ -45,6 +54,10 @@ export interface ScheduleHReport {
   loans: { amount: Money; pctPortfolio: number };
   /** H31 - Total Portfolio. */
   totalPortfolio: Money;
+  /** Minimum government-institution share required by regulation (e.g. 0.40). */
+  minimumGovtLimit: number;
+  /** "Investments as a % of Total Portfolio" summary table + pie data. */
+  summary: SchHSummaryRow[];
   /** Pie-chart slices (share of Total Portfolio). */
   chart: { label: string; amount: Money; share: number }[];
 }

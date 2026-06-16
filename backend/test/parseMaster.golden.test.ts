@@ -9,7 +9,12 @@ import type { MasterPortfolio } from "../src/core/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MASTER_PATH = resolve(here, "../../samples/Inv Portfolio 28.02.2026.xlsx");
+const COLOUR_PATH = resolve(
+  here,
+  "../../samples/Page 6 - 9 - Sch B - Inv Port. 31.12.2025 - colour (1).xlsx",
+);
 const hasMaster = existsSync(MASTER_PATH);
+const hasColour = existsSync(COLOUR_PATH);
 
 // Golden values verified directly from the master file (see PROJECT_CONTEXT §3.1).
 const GOLDEN = {
@@ -94,5 +99,21 @@ describe.skipIf(!hasMaster)("master golden file", () => {
     master ??= await parseMasterFile(MASTER_PATH);
     expect(master.couponRules.length).toBeGreaterThanOrEqual(1);
     expect(master.couponRules.some((r) => Math.abs(r.rate - 0.12) < 1e-9)).toBe(true);
+  });
+});
+
+describe.skipIf(!hasColour)("colour variant master (Dec 2025)", () => {
+  it("parses all four sections and reconciles", async () => {
+    const master = await parseMasterFile(COLOUR_PATH);
+    expect(master.asAtLabel).toMatch(/December 2025/i);
+    expect(master.sections).toHaveLength(4);
+    expect(master.sections.map((s) => s.kind)).toEqual([
+      "FIXED_DEPOSITS",
+      "REPOS",
+      "TREASURY_BONDS",
+      "DEBENTURES",
+    ]);
+    const recon = reconcileMaster(master);
+    expect(recon.ok, recon.failures.map((f) => f.name).join("; ")).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import type ExcelJS from "exceljs";
 
 export const NUM_FMT = "#,##0.00";
+export const WHOLE_FMT = "#,##0";
 export const PCT_FMT = "0.00%";
 export const THIN = { style: "thin" as const };
 export const BLUE = "FF1F4E78";
@@ -58,6 +59,18 @@ export function pctCell(cell: ExcelJS.Cell, share: number): void {
   cell.value = share;
   cell.numFmt = PCT_FMT;
   cell.alignment = { horizontal: "right" };
+}
+
+/** Whole-rupee amount cell (no decimals), optionally bold/italic. */
+export function wholeCell(
+  cell: ExcelJS.Cell,
+  value: number,
+  opts: { bold?: boolean; italic?: boolean } = {},
+): void {
+  cell.value = value;
+  cell.numFmt = WHOLE_FMT;
+  cell.alignment = { horizontal: "right" };
+  if (opts.bold || opts.italic) cell.font = { bold: opts.bold, italic: opts.italic };
 }
 
 /**

@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "inspect:master": "tsx src/cli/inspectMaster.ts",
+    "dump:sheet": "tsx src/cli/dumpSheet.ts",
     "generate:schedule-c3": "tsx src/cli/generateScheduleC3.ts",
     "generate:maturity-wise": "tsx src/cli/generateMaturityWise.ts"
   },

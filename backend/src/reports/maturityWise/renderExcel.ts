@@ -119,11 +119,15 @@ export function buildMaturityWiseWorkbook(report: MaturityWiseReport): ExcelJS.W
   if (report.footer.loans) writeFooterRow(ws, r++, "Loans to Members", report.footer.loans, false);
   if (report.footer.totalPortfolio) writeFooterRow(ws, r++, "Total Portfolio", report.footer.totalPortfolio, true);
 
-  // Coupon-rate note.
-  r += 2;
-  ws.getCell(r++, 2).value = "Note :- All Tresury Bond Coupon Rates will be";
-  ws.getCell(r++, 3).value = "14/09/2023 to 31/12/2026";
-  ws.getCell(r++, 3).value = "01/01/2027 to 31/12/2038";
+  // Coupon-rate note (read from the uploaded master, not hardcoded).
+  if (report.couponNotes.length > 0) {
+    r += 2;
+    ws.getCell(r++, 2).value = "Note :- All Tresury Bond Coupon Rates will be";
+    for (const note of report.couponNotes) {
+      const rate = note.rate !== undefined ? `  @ ${note.rate}` : "";
+      ws.getCell(r++, 3).value = `${note.fromText} to ${note.toText}${rate}`;
+    }
+  }
 
   // Page marker.
   ws.getCell(r + 1, 10).value = `Page - ${report.pageNumber}`;

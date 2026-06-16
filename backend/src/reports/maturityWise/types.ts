@@ -34,6 +34,13 @@ export interface MaturityWiseFooter {
   totalPortfolio?: Money;
 }
 
+/** A coupon-rate note read from the master (e.g. "14/09/2023" → "31/12/2026" @ rate). */
+export interface CouponNote {
+  fromText: string;
+  toText: string;
+  rate?: number;
+}
+
 export interface MaturityWiseReport {
   entity: string;
   asAtLabel: string;
@@ -43,4 +50,6 @@ export interface MaturityWiseReport {
   pageNumber: number;
   groups: MaturityWiseYearGroup[];
   footer: MaturityWiseFooter;
+  /** Coupon-rate notes parsed from the uploaded master (may be empty). */
+  couponNotes: CouponNote[];
 }

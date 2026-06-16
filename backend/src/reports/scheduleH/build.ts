@@ -24,11 +24,12 @@ export function buildScheduleH(
   const treasuryBonds = sum(inSection("TREASURY_BONDS").map((h) => h.amount));
 
   const fds = inSection("FIXED_DEPOSITS");
-  const govtFds = groupRows(fds.filter((h) => classifyInstitution(h.institution).government));
+  // Government institutions are listed ascending by amount in the source sheet.
+  const govtFds = groupRows(fds.filter((h) => classifyInstitution(h.institution).government), "asc");
   const commFds = groupRows(fds.filter((h) => !classifyInstitution(h.institution).government));
 
   const repos = inSection("REPOS");
-  const govtRepos = groupRows(repos.filter((h) => classifyInstitution(h.institution).government));
+  const govtRepos = groupRows(repos.filter((h) => classifyInstitution(h.institution).government), "asc");
   const commRepos = groupRows(repos.filter((h) => !classifyInstitution(h.institution).government));
 
   const debentures = groupRows(inSection("DEBENTURES"));
@@ -78,10 +79,19 @@ export function buildScheduleH(
     totalInvestments,
     loans: { amount: loans, pctPortfolio: pPort(loans) },
     totalPortfolio,
+    minimumGovtLimit: params.minimumGovtLimit ?? 0.4,
+    summary: [
+      { label: "Investments in Government Institutions", amount: govtSubtotal },
+      { label: "Fixed Deposits", amount: commFdTotal },
+      { label: "Repos in Commercial Bank", amount: commRepoTotal },
+      { label: "Debentures", amount: debTotal },
+      { label: "Savings A/C", amount: savings },
+      { label: "Loans to Members", amount: loans },
+    ].map((s) => ({ ...s, share: pPort(s.amount) })),
     chart: [
       { label: "Investments in Government Institutions", amount: govtSubtotal },
-      { label: "Fixed Deposits in Commercial Banks", amount: commFdTotal },
-      { label: "Repos in Commercial Banks", amount: commRepoTotal },
+      { label: "Fixed Deposits", amount: commFdTotal },
+      { label: "Repos in Commercial Bank", amount: commRepoTotal },
       { label: "Debentures", amount: debTotal },
       { label: "Savings A/C", amount: savings },
       { label: "Loans to Members", amount: loans },
@@ -89,7 +99,7 @@ export function buildScheduleH(
   };
 }
 
-function groupRows(holdings: Holding[]): SchHRow[] {
+function groupRows(holdings: Holding[], order: "asc" | "desc" = "desc"): SchHRow[] {
   const map = new Map<string, Money>();
   for (const h of holdings) {
     const name = classifyInstitution(h.institution).name;
@@ -97,7 +107,7 @@ function groupRows(holdings: Holding[]): SchHRow[] {
   }
   return [...map.entries()]
     .map(([institution, amount]) => ({ institution, amount }))
-    .sort((a, b) => b.amount.comparedTo(a.amount));
+    .sort((a, b) => (order === "asc" ? a.amount.comparedTo(b.amount) : b.amount.comparedTo(a.amount)));
 }
 
 function share(amount: Money, base: Money): number {

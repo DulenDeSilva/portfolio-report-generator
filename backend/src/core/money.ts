@@ -42,4 +42,13 @@ export function formatMoney(value: Money): string {
   return `${negative ? "-" : ""}${withSep}.${decPart}`;
 }
 
+/** Format a money value rounded to a whole rupee: 1,234,568 */
+export function formatWhole(value: Money): string {
+  const rounded = value.toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0);
+  const negative = rounded.startsWith("-");
+  const digits = negative ? rounded.slice(1) : rounded;
+  const withSep = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${negative ? "-" : ""}${withSep}`;
+}
+
 export { Decimal };

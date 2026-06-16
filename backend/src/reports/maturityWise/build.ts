@@ -45,6 +45,11 @@ export function buildMaturityWise(
       loans: master.summary.loans,
       totalPortfolio: master.summary.totalPortfolio,
     },
+    couponNotes: master.couponRules.map((c) => ({
+      fromText: c.fromText,
+      toText: c.toText,
+      rate: c.rate,
+    })),
   };
 }
 

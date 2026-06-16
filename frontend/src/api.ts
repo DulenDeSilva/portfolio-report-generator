@@ -141,6 +141,20 @@ export async function generateMaturityWise(
   return generateReport("maturity-wise", file, pageNumber, format);
 }
 
+/**
+ * Generate the report as a PDF and return an object URL for inline preview.
+ * Caller is responsible for revoking the URL when no longer needed.
+ */
+export async function previewReportPdf(
+  reportId: ReportId,
+  file: File,
+  pageNumber: number,
+  extras?: { ratingsJson?: string },
+): Promise<string> {
+  const { blob } = await generateReport(reportId, file, pageNumber, "pdf", extras);
+  return URL.createObjectURL(blob);
+}
+
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
