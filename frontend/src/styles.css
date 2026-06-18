@@ -291,3 +291,31 @@ body {
   margin-top: 22px;
   font-size: 13px;
 }
+
+.c2i-pages {
+  flex: 1 1 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 0;
+}
+
+.c2i-pages legend {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 6px;
+}
+
+.c2i-pages-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 16px;
+}
+
+.field.compact span {
+  font-size: 12px;
+}
+
+.field.compact input {
+  padding: 6px 8px;
+}

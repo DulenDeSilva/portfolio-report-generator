@@ -11,10 +11,10 @@ export function effectiveRatePercent(h: Holding): number | undefined {
   return r;
 }
 
-/** One-percent band label used in Schedule C(2)i, e.g. 8.05 → "8% 9%". */
+/** One-percent band label used in Schedule C(2)i, e.g. 8.05 → "8% <= 9%". */
 export function rateBandLabel(rate: number): string {
   const floor = Math.floor(rate);
-  return `${floor}% ${floor + 1}%`;
+  return `${floor}% <= ${floor + 1}%`;
 }
 
 export function rateBandFloor(rate: number): number {
@@ -42,11 +42,11 @@ export function inTypeWiseFixedDeposit(h: Holding, rate: number): boolean {
 
 /** Coarse rate ranges for the pie chart legend (from the sample workbook). */
 export const PIE_RATE_GROUPS: Array<{ label: string; minInclusive: number; maxExclusive: number }> = [
-  { label: "5% 10%", minInclusive: 5, maxExclusive: 10 },
-  { label: "10% 14%", minInclusive: 10, maxExclusive: 15 },
-  { label: "15% 16%", minInclusive: 15, maxExclusive: 17 },
-  { label: "26% 30%", minInclusive: 26, maxExclusive: 30 },
-  { label: "30% 31%", minInclusive: 30, maxExclusive: 32 },
+  { label: "5% <= 10%", minInclusive: 5, maxExclusive: 10 },
+  { label: "10% <= 14%", minInclusive: 10, maxExclusive: 15 },
+  { label: "15% <= 16%", minInclusive: 15, maxExclusive: 17 },
+  { label: "26% <= 30%", minInclusive: 26, maxExclusive: 30 },
+  { label: "30% <= 31%", minInclusive: 30, maxExclusive: 32 },
 ];
 
 export function pieGroupLabel(rate: number): string | null {

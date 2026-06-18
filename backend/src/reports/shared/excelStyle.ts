@@ -15,6 +15,15 @@ export const PAGE_SETUP: Partial<ExcelJS.PageSetup> = {
   fitToHeight: 0,
 };
 
+/** A4 landscape — wide matrix tables (Schedule C2i Sheet1 / Sheet2). */
+export const PAGE_SETUP_A4_LANDSCAPE: Partial<ExcelJS.PageSetup> = {
+  paperSize: 9,
+  orientation: "landscape",
+  fitToPage: true,
+  fitToWidth: 1,
+  fitToHeight: 1,
+};
+
 export function writeTitleBlock(
   ws: ExcelJS.Worksheet,
   entity: string,

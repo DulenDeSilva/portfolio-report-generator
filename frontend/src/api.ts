@@ -20,7 +20,17 @@ export interface PreviewResult {
   };
 }
 
-export type ReportFormat = "pdf" | "xlsx";
+export interface C2iPageNumbers {
+  sheet1: number;
+  calculationSheet: number;
+  calculation: number;
+  sheet2: number;
+  pieChart: number;
+}
+
+export function defaultC2iPageNumbers(page: number): C2iPageNumbers {
+  return { sheet1: page, calculationSheet: page, calculation: page, sheet2: page, pieChart: page };
+}
 
 export type ReportId =
   | "maturity-wise"
@@ -51,9 +61,9 @@ export const REPORTS: ReportMeta[] = [
   {
     id: "schedule-c2i",
     label: "Schedule C(2)i — Rate Wise",
-    description: "Investments by interest-rate band and maturity year, with pie chart.",
+    description: "Five-sheet workbook: type-wise, rate-wise, calculations, and bar chart.",
     defaultPage: 21,
-    supportsPreview: false,
+    supportsPreview: true,
   },
   {
     id: "schedule-c4",
@@ -117,12 +127,13 @@ export async function generateReport(
   file: File,
   pageNumber: number,
   format: ReportFormat,
-  extras?: { ratingsJson?: string },
+  extras?: { ratingsJson?: string; c2iPageNumbers?: C2iPageNumbers },
 ): Promise<{ blob: Blob; filename: string }> {
   const form = new FormData();
   form.append("master", file);
   form.append("pageNumber", String(pageNumber));
   if (extras?.ratingsJson) form.append("ratings", extras.ratingsJson);
+  if (extras?.c2iPageNumbers) form.append("c2iPageNumbers", JSON.stringify(extras.c2iPageNumbers));
 
   const res = await fetch(`/api/reports/${reportId}?format=${format}`, {
     method: "POST",
@@ -157,7 +168,7 @@ export async function previewReportPdf(
   reportId: ReportId,
   file: File,
   pageNumber: number,
-  extras?: { ratingsJson?: string },
+  extras?: { ratingsJson?: string; c2iPageNumbers?: C2iPageNumbers },
 ): Promise<string> {
   const { blob } = await generateReport(reportId, file, pageNumber, "pdf", extras);
   return URL.createObjectURL(blob);

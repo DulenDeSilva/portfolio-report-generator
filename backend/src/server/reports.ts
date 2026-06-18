@@ -7,6 +7,7 @@ import {
   renderScheduleC2iExcelBuffer,
   renderScheduleC2iPdfBuffer,
 } from "../reports/scheduleC2i/index.js";
+import type { C2iPageNumbers } from "../reports/scheduleC2i/types.js";
 import {
   buildScheduleC4,
   renderScheduleC4ExcelBuffer,
@@ -50,7 +51,8 @@ const ROUTES: ReportRouteConfig[] = [
     slug: "schedule-c2i",
     defaultPage: 21,
     filename: "Schedule-C2i",
-    build: (m, p) => buildScheduleC2i(m, { pageNumber: p }),
+    build: (m, p, body) =>
+      buildScheduleC2i(m, { pageNumber: p, pageNumbers: parseC2iPageNumbers(body) }),
     pdf: (r) => renderScheduleC2iPdfBuffer(r as Parameters<typeof renderScheduleC2iPdfBuffer>[0]),
     excel: (r) => renderScheduleC2iExcelBuffer(r as Parameters<typeof renderScheduleC2iExcelBuffer>[0]),
   },
@@ -146,6 +148,19 @@ export function registerScheduleRoutes(
 }
 
 export const REPORT_SLUGS = ROUTES.map((r) => r.slug);
+
+function parseC2iPageNumbers(body: Record<string, unknown>): Partial<C2iPageNumbers> | undefined {
+  const raw = body.c2iPageNumbers;
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      return JSON.parse(raw) as Partial<C2iPageNumbers>;
+    } catch {
+      return undefined;
+    }
+  }
+  if (raw && typeof raw === "object") return raw as Partial<C2iPageNumbers>;
+  return undefined;
+}
 
 function parseRatings(raw: unknown): InstitutionRatings | undefined {
   if (!raw) return undefined;

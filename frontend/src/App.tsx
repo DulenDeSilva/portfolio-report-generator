@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   REPORTS,
+  type C2iPageNumbers,
   type ReportFormat,
   type ReportId,
+  defaultC2iPageNumbers,
   downloadBlob,
   generateReport,
   previewReportPdf,
@@ -23,6 +25,7 @@ export function App() {
   const [file, setFile] = useState<File | null>(null);
   const [reportId, setReportId] = useState<ReportId>("maturity-wise");
   const [pageNumber, setPageNumber] = useState(22);
+  const [c2iPages, setC2iPages] = useState<C2iPageNumbers>(defaultC2iPageNumbers(21));
   const [ratingsJson, setRatingsJson] = useState(DEFAULT_RATINGS);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -45,7 +48,7 @@ export function App() {
   useEffect(() => {
     setPreview(null);
     setStatus({ kind: "idle" });
-  }, [file, reportId, pageNumber, ratingsJson, setPreview]);
+  }, [file, reportId, pageNumber, ratingsJson, c2iPages, setPreview]);
 
   // Revoke the object URL on unmount.
   useEffect(() => () => {
@@ -66,19 +69,24 @@ export function App() {
     const meta = REPORTS.find((r) => r.id === id)!;
     setReportId(id);
     setPageNumber(meta.defaultPage);
+    if (id === "schedule-c2i") setC2iPages(defaultC2iPageNumbers(meta.defaultPage));
   }, []);
 
-  const ratingsExtras = useCallback(
-    () => (report.supportsRatings && ratingsJson.trim() ? { ratingsJson: ratingsJson.trim() } : undefined),
-    [report.supportsRatings, ratingsJson],
-  );
+  const reportExtras = useCallback(() => {
+    const ratings =
+      report.supportsRatings && ratingsJson.trim() ? { ratingsJson: ratingsJson.trim() } : {};
+    const c2i =
+      reportId === "schedule-c2i" ? { c2iPageNumbers: c2iPages } : {};
+    const merged = { ...ratings, ...c2i };
+    return Object.keys(merged).length ? merged : undefined;
+  }, [report.supportsRatings, ratingsJson, reportId, c2iPages]);
 
   const runPreview = useCallback(async () => {
     if (!file) return;
     setPreviewing(true);
     setStatus({ kind: "loading", message: "Generating preview…" });
     try {
-      const url = await previewReportPdf(reportId, file, pageNumber, ratingsExtras());
+      const url = await previewReportPdf(reportId, file, pageNumber, reportExtras());
       setPreview(url);
       setStatus({ kind: "ready" });
     } catch (err) {
@@ -87,7 +95,7 @@ export function App() {
     } finally {
       setPreviewing(false);
     }
-  }, [file, reportId, pageNumber, ratingsExtras, setPreview]);
+  }, [file, reportId, pageNumber, reportExtras, setPreview]);
 
   const runDownload = useCallback(
     async (format: ReportFormat) => {
@@ -100,7 +108,7 @@ export function App() {
           file,
           pageNumber,
           format,
-          ratingsExtras(),
+          reportExtras(),
         );
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
@@ -110,7 +118,7 @@ export function App() {
         setBusyFormat(null);
       }
     },
-    [file, reportId, pageNumber, ratingsExtras],
+    [file, reportId, pageNumber, reportExtras],
   );
 
   return (
@@ -190,9 +198,42 @@ export function App() {
               type="number"
               min={1}
               value={pageNumber}
-              onChange={(e) => setPageNumber(Number(e.target.value) || 1)}
+              onChange={(e) => {
+                const n = Number(e.target.value) || 1;
+                setPageNumber(n);
+                if (reportId === "schedule-c2i") setC2iPages(defaultC2iPageNumbers(n));
+              }}
             />
           </label>
+
+          {reportId === "schedule-c2i" && (
+            <fieldset className="c2i-pages">
+              <legend>Page numbers per sheet</legend>
+              <div className="c2i-pages-grid">
+                {(
+                  [
+                    ["sheet1", "Sheet1"],
+                    ["calculationSheet", "calculation sheet"],
+                    ["calculation", "Calculation"],
+                    ["sheet2", "Sheet2"],
+                    ["pieChart", "Pie Chart - pg 21"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} className="field compact">
+                    <span>{label}</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={c2iPages[key]}
+                      onChange={(e) =>
+                        setC2iPages((p) => ({ ...p, [key]: Number(e.target.value) || 1 }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <div className="actions">
             <button className="btn ghost" disabled={!file || previewing} onClick={runPreview}>
