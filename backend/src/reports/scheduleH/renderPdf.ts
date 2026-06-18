@@ -100,7 +100,7 @@ async function renderScheduleHPdfToStream(
     // --- Page 2: % of Total Portfolio summary + pie chart ---
     doc.addPage();
     drawSummaryPage(doc, report);
-    drawPageNumber(doc, report.pageNumber);
+    drawPageNumber(doc, report.pageNumber, 539, 1);
 
     doc.end();
     stream.on("finish", resolve);
@@ -233,7 +233,7 @@ function drawSummaryPage(doc: PdfDoc, report: ScheduleHReport): void {
   doc.font("Helvetica-Bold").fontSize(8.5);
   doc.text("Grand Total", colLabel, y + 2, { width: colRsX - colLabel - 6 });
   doc.text(formatWhole(report.totalPortfolio), colRsX, y + 2, { width: colRsRight - colRsX, align: "right" });
-  doc.text("100.00%", colPctX, y + 2, { width: colPctW, align: "right" });
+  doc.text(formatPercent(1), colPctX, y + 2, { width: colPctW, align: "right" });
   y += 28;
 
   // Pie chart titled like the source sheet.

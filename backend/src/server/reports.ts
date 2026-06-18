@@ -3,6 +3,11 @@ import type multer from "multer";
 import { assertReconciled } from "../core/index.js";
 import type { MasterPortfolio } from "../core/types.js";
 import {
+  buildScheduleC2i,
+  renderScheduleC2iExcelBuffer,
+  renderScheduleC2iPdfBuffer,
+} from "../reports/scheduleC2i/index.js";
+import {
   buildScheduleC4,
   renderScheduleC4ExcelBuffer,
   renderScheduleC4PdfBuffer,
@@ -41,6 +46,14 @@ interface ReportRouteConfig {
 }
 
 const ROUTES: ReportRouteConfig[] = [
+  {
+    slug: "schedule-c2i",
+    defaultPage: 21,
+    filename: "Schedule-C2i",
+    build: (m, p) => buildScheduleC2i(m, { pageNumber: p }),
+    pdf: (r) => renderScheduleC2iPdfBuffer(r as Parameters<typeof renderScheduleC2iPdfBuffer>[0]),
+    excel: (r) => renderScheduleC2iExcelBuffer(r as Parameters<typeof renderScheduleC2iExcelBuffer>[0]),
+  },
   {
     slug: "schedule-c4",
     defaultPage: 23,

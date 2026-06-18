@@ -3,6 +3,7 @@ import type ExcelJS from "exceljs";
 export const NUM_FMT = "#,##0.00";
 export const WHOLE_FMT = "#,##0";
 export const PCT_FMT = "0.00%";
+export const RATE_FMT = "0.00";
 export const THIN = { style: "thin" as const };
 export const BLUE = "FF1F4E78";
 
@@ -46,6 +47,13 @@ export function writeTitleBlock(
     ws.getCell(1, lastCol).font = { bold: true };
   }
   return row + 1;
+}
+
+export function rateCell(cell: ExcelJS.Cell, value: number | undefined): void {
+  if (value === undefined) return;
+  cell.value = value;
+  cell.numFmt = RATE_FMT;
+  cell.alignment = { horizontal: "right" };
 }
 
 export function moneyCell(cell: ExcelJS.Cell, value: number, bold = false): void {

@@ -24,6 +24,7 @@ export type ReportFormat = "pdf" | "xlsx";
 
 export type ReportId =
   | "maturity-wise"
+  | "schedule-c2i"
   | "schedule-c4"
   | "schedule-c5"
   | "schedule-c6"
@@ -46,6 +47,13 @@ export const REPORTS: ReportMeta[] = [
     description: "All holdings sorted by maturity date, grouped by year.",
     defaultPage: 22,
     supportsPreview: true,
+  },
+  {
+    id: "schedule-c2i",
+    label: "Schedule C(2)i — Rate Wise",
+    description: "Investments by interest-rate band and maturity year, with pie chart.",
+    defaultPage: 21,
+    supportsPreview: false,
   },
   {
     id: "schedule-c4",

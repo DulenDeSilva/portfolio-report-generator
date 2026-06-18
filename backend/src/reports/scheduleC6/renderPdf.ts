@@ -6,6 +6,7 @@ import type { ScheduleC6Report } from "./types.js";
 import { drawPieChart, slicesFromValues } from "../shared/charts.js";
 import {
   CONTENT_W,
+  FONT,
   MARGIN,
   drawPageNumber,
   drawReportHeader,
@@ -47,6 +48,7 @@ async function renderScheduleC6PdfToStream(
     let y = doc.y + 8;
     y = drawTable(doc, report, y);
 
+    doc.font("Helvetica-Bold").fontSize(10).text("Debentures by Institution", MARGIN, y + 8);
     const slices = slicesFromValues(
       report.rows.map((r) => r.institution),
       report.rows.map((r) => r.amount.toNumber()),
@@ -67,7 +69,7 @@ function drawTable(doc: PdfDoc, report: ScheduleC6Report, y: number): number {
     { label: "Amount (Rs.)", w: 140, align: "right" as const },
     { label: "% of total Debentures", w: 120, align: "right" as const },
   ];
-  doc.font("Helvetica-Bold").fontSize(8);
+  doc.font("Helvetica-Bold").fontSize(FONT.tableHeader);
   let x = MARGIN;
   for (const col of cols) {
     doc.text(col.label, x, y, { width: col.w, align: col.align ?? "left" });
@@ -79,7 +81,7 @@ function drawTable(doc: PdfDoc, report: ScheduleC6Report, y: number): number {
 
   for (const row of report.rows) {
     x = MARGIN;
-    doc.font("Helvetica").fontSize(8);
+    doc.font("Helvetica").fontSize(FONT.tableData);
     doc.text(row.institution, x, y, { width: cols[0].w });
     doc.text(formatMoney(row.amount), x + cols[0].w, y, { width: cols[1].w, align: "right" });
     doc.text(formatPercent(row.share), x + cols[0].w + cols[1].w, y, {
@@ -94,6 +96,6 @@ function drawTable(doc: PdfDoc, report: ScheduleC6Report, y: number): number {
     width: cols[1].w,
     align: "right",
   });
-  doc.text("100.00%", MARGIN + cols[0].w + cols[1].w, y, { width: cols[2].w, align: "right" });
+  doc.text(formatPercent(1), MARGIN + cols[0].w + cols[1].w, y, { width: cols[2].w, align: "right" });
   return y + 18;
 }

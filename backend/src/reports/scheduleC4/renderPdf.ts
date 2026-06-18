@@ -6,6 +6,7 @@ import type { ScheduleC4Report } from "./types.js";
 import {
   CONTENT_W,
   MARGIN,
+  drawBlueRule,
   drawPageNumber,
   drawReportHeader,
   drawTableRule,
@@ -55,7 +56,7 @@ async function renderScheduleC4PdfToStream(
       y = drawDataRow(doc, y, String(row.year), formatMoney(row.amount));
     }
     y = drawDataRow(doc, y, "Total", formatMoney(report.totalInvestments), true);
-    drawTableRule(doc, y, TABLE_W, "#1F4E78");
+    drawBlueRule(doc, y, TABLE_W);
     y += 6;
 
     if (report.savings) y = drawDataRow(doc, y, "Savings A/C", formatMoney(report.savings));

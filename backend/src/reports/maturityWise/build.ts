@@ -34,7 +34,7 @@ export function buildMaturityWise(
   return {
     entity: master.entity,
     asAtLabel,
-    title: `Investment Portfolio  - ${asAtLabel}`,
+    title: `Investment Portfolio - ${asAtLabel}`,
     subtitle: "Maturity Date wise",
     scheduleLabel,
     pageNumber,

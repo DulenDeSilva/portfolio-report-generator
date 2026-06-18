@@ -3,27 +3,34 @@ import { Writable } from "node:stream";
 import { createWriteStream } from "node:fs";
 import { formatMoney } from "../../core/money.js";
 import { formatDate } from "../shared/dates.js";
-import type { ScheduleC6iReport } from "./types.js";
+import { formatRate } from "../shared/formatting.js";
 import { drawBarChart } from "../shared/charts.js";
 import {
   CONTENT_W,
+  FONT,
   MARGIN,
+  drawBlueRule,
+  drawColumnHeaders,
+  drawDataCells,
   drawPageNumber,
   drawReportHeader,
-  drawTableRule,
+  ensureSpace,
+  type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import type { ScheduleC6iReport } from "./types.js";
 
-const COLS = [
-  { key: "file", label: "FILE NO", w: 36 },
-  { key: "inst", label: "INSTITUTION", w: 72 },
-  { key: "rate", label: "RATE%", w: 36, align: "right" as const },
-  { key: "period", label: "PERIOD", w: 44 },
-  { key: "mat", label: "MATURITY", w: 52 },
-  { key: "amt", label: "AMOUNT", w: 78, align: "right" as const },
-  { key: "sub", label: "TOTAL", w: 78, align: "right" as const },
+const COLS: PdfColumn[] = [
+  { key: "file", label: "FILE NO", w: 38, align: "left" },
+  { key: "inst", label: "INSTITUTION", w: 76, align: "left" },
+  { key: "rate", label: "RATE%", w: 38, align: "right" },
+  { key: "period", label: "PERIOD", w: 46, align: "left" },
+  { key: "mat", label: "MATURITY", w: 54, align: "left" },
+  { key: "amt", label: "AMOUNT (Rs)", w: 80, align: "right" },
+  { key: "sub", label: "TOTAL (Rs)", w: 80, align: "right" },
 ];
 const TABLE_W = COLS.reduce((s, c) => s + c.w, 0);
+const ROW_H = 12;
 
 export async function renderScheduleC6iPdfBuffer(report: ScheduleC6iReport): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -55,33 +62,37 @@ async function renderScheduleC6iPdfToStream(
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
     });
-    let y = doc.y + 6;
-    y = drawColumnHeaders(doc, y);
+    let y = doc.y + 8;
+    y = drawColumnHeaders(doc, y, COLS, TABLE_W);
 
     for (const group of report.groups) {
-      const rowH = 11;
+      const blockH = group.rows.length * ROW_H;
+      y = ensureSpace(doc, y, blockH + 8, () => drawColumnHeaders(doc, MARGIN, COLS, TABLE_W));
+
       const startY = y;
       for (const row of group.rows) {
-        drawRow(doc, y, {
+        drawDataCells(doc, y, COLS, {
           file: row.fileNo,
           inst: row.institution,
-          rate: row.interestRate !== undefined ? String(row.interestRate) : "",
+          rate: formatRate(row.interestRate),
           period: row.period ?? "",
           mat: formatDate(row.maturityDate),
           amt: formatMoney(row.amount),
-          sub: "",
         });
-        y += rowH;
+        y += ROW_H;
       }
-      const midY = startY + ((group.rows.length * rowH) / 2 - 4);
-      doc.font("Helvetica-Bold").fontSize(6.5);
+
+      const midY = startY + (group.rows.length * ROW_H) / 2 - 4;
+      doc.font("Helvetica-Bold").fontSize(FONT.tableData);
       drawAt(doc, "sub", formatMoney(group.subtotal), midY);
       doc.font("Helvetica");
-      drawTableRule(doc, y, TABLE_W, "#1F4E78");
+
+      drawBlueRule(doc, y, TABLE_W);
       y += 2;
     }
 
-    doc.font("Helvetica-Bold").fontSize(7);
+    y = ensureSpace(doc, y, 140, () => drawColumnHeaders(doc, MARGIN, COLS, TABLE_W));
+    doc.font("Helvetica-Bold").fontSize(FONT.tableData);
     doc.text("Total", MARGIN, y);
     doc.text(formatMoney(report.grandTotal), MARGIN + TABLE_W - COLS[6].w, y, {
       width: COLS[6].w,
@@ -89,6 +100,8 @@ async function renderScheduleC6iPdfToStream(
     });
     y += 24;
 
+    doc.font("Helvetica-Bold").fontSize(FONT.title).text("Debenture Maturities by Year", MARGIN, y);
+    y += 16;
     drawBarChart(
       doc,
       MARGIN,
@@ -105,29 +118,6 @@ async function renderScheduleC6iPdfToStream(
     stream.on("error", reject);
     doc.on("error", reject);
   });
-}
-
-function drawColumnHeaders(doc: PdfDoc, y: number): number {
-  doc.font("Helvetica-Bold").fontSize(6.5);
-  let x = MARGIN;
-  for (const col of COLS) {
-    doc.text(col.label, x + 1, y, { width: col.w - 2, align: col.align ?? "left" });
-    x += col.w;
-  }
-  const bottom = y + 12;
-  drawTableRule(doc, bottom, TABLE_W);
-  doc.font("Helvetica");
-  return bottom + 2;
-}
-
-function drawRow(doc: PdfDoc, y: number, cells: Record<string, string>): void {
-  doc.font("Helvetica").fontSize(6.5);
-  let x = MARGIN;
-  for (const col of COLS) {
-    const v = cells[col.key] ?? "";
-    if (v) doc.text(v, x + 1, y, { width: col.w - 2, align: col.align ?? "left", lineBreak: false });
-    x += col.w;
-  }
 }
 
 function drawAt(doc: PdfDoc, key: string, value: string, y: number): void {

@@ -1,45 +1,97 @@
 import PDFDocument from "pdfkit";
 import { createWriteStream } from "node:fs";
+import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
 import { formatDate } from "../shared/dates.js";
+import { formatRate } from "../shared/formatting.js";
+import {
+  CONTENT_W,
+  FONT,
+  MARGIN,
+  drawColumnHeaders,
+  drawDataCells,
+  drawPageNumber,
+  drawReportHeader,
+  drawTableRule,
+  ensureSpace,
+  type PdfColumn,
+  type PdfDoc,
+} from "../shared/layout.js";
 import type { ScheduleC3Report } from "./types.js";
 
-type PdfDoc = InstanceType<typeof PDFDocument>;
-
-const PAGE_W = 595.28; // A4 portrait pt
-const MARGIN = 40;
-const CONTENT_W = PAGE_W - MARGIN * 2;
+const COLS: PdfColumn[] = [
+  { key: "fileNo", label: "FILE NO", w: 40, align: "left" },
+  { key: "institution", label: "INSTITUTION", w: 98, align: "left" },
+  { key: "type", label: "TYPE", w: 58, align: "left" },
+  { key: "rate", label: "RATE%", w: 40, align: "right" },
+  { key: "period", label: "PERIOD", w: 50, align: "left" },
+  { key: "maturity", label: "MATURITY", w: 58, align: "left" },
+  { key: "amount", label: "AMOUNT (Rs)", w: 74, align: "right" },
+  { key: "total", label: "TOTAL (Rs)", w: 74, align: "right" },
+];
+const TABLE_W = COLS.reduce((s, c) => s + c.w, 0);
+const ROW_H = 13;
 
 export async function renderScheduleC3Pdf(
   report: ScheduleC3Report,
   outputPath: string,
 ): Promise<void> {
+  await renderScheduleC3PdfToStream(report, createWriteStream(outputPath));
+}
+
+export async function renderScheduleC3PdfBuffer(report: ScheduleC3Report): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  const collector = new Writable({
+    write(chunk, _enc, cb) {
+      chunks.push(Buffer.from(chunk));
+      cb();
+    },
+  });
+  await renderScheduleC3PdfToStream(report, collector);
+  return Buffer.concat(chunks);
+}
+
+async function renderScheduleC3PdfToStream(
+  report: ScheduleC3Report,
+  stream: NodeJS.WritableStream,
+): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: MARGIN });
-    const stream = createWriteStream(outputPath);
+    const doc = new PDFDocument({ size: "A4", layout: "portrait", margin: MARGIN });
     doc.pipe(stream);
 
-    doc.fontSize(9).text(report.scheduleLabel, MARGIN, MARGIN, {
-      width: CONTENT_W,
+    drawReportHeader(doc, report.entity, report.title, {
+      scheduleLabel: report.scheduleLabel,
+      width: TABLE_W,
+    });
+    let y = doc.y + 10;
+    y = drawColumnHeaders(doc, y, COLS, TABLE_W);
+
+    for (const row of report.rows) {
+      y = ensureSpace(doc, y, ROW_H + 4, () => drawColumnHeaders(doc, MARGIN, COLS, TABLE_W));
+      drawDataCells(doc, y, COLS, {
+        fileNo: row.fileNo,
+        institution: row.institution,
+        type: row.type,
+        rate: formatRate(row.interestRate),
+        period: row.period ?? "",
+        maturity: formatDate(row.maturityDate),
+        amount: formatMoney(row.amount),
+        total: row.monthSubtotal !== undefined ? formatMoney(row.monthSubtotal) : "",
+      });
+      y += ROW_H;
+    }
+
+    doc.font("Helvetica-Bold").fontSize(FONT.tableData);
+    const labelW = COLS.slice(0, 6).reduce((s, c) => s + c.w, 0);
+    doc.text("Total (Rs.)", MARGIN, y, { width: labelW, align: "left" });
+    doc.text(formatMoney(report.grandTotal), MARGIN + COLS.slice(0, 7).reduce((s, c) => s + c.w, 0), y, {
+      width: COLS[7].w,
       align: "right",
     });
+    y += ROW_H + 10;
 
-    doc.moveDown(0.5);
-    doc.fontSize(12).text(report.entity, { align: "center" });
-    doc.fontSize(11).text(report.title, { align: "center" });
-    doc.moveDown(1);
-
-    drawTable(doc, report);
-
-    doc.moveDown(1.5);
-    doc.fontSize(10).text("Summary", { underline: true });
-    doc.moveDown(0.3);
-    drawSummary(doc, report);
-
-    doc.fontSize(9).text(`Page - ${report.pageNumber}`, MARGIN, doc.page.height - MARGIN - 12, {
-      width: CONTENT_W,
-      align: "right",
-    });
+    y = drawSummary(doc, report, y);
+    drawPageNumber(doc, report.pageNumber, TABLE_W);
 
     doc.end();
     stream.on("finish", resolve);
@@ -48,110 +100,52 @@ export async function renderScheduleC3Pdf(
   });
 }
 
-function drawTable(doc: PdfDoc, report: ScheduleC3Report): void {
-  const cols = [
-    { label: "FILE NO", w: 38 },
-    { label: "INSTITUTION", w: 95 },
-    { label: "TYPE", w: 58 },
-    { label: "RATE%", w: 38 },
-    { label: "PERIOD", w: 48 },
-    { label: "MATURITY", w: 58 },
-    { label: "AMOUNT (Rs)", w: 72 },
-    { label: "TOTAL (Rs)", w: 72 },
-  ];
-
-  const startX = MARGIN;
-  let y = doc.y;
-  const rowH = 14;
-  const headerH = 24;
-
-  doc.fontSize(7).font("Helvetica-Bold");
-  let x = startX;
-  for (const col of cols) {
-    doc.text(col.label, x, y, { width: col.w, align: "left" });
-    x += col.w;
-  }
-  y += headerH;
-  doc.font("Helvetica");
-
-  for (const row of report.rows) {
-    if (y > doc.page.height - MARGIN - 80) {
-      doc.addPage();
-      y = MARGIN;
-    }
-    x = startX;
-    const cells = [
-      row.fileNo,
-      row.institution,
-      row.type,
-      row.interestRate !== undefined ? String(row.interestRate) : "",
-      row.period ?? "",
-      formatDate(row.maturityDate),
-      formatMoney(row.amount),
-      row.monthSubtotal !== undefined ? formatMoney(row.monthSubtotal) : "",
-    ];
-    doc.fontSize(6.5);
-    for (let i = 0; i < cols.length; i++) {
-      doc.text(cells[i], x, y, { width: cols[i].w, align: "left", lineBreak: false });
-      x += cols[i].w;
-    }
-    y += rowH;
-  }
-
-  doc.font("Helvetica-Bold").fontSize(7);
-  doc.text("Total (Rs.)", startX, y, { width: cols[0].w + cols[1].w + cols[2].w + cols[3].w + cols[4].w + cols[5].w });
-  doc.text(formatMoney(report.grandTotal), startX + cols.slice(0, 7).reduce((s, c) => s + c.w, 0), y, {
-    width: cols[7].w,
-  });
-  doc.font("Helvetica");
-  doc.y = y + rowH;
-}
-
-function drawSummary(doc: PdfDoc, report: ScheduleC3Report): void {
+function drawSummary(doc: PdfDoc, report: ScheduleC3Report, y: number): number {
   const { summary } = report;
-  doc.fontSize(7);
+  doc.font("Helvetica-Bold").fontSize(FONT.title).text("Summary", MARGIN, y, { underline: true });
+  y += 16;
 
   const headers = ["Month", "Fixed Deposits", "Repos", "Debentures", "Total"];
-  const colW = [70, 90, 80, 90, 90];
+  const colW = [72, 92, 82, 92, 92];
   let x = MARGIN;
-  let y = doc.y;
-  doc.font("Helvetica-Bold");
+  doc.font("Helvetica-Bold").fontSize(FONT.tableHeader);
   for (let i = 0; i < headers.length; i++) {
-    doc.text(headers[i], x, y, { width: colW[i] });
+    doc.text(headers[i], x, y, { width: colW[i], align: i === 0 ? "left" : "right" });
     x += colW[i];
   }
   y += 14;
+  drawTableRule(doc, y - 2, colW.reduce((s, w) => s + w, 0));
   doc.font("Helvetica");
 
   for (const m of summary.months) {
     x = MARGIN;
     const vals = [
-      m.monthName,
-      m.fixedDeposits.isZero() ? "" : formatMoney(m.fixedDeposits),
-      m.repos.isZero() ? "" : formatMoney(m.repos),
-      m.debentures.isZero() ? "" : formatMoney(m.debentures),
-      formatMoney(m.total),
+      { v: m.monthName, align: "left" as const },
+      { v: m.fixedDeposits.isZero() ? "" : formatMoney(m.fixedDeposits), align: "right" as const },
+      { v: m.repos.isZero() ? "" : formatMoney(m.repos), align: "right" as const },
+      { v: m.debentures.isZero() ? "" : formatMoney(m.debentures), align: "right" as const },
+      { v: formatMoney(m.total), align: "right" as const },
     ];
+    doc.fontSize(FONT.tableData);
     for (let i = 0; i < vals.length; i++) {
-      doc.text(vals[i], x, y, { width: colW[i] });
+      doc.text(vals[i].v, x, y, { width: colW[i], align: vals[i].align });
       x += colW[i];
     }
     y += 12;
   }
 
-  doc.font("Helvetica-Bold");
+  doc.font("Helvetica-Bold").fontSize(FONT.tableData);
   x = MARGIN;
   const totals = [
-    "Total",
-    formatMoney(summary.totals.fixedDeposits),
-    formatMoney(summary.totals.repos),
-    formatMoney(summary.totals.debentures),
-    formatMoney(summary.totals.total),
+    { v: "Total", align: "left" as const },
+    { v: formatMoney(summary.totals.fixedDeposits), align: "right" as const },
+    { v: formatMoney(summary.totals.repos), align: "right" as const },
+    { v: formatMoney(summary.totals.debentures), align: "right" as const },
+    { v: formatMoney(summary.totals.total), align: "right" as const },
   ];
   for (let i = 0; i < totals.length; i++) {
-    doc.text(totals[i], x, y, { width: colW[i] });
+    doc.text(totals[i].v, x, y, { width: colW[i], align: totals[i].align });
     x += colW[i];
   }
-  doc.font("Helvetica");
-  doc.y = y + 14;
+  return y + 14;
 }

@@ -9,18 +9,17 @@ import ExcelJS from "exceljs";
  */
 function cellText(value: ExcelJS.CellValue): string {
   if (value === null || value === undefined) return "";
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
   if (typeof value === "object") {
-    const v = value as Record<string, unknown>;
+    const v = value as unknown as Record<string, unknown>;
     if ("result" in v) return `=>${String(v.result)}`;
     if ("text" in v) return String(v.text);
     if ("richText" in v && Array.isArray(v.richText)) {
       return (v.richText as Array<{ text: string }>).map((p) => p.text).join("");
     }
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
     if ("formula" in v) return `=${String(v.formula)}`;
     return JSON.stringify(value);
   }
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
   return String(value);
 }
 
