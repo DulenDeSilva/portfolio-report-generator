@@ -23,19 +23,28 @@ export interface ScheduleC3Row {
   monthSubtotal?: Money;
 }
 
+/** One investment-type column in the Summary cross-tab. */
+export interface ScheduleC3SummaryType {
+  /** Raw type label from the portfolio (e.g. "FD", "Repo"). */
+  type: string;
+  /** Column header label (e.g. "Fixed Deposits"). */
+  label: string;
+}
+
 export interface ScheduleC3MonthSummary {
   month: number;
   monthName: string;
-  fixedDeposits: Money;
-  repos: Money;
-  debentures: Money;
+  /** Amounts keyed by raw investment type. */
+  byType: Record<string, Money>;
   total: Money;
 }
 
-export interface ScheduleC3SummaryTotals {
-  fixedDeposits: Money;
-  repos: Money;
-  debentures: Money;
+export interface ScheduleC3Summary {
+  year: number;
+  /** Investment types present in this year's maturities, in first-seen order. */
+  types: ScheduleC3SummaryType[];
+  months: ScheduleC3MonthSummary[];
+  totalsByType: Record<string, Money>;
   total: Money;
 }
 
@@ -48,9 +57,5 @@ export interface ScheduleC3Report {
   pageNumber: number;
   rows: ScheduleC3Row[];
   grandTotal: Money;
-  summary: {
-    year: number;
-    months: ScheduleC3MonthSummary[];
-    totals: ScheduleC3SummaryTotals;
-  };
+  summary: ScheduleC3Summary;
 }

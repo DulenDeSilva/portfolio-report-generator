@@ -17,20 +17,23 @@ import {
   type PdfDoc,
 } from "../shared/layout.js";
 import type { ScheduleC3Report, ScheduleC3Row } from "./types.js";
+import { drawScheduleC3Summary } from "./renderSummary.js";
 
 const A4_PORTRAIT: [number, number] = [595.28, 841.89];
 const ROW_H = 14;
+const HEADER_ROW_H = 24;
+const HEADER_FONT = 6.5;
 
 /** Eight columns spanning full A4 content width. */
 const COLS: PdfColumn[] = [
-  { key: "fileNo", label: "FILE NO", w: 34, align: "center", headerAlign: "center" },
-  { key: "institution", label: "NAME OF INSTITUTION", w: 98, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF INVESTMENT", w: 62, align: "left", headerAlign: "center" },
-  { key: "rate", label: "INTEREST RATE (%)", w: 48, align: "right", headerAlign: "center" },
-  { key: "period", label: "PERIOD", w: 46, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY DATE", w: 54, align: "center", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right", headerAlign: "center" },
-  { key: "total", label: "TOTAL AMOUNT (Rs.)", w: 119, align: "right", headerAlign: "center" },
+  { key: "fileNo", label: "FILE NO", w: 32, align: "center", headerAlign: "center" },
+  { key: "institution", label: "NAME OF INSTITUTION", w: 88, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF INVESTMENT", w: 72, align: "left", headerAlign: "center" },
+  { key: "rate", label: "INTEREST RATE (%)", w: 56, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 40, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY DATE", w: 56, align: "center", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 72, align: "right", headerAlign: "center" },
+  { key: "total", label: "TOTAL AMOUNT (Rs.)", w: 123, align: "right", headerAlign: "center" },
 ];
 const TABLE_W = CONTENT_W;
 
@@ -46,7 +49,10 @@ function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
 const TABLE_COLS = scaleColumns(COLS, TABLE_W);
 
 function redrawTableHeaders(doc: PdfDoc): number {
-  return drawSingleRowTableHeaders(doc, MARGIN, TABLE_COLS, TABLE_W);
+  return drawSingleRowTableHeaders(doc, MARGIN, TABLE_COLS, TABLE_W, {
+    rowH: HEADER_ROW_H,
+    fontSize: HEADER_FONT,
+  });
 }
 
 function rowToCells(row: ScheduleC3Row): Record<string, string> {
@@ -113,7 +119,10 @@ async function renderScheduleC3PdfToStream(
       width: TABLE_W,
       titleUnderline: true,
     });
-    let y = drawSingleRowTableHeaders(doc, doc.y + 10, TABLE_COLS, TABLE_W);
+    let y = drawSingleRowTableHeaders(doc, doc.y + 10, TABLE_COLS, TABLE_W, {
+      rowH: HEADER_ROW_H,
+      fontSize: HEADER_FONT,
+    });
 
     for (const group of groupRowsByMonth(report.rows)) {
       const blockH = group.length * ROW_H;
@@ -136,7 +145,10 @@ async function renderScheduleC3PdfToStream(
       "Total (Rs.)",
       formatMoney(report.grandTotal),
       ROW_H,
+      "left",
     );
+
+    drawScheduleC3Summary(doc, report, y);
 
     drawPageNumber(doc, report.pageNumber, TABLE_W);
     doc.end();

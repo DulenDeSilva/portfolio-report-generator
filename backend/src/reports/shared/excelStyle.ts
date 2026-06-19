@@ -90,6 +90,18 @@ export function wholeCell(
   if (opts.bold || opts.italic) cell.font = { bold: opts.bold, italic: opts.italic };
 }
 
+/** Whole-rupee cell driven by an Excel formula. */
+export function wholeFormulaCell(
+  cell: ExcelJS.Cell,
+  formula: string,
+  opts: { bold?: boolean } = {},
+): void {
+  cell.value = { formula };
+  cell.numFmt = WHOLE_FMT;
+  cell.alignment = { horizontal: "right" };
+  if (opts.bold) cell.font = { bold: true };
+}
+
 /**
  * Embed a PNG chart image anchored at a top-left cell (0-based col/row),
  * sized in pixels. ExcelJS draws the image floating over the grid.

@@ -85,6 +85,20 @@ export function drawTableRule(
   doc.strokeColor("black");
 }
 
+/** Double horizontal rule (footer underline). */
+export function drawDoubleTableRule(
+  doc: PdfDoc,
+  y: number,
+  width: number,
+  left = MARGIN,
+): void {
+  doc.save();
+  doc.strokeColor("black").lineWidth(0.5);
+  doc.moveTo(left, y).lineTo(left + width, y).stroke();
+  doc.moveTo(left, y + 2.5).lineTo(left + width, y + 2.5).stroke();
+  doc.restore();
+}
+
 /** Prominent blue separator used between year/section groups. */
 export function drawBlueRule(doc: PdfDoc, y: number, width: number): void {
   doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).strokeColor(BLUE).lineWidth(1).stroke();
@@ -134,8 +148,10 @@ export function drawSingleRowTableHeaders(
   y: number,
   cols: PdfColumn[],
   tableW: number,
-  rowH = HEADER_LINE_H + 4,
+  opts: { rowH?: number; fontSize?: number } = {},
 ): number {
+  const fontSize = opts.fontSize ?? FONT.tableHeader;
+  const rowH = opts.rowH ?? 22;
   const left = MARGIN;
   strokeRect(doc, left, y, tableW, rowH);
   strokeColumnDividers(
@@ -146,15 +162,15 @@ export function drawSingleRowTableHeaders(
     rowH,
   );
 
-  doc.font("Helvetica-Bold").fontSize(FONT.tableHeader).fillColor("black");
+  doc.font("Helvetica-Bold").fontSize(fontSize).fillColor("black");
   let x = left;
   const pad = 2;
   for (const col of cols) {
     const ha = col.headerAlign ?? col.align ?? "center";
-    doc.text(col.label, x + pad, y + 3, {
+    doc.text(col.label, x + pad, y + 4, {
       width: col.w - pad * 2,
       align: ha,
-      lineBreak: false,
+      lineBreak: true,
     });
     x += col.w;
   }
@@ -222,6 +238,7 @@ export function drawBorderedSummaryRow(
   label: string,
   value: string,
   rowH: number,
+  labelAlign: "left" | "right" = "right",
 ): number {
   const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
@@ -233,7 +250,7 @@ export function drawBorderedSummaryRow(
   doc.restore();
 
   doc.font("Helvetica-Bold").fontSize(FONT.tableData).fillColor("black");
-  doc.text(label, left + 3, y + 3, { width: labelW - 6, align: "right", lineBreak: false });
+  doc.text(label, left + 3, y + 3, { width: labelW - 6, align: labelAlign, lineBreak: false });
   doc.text(value, left + labelW + 3, y + 3, {
     width: cols[labelColCount].w - 6,
     align: "right",

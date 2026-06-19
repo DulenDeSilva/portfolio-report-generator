@@ -37,9 +37,13 @@ export function registerScheduleRoutes(
           title: report.title,
           rowCount: report.rows.length,
           grandTotal: report.grandTotal.toFixed(2),
+          summaryTypes: report.summary.types.map((t) => t.label),
           months: report.summary.months.map((m) => ({
             month: m.monthName,
-            total: m.total.toFixed(2),
+            byType: Object.fromEntries(
+              report.summary.types.map((t) => [t.type, m.byType[t.type].toFixed(0)]),
+            ),
+            total: m.total.toFixed(0),
           })),
         });
       } catch (err) {

@@ -6,15 +6,18 @@ import {
   THIN,
   moneyCell,
   rateCell,
+  wholeCell,
+  wholeFormulaCell,
   writeTitleBlock,
 } from "../shared/excelStyle.js";
 import type { ScheduleC3Report } from "./types.js";
 
-const LAST_COL = 9;
+const MAIN_LAST_COL = 9;
 const TABLE_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+const DOUBLE_BOTTOM = { bottom: { style: "double" as const } };
 
 function styleHeaderCell(cell: ExcelJS.Cell): void {
-  cell.font = { bold: true, size: 9 };
+  cell.font = { bold: true, size: 8 };
   cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
   cell.border = TABLE_BORDER;
 }
@@ -50,21 +53,21 @@ function buildScheduleC3Workbook(report: ScheduleC3Report): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Schedule C3", { pageSetup: PAGE_SETUP });
 
-  ws.getColumn(2).width = 10;
-  ws.getColumn(3).width = 26;
-  ws.getColumn(4).width = 16;
+  ws.getColumn(2).width = 9;
+  ws.getColumn(3).width = 24;
+  ws.getColumn(4).width = 18;
   ws.getColumn(5).width = 14;
-  ws.getColumn(6).width = 12;
+  ws.getColumn(6).width = 11;
   ws.getColumn(7).width = 14;
-  ws.getColumn(8).width = 18;
-  ws.getColumn(9).width = 18;
+  ws.getColumn(8).width = 16;
+  ws.getColumn(9).width = 20;
 
-  const headerRow = writeTitleBlock(ws, report.entity, report.title, LAST_COL, {
+  const headerRow = writeTitleBlock(ws, report.entity, report.title, MAIN_LAST_COL, {
     scheduleLabel: report.scheduleLabel,
   });
 
   const h = ws.getRow(headerRow);
-  h.height = 20;
+  h.height = 28;
   h.getCell(2).value = "FILE NO";
   h.getCell(3).value = "NAME OF INSTITUTION";
   h.getCell(4).value = "TYPE OF INVESTMENT";
@@ -105,15 +108,119 @@ function buildScheduleC3Workbook(report: ScheduleC3Report): ExcelJS.Workbook {
 
   ws.mergeCells(`B${rowIdx}:H${rowIdx}`);
   ws.getCell(`B${rowIdx}`).value = "Total (Rs.)";
-  ws.getCell(`B${rowIdx}`).alignment = { horizontal: "right", vertical: "middle" };
+  ws.getCell(`B${rowIdx}`).alignment = { horizontal: "left", vertical: "middle" };
   ws.getCell(`B${rowIdx}`).font = { bold: true };
   ws.getCell(`B${rowIdx}`).border = TABLE_BORDER;
   moneyCell(ws.getCell(`I${rowIdx}`), report.grandTotal.toNumber(), true);
   styleBodyCell(ws.getCell(`I${rowIdx}`), "right");
+  rowIdx = writeSummaryBlock(ws, report, rowIdx + 2);
+
+  ws.getCell(rowIdx, MAIN_LAST_COL).value = `Page - ${report.pageNumber}`;
+  return wb;
+}
+
+function writeSummaryBlock(ws: ExcelJS.Worksheet, report: ScheduleC3Report, startRow: number): number {
+  const { summary } = report;
+  if (summary.months.length === 0) return startRow;
+
+  const firstCol = 2;
+  const typeStartCol = firstCol + 1;
+  const lastCol = firstCol + summary.types.length + 1;
+  const typeEndCol = lastCol - 1;
+  let rowIdx = startRow;
+
+  ws.getColumn(firstCol).width = 14;
+  for (let col = typeStartCol; col <= lastCol; col++) ws.getColumn(col).width = 18;
+
+  ws.mergeCells(rowIdx, firstCol, rowIdx, lastCol);
+  const titleCell = ws.getCell(rowIdx, firstCol);
+  titleCell.value = "Summary";
+  titleCell.font = { bold: true, size: 10 };
+  titleCell.alignment = { horizontal: "center" };
+  rowIdx++;
+
+  const h1 = ws.getRow(rowIdx);
+  h1.height = 16;
+  h1.getCell(firstCol).value = "Maturities in";
+  let c = firstCol + 1;
+  for (const t of summary.types) {
+    h1.getCell(c).value = t.label;
+    c++;
+  }
+  h1.getCell(lastCol).value = "Total";
+  for (let col = firstCol; col <= lastCol; col++) styleHeaderCell(h1.getCell(col));
+
+  const h2 = ws.getRow(rowIdx + 1);
+  h2.height = 16;
+  h2.getCell(firstCol).value = String(summary.year);
+  c = firstCol + 1;
+  for (const t of summary.types) {
+    h2.getCell(c).value = "(Rs.)";
+    c++;
+  }
+  h2.getCell(lastCol).value = "(Rs.)";
+  for (let col = firstCol; col <= lastCol; col++) styleHeaderCell(h2.getCell(col));
   rowIdx += 2;
 
-  ws.getCell(rowIdx, LAST_COL).value = `Page - ${report.pageNumber}`;
-  return wb;
+  const dataStartRow = rowIdx;
+  const typeStartLetter = colLetter(typeStartCol);
+  const typeEndLetter = colLetter(typeEndCol);
+  const totalLetter = colLetter(lastCol);
+
+  for (const m of summary.months) {
+    const r = ws.getRow(rowIdx);
+    r.getCell(firstCol).value = m.monthName;
+    styleBodyCell(r.getCell(firstCol), "left", { top: true, bottom: true });
+    c = typeStartCol;
+    for (const t of summary.types) {
+      const amt = m.byType[t.type];
+      if (!amt.isZero()) wholeCell(r.getCell(c), amt.toNumber());
+      styleBodyCell(r.getCell(c), "right", { top: true, bottom: true });
+      c++;
+    }
+    wholeFormulaCell(
+      r.getCell(lastCol),
+      `SUM(${typeStartLetter}${rowIdx}:${typeEndLetter}${rowIdx})`,
+    );
+    styleBodyCell(r.getCell(lastCol), "right", { top: true, bottom: true });
+    rowIdx++;
+  }
+
+  const dataEndRow = rowIdx - 1;
+  const totalRow = ws.getRow(rowIdx);
+  totalRow.getCell(firstCol).value = "Total";
+  totalRow.getCell(firstCol).font = { bold: true };
+  styleBodyCell(totalRow.getCell(firstCol), "left", { top: true, bottom: true });
+  c = typeStartCol;
+  for (const t of summary.types) {
+    const letter = colLetter(c);
+    wholeFormulaCell(
+      totalRow.getCell(c),
+      `SUM(${letter}${dataStartRow}:${letter}${dataEndRow})`,
+      { bold: true },
+    );
+    styleBodyCell(totalRow.getCell(c), "right", { top: true, bottom: true });
+    c++;
+  }
+  wholeFormulaCell(
+    totalRow.getCell(lastCol),
+    `SUM(${totalLetter}${dataStartRow}:${totalLetter}${dataEndRow})`,
+    { bold: true },
+  );
+  const totalValCell = totalRow.getCell(lastCol);
+  styleBodyCell(totalValCell, "right", { top: true, bottom: true });
+  totalValCell.border = { ...TABLE_BORDER, ...DOUBLE_BOTTOM };
+
+  for (let col = firstCol; col < lastCol; col++) {
+    const cell = totalRow.getCell(col);
+    cell.border = { ...cell.border, ...DOUBLE_BOTTOM };
+  }
+
+  return rowIdx + 2;
+}
+
+function colLetter(col: number): string {
+  return String.fromCharCode(64 + col);
 }
 
 export function describeScheduleC3(report: ScheduleC3Report): string {

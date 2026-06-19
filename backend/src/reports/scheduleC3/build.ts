@@ -1,13 +1,14 @@
 import { money, sum } from "../../core/money.js";
 import type { Holding, MasterPortfolio } from "../../core/types.js";
-import { classifyForSummary } from "../shared/classify.js";
 import { monthName, monthOf, yearOf } from "../shared/dates.js";
+import { summaryTypeLabel, sortSummaryTypes } from "./summaryLabels.js";
 import type {
   ScheduleC3MonthSummary,
   ScheduleC3Params,
   ScheduleC3Report,
   ScheduleC3Row,
-  ScheduleC3SummaryTotals,
+  ScheduleC3Summary,
+  ScheduleC3SummaryType,
 } from "./types.js";
 
 const DEFAULT_SCHEDULE = "Schedule - C (3)";
@@ -89,46 +90,49 @@ function attachMonthSubtotals(holdings: (Holding & { maturityDate: Date })[]): S
   return rows;
 }
 
-function buildMonthSummary(
-  rows: ScheduleC3Row[],
-  year: number,
-): ScheduleC3Report["summary"] {
-  const byMonth = new Map<
-    number,
-    { fixedDeposits: ReturnType<typeof money>; repos: ReturnType<typeof money>; debentures: ReturnType<typeof money> }
-  >();
+/** Investment types that mature this year (portfolio section order). */
+function collectSummaryTypes(rows: ScheduleC3Row[]): ScheduleC3SummaryType[] {
+  const seen = new Set<string>();
+  for (const row of rows) seen.add(row.type);
+  return sortSummaryTypes([...seen]).map((type) => ({
+    type,
+    label: summaryTypeLabel(type),
+  }));
+}
+
+function buildMonthSummary(rows: ScheduleC3Row[], year: number): ScheduleC3Summary {
+  const types = collectSummaryTypes(rows);
+  const typeKeys = types.map((t) => t.type);
+
+  const byMonth = new Map<number, Record<string, ReturnType<typeof money>>>();
 
   for (const row of rows) {
     const m = monthOf(row.maturityDate);
     let bucket = byMonth.get(m);
     if (!bucket) {
-      bucket = { fixedDeposits: money(0), repos: money(0), debentures: money(0) };
+      bucket = Object.fromEntries(typeKeys.map((k) => [k, money(0)]));
       byMonth.set(m, bucket);
     }
-    const cat = classifyForSummary(row.type);
-    bucket[cat] = bucket[cat].plus(row.amount);
+    bucket[row.type] = bucket[row.type].plus(row.amount);
   }
 
   const months: ScheduleC3MonthSummary[] = [...byMonth.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([month, b]) => {
-      const total = b.fixedDeposits.plus(b.repos).plus(b.debentures);
-      return {
-        month,
-        monthName: monthName(month),
-        fixedDeposits: b.fixedDeposits,
-        repos: b.repos,
-        debentures: b.debentures,
-        total,
-      };
+    .map(([month, amounts]) => {
+      const byType = Object.fromEntries(typeKeys.map((k) => [k, amounts[k]]));
+      const total = sum(typeKeys.map((k) => amounts[k]));
+      return { month, monthName: monthName(month), byType, total };
     });
 
-  const totals: ScheduleC3SummaryTotals = {
-    fixedDeposits: sum(months.map((m) => m.fixedDeposits)),
-    repos: sum(months.map((m) => m.repos)),
-    debentures: sum(months.map((m) => m.debentures)),
+  const totalsByType = Object.fromEntries(
+    typeKeys.map((k) => [k, sum(months.map((m) => m.byType[k]))]),
+  ) as Record<string, ReturnType<typeof money>>;
+
+  return {
+    year,
+    types,
+    months,
+    totalsByType,
     total: sum(months.map((m) => m.total)),
   };
-
-  return { year, months, totals };
 }
