@@ -2,35 +2,84 @@ import PDFDocument from "pdfkit";
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
-import { formatDate } from "../shared/dates.js";
+import { formatDate, monthOf } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
-  FONT,
   MARGIN,
-  drawColumnHeaders,
-  drawDataCells,
+  drawBorderedSummaryRow,
+  drawMonthTableBlock,
   drawPageNumber,
   drawReportHeader,
-  drawTableRule,
+  drawSingleRowTableHeaders,
   ensureSpace,
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
-import type { ScheduleC3Report } from "./types.js";
+import type { ScheduleC3Report, ScheduleC3Row } from "./types.js";
 
+const A4_PORTRAIT: [number, number] = [595.28, 841.89];
+const ROW_H = 14;
+
+/** Eight columns spanning full A4 content width. */
 const COLS: PdfColumn[] = [
-  { key: "fileNo", label: "FILE NO", w: 40, align: "left" },
-  { key: "institution", label: "INSTITUTION", w: 98, align: "left" },
-  { key: "type", label: "TYPE", w: 58, align: "left" },
-  { key: "rate", label: "RATE%", w: 40, align: "right" },
-  { key: "period", label: "PERIOD", w: 50, align: "left" },
-  { key: "maturity", label: "MATURITY", w: 58, align: "left" },
-  { key: "amount", label: "AMOUNT (Rs)", w: 74, align: "right" },
-  { key: "total", label: "TOTAL (Rs)", w: 74, align: "right" },
+  { key: "fileNo", label: "FILE NO", w: 34, align: "center", headerAlign: "center" },
+  { key: "institution", label: "NAME OF INSTITUTION", w: 98, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF INVESTMENT", w: 62, align: "left", headerAlign: "center" },
+  { key: "rate", label: "INTEREST RATE (%)", w: 48, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 46, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY DATE", w: 54, align: "center", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right", headerAlign: "center" },
+  { key: "total", label: "TOTAL AMOUNT (Rs.)", w: 119, align: "right", headerAlign: "center" },
 ];
-const TABLE_W = COLS.reduce((s, c) => s + c.w, 0);
-const ROW_H = 13;
+const TABLE_W = CONTENT_W;
+
+function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
+  const sum = cols.reduce((s, c) => s + c.w, 0);
+  if (sum === targetW) return cols;
+  const scaled = cols.map((c) => ({ ...c, w: Math.round((c.w / sum) * targetW) }));
+  const drift = targetW - scaled.reduce((s, c) => s + c.w, 0);
+  scaled[scaled.length - 1] = { ...scaled[scaled.length - 1], w: scaled[scaled.length - 1].w + drift };
+  return scaled;
+}
+
+const TABLE_COLS = scaleColumns(COLS, TABLE_W);
+
+function redrawTableHeaders(doc: PdfDoc): number {
+  return drawSingleRowTableHeaders(doc, MARGIN, TABLE_COLS, TABLE_W);
+}
+
+function rowToCells(row: ScheduleC3Row): Record<string, string> {
+  return {
+    fileNo: row.fileNo,
+    institution: row.institution,
+    type: row.type,
+    rate: formatRate(row.interestRate),
+    period: row.period ?? "",
+    maturity: formatDate(row.maturityDate),
+    amount: formatMoney(row.amount),
+    total: row.monthSubtotal !== undefined ? formatMoney(row.monthSubtotal) : "",
+  };
+}
+
+/** Split rows into month groups (each group shares the same maturity month). */
+function groupRowsByMonth(rows: ScheduleC3Row[]): ScheduleC3Row[][] {
+  const groups: ScheduleC3Row[][] = [];
+  let current: ScheduleC3Row[] = [];
+  let currentMonth: number | null = null;
+
+  for (const row of rows) {
+    const m = monthOf(row.maturityDate);
+    if (currentMonth !== null && m !== currentMonth) {
+      groups.push(current);
+      current = [];
+    }
+    currentMonth = m;
+    current.push(row);
+  }
+  if (current.length) groups.push(current);
+  return groups;
+}
 
 export async function renderScheduleC3Pdf(
   report: ScheduleC3Report,
@@ -56,96 +105,43 @@ async function renderScheduleC3PdfToStream(
   stream: NodeJS.WritableStream,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", layout: "portrait", margin: MARGIN });
+    const doc = new PDFDocument({ size: A4_PORTRAIT, margin: MARGIN });
     doc.pipe(stream);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
       width: TABLE_W,
+      titleUnderline: true,
     });
-    let y = doc.y + 10;
-    y = drawColumnHeaders(doc, y, COLS, TABLE_W);
+    let y = drawSingleRowTableHeaders(doc, doc.y + 10, TABLE_COLS, TABLE_W);
 
-    for (const row of report.rows) {
-      y = ensureSpace(doc, y, ROW_H + 4, () => drawColumnHeaders(doc, MARGIN, COLS, TABLE_W));
-      drawDataCells(doc, y, COLS, {
-        fileNo: row.fileNo,
-        institution: row.institution,
-        type: row.type,
-        rate: formatRate(row.interestRate),
-        period: row.period ?? "",
-        maturity: formatDate(row.maturityDate),
-        amount: formatMoney(row.amount),
-        total: row.monthSubtotal !== undefined ? formatMoney(row.monthSubtotal) : "",
-      });
-      y += ROW_H;
+    for (const group of groupRowsByMonth(report.rows)) {
+      const blockH = group.length * ROW_H;
+      y = ensureSpace(doc, y, blockH + 2, () => redrawTableHeaders(doc));
+      y = drawMonthTableBlock(
+        doc,
+        y,
+        TABLE_COLS,
+        group.map(rowToCells),
+        ROW_H,
+      );
     }
 
-    doc.font("Helvetica-Bold").fontSize(FONT.tableData);
-    const labelW = COLS.slice(0, 6).reduce((s, c) => s + c.w, 0);
-    doc.text("Total (Rs.)", MARGIN, y, { width: labelW, align: "left" });
-    doc.text(formatMoney(report.grandTotal), MARGIN + COLS.slice(0, 7).reduce((s, c) => s + c.w, 0), y, {
-      width: COLS[7].w,
-      align: "right",
-    });
-    y += ROW_H + 10;
+    y = ensureSpace(doc, y, ROW_H + 2, () => redrawTableHeaders(doc));
+    y = drawBorderedSummaryRow(
+      doc,
+      y,
+      TABLE_COLS,
+      7,
+      "Total (Rs.)",
+      formatMoney(report.grandTotal),
+      ROW_H,
+    );
 
-    y = drawSummary(doc, report, y);
     drawPageNumber(doc, report.pageNumber, TABLE_W);
-
     doc.end();
     stream.on("finish", resolve);
     stream.on("error", reject);
     doc.on("error", reject);
   });
-}
-
-function drawSummary(doc: PdfDoc, report: ScheduleC3Report, y: number): number {
-  const { summary } = report;
-  doc.font("Helvetica-Bold").fontSize(FONT.title).text("Summary", MARGIN, y, { underline: true });
-  y += 16;
-
-  const headers = ["Month", "Fixed Deposits", "Repos", "Debentures", "Total"];
-  const colW = [72, 92, 82, 92, 92];
-  let x = MARGIN;
-  doc.font("Helvetica-Bold").fontSize(FONT.tableHeader);
-  for (let i = 0; i < headers.length; i++) {
-    doc.text(headers[i], x, y, { width: colW[i], align: i === 0 ? "left" : "right" });
-    x += colW[i];
-  }
-  y += 14;
-  drawTableRule(doc, y - 2, colW.reduce((s, w) => s + w, 0));
-  doc.font("Helvetica");
-
-  for (const m of summary.months) {
-    x = MARGIN;
-    const vals = [
-      { v: m.monthName, align: "left" as const },
-      { v: m.fixedDeposits.isZero() ? "" : formatMoney(m.fixedDeposits), align: "right" as const },
-      { v: m.repos.isZero() ? "" : formatMoney(m.repos), align: "right" as const },
-      { v: m.debentures.isZero() ? "" : formatMoney(m.debentures), align: "right" as const },
-      { v: formatMoney(m.total), align: "right" as const },
-    ];
-    doc.fontSize(FONT.tableData);
-    for (let i = 0; i < vals.length; i++) {
-      doc.text(vals[i].v, x, y, { width: colW[i], align: vals[i].align });
-      x += colW[i];
-    }
-    y += 12;
-  }
-
-  doc.font("Helvetica-Bold").fontSize(FONT.tableData);
-  x = MARGIN;
-  const totals = [
-    { v: "Total", align: "left" as const },
-    { v: formatMoney(summary.totals.fixedDeposits), align: "right" as const },
-    { v: formatMoney(summary.totals.repos), align: "right" as const },
-    { v: formatMoney(summary.totals.debentures), align: "right" as const },
-    { v: formatMoney(summary.totals.total), align: "right" as const },
-  ];
-  for (let i = 0; i < totals.length; i++) {
-    doc.text(totals[i].v, x, y, { width: colW[i], align: totals[i].align });
-    x += colW[i];
-  }
-  return y + 14;
 }

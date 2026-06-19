@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseMasterFile } from "../src/core/parseMaster.js";
 import { classifyForSummary } from "../src/reports/shared/classify.js";
-import { buildScheduleC3 } from "../src/reports/scheduleC3/build.js";
+import { buildScheduleC3, resolvePortfolioYear } from "../src/reports/scheduleC3/build.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MASTER_PATH = resolve(here, "../../samples/Inv Portfolio 28.02.2026.xlsx");
@@ -45,9 +45,16 @@ describe("classifyForSummary", () => {
 });
 
 describe.skipIf(!hasMaster)("Schedule C3 golden (2026)", () => {
+  it("uses portfolio header year by default", async () => {
+    const master = await parseMasterFile(MASTER_PATH);
+    expect(resolvePortfolioYear(master)).toBe(2026);
+    const report = buildScheduleC3(master);
+    expect(report.title).toBe("Investments to be matured in 2026 (Month wise)");
+  });
+
   it("matches reference grand total and row count", async () => {
     const master = await parseMasterFile(MASTER_PATH);
-    const report = buildScheduleC3(master, { year: 2026 });
+    const report = buildScheduleC3(master);
 
     expect(report.rows).toHaveLength(GOLDEN_2026.rowCount);
     expect(report.grandTotal.toFixed(2)).toBe(Number(GOLDEN_2026.grandTotal).toFixed(2));
@@ -56,7 +63,7 @@ describe.skipIf(!hasMaster)("Schedule C3 golden (2026)", () => {
 
   it("matches summary cross-tab totals", async () => {
     const master = await parseMasterFile(MASTER_PATH);
-    const report = buildScheduleC3(master, { year: 2026 });
+    const report = buildScheduleC3(master);
     const { totals } = report.summary;
 
     expect(totals.fixedDeposits.toFixed(2)).toBe(
@@ -71,7 +78,7 @@ describe.skipIf(!hasMaster)("Schedule C3 golden (2026)", () => {
 
   it("matches per-month totals and month names", async () => {
     const master = await parseMasterFile(MASTER_PATH);
-    const report = buildScheduleC3(master, { year: 2026 });
+    const report = buildScheduleC3(master);
 
     expect(report.summary.months.map((m) => m.monthName)).toEqual(GOLDEN_2026.months);
 
@@ -84,7 +91,7 @@ describe.skipIf(!hasMaster)("Schedule C3 golden (2026)", () => {
 
   it("places month subtotals on the last row of each month group", async () => {
     const master = await parseMasterFile(MASTER_PATH);
-    const report = buildScheduleC3(master, { year: 2026 });
+    const report = buildScheduleC3(master);
 
     const withSubtotal = report.rows.filter((r) => r.monthSubtotal !== undefined);
     expect(withSubtotal).toHaveLength(GOLDEN_2026.months.length);
@@ -104,7 +111,7 @@ describe.skipIf(!hasMaster)("Schedule C3 golden (2026)", () => {
 
   it("summary column totals equal grand total", async () => {
     const master = await parseMasterFile(MASTER_PATH);
-    const report = buildScheduleC3(master, { year: 2026 });
+    const report = buildScheduleC3(master);
     expect(report.summary.totals.total.toFixed(2)).toBe(report.grandTotal.toFixed(2));
   });
 });

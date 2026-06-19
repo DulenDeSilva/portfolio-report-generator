@@ -13,11 +13,20 @@ import type {
 const DEFAULT_SCHEDULE = "Schedule - C (3)";
 const DEFAULT_PAGE = 22;
 
+/** Calendar year from the portfolio header (as-at date on the master sheet). */
+export function resolvePortfolioYear(master: MasterPortfolio, override?: number): number {
+  if (override !== undefined) return override;
+  if (master.asAtDate) return yearOf(master.asAtDate);
+  const fromLabel = master.asAtLabel.match(/\b(20\d{2})\b/);
+  if (fromLabel) return Number(fromLabel[1]);
+  throw new Error("Could not determine portfolio year from master header.");
+}
+
 export function buildScheduleC3(
   master: MasterPortfolio,
-  params: ScheduleC3Params,
+  params: ScheduleC3Params = {},
 ): ScheduleC3Report {
-  const year = params.year;
+  const year = resolvePortfolioYear(master, params.year);
   const scheduleLabel = params.scheduleLabel ?? DEFAULT_SCHEDULE;
   const pageNumber = params.pageNumber ?? DEFAULT_PAGE;
   const asAtLabel = params.asAtLabel ?? master.asAtLabel;

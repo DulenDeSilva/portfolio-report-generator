@@ -32,22 +32,27 @@ export function drawReportHeader(
   doc: PdfDoc,
   entity: string,
   title: string,
-  opts: { subtitle?: string; scheduleLabel?: string; width?: number } = {},
+  opts: { subtitle?: string; scheduleLabel?: string; width?: number; left?: number; titleUnderline?: boolean } = {},
 ): void {
+  const left = opts.left ?? MARGIN;
   const w = opts.width ?? CONTENT_W;
   const titleY = MARGIN + (opts.scheduleLabel ? 14 : 0);
   doc.fillColor("black");
   if (opts.scheduleLabel) {
-    doc.fontSize(FONT.schedule).font("Helvetica-Bold").text(opts.scheduleLabel, MARGIN, MARGIN, {
+    doc.fontSize(FONT.schedule).font("Helvetica-Bold").text(opts.scheduleLabel, left, MARGIN, {
       width: w,
       align: "right",
     });
   }
-  doc.fontSize(FONT.entity).font("Helvetica-Bold").text(entity, MARGIN, titleY, {
+  doc.fontSize(FONT.entity).font("Helvetica-Bold").text(entity, left, titleY, {
     width: w,
     align: "center",
   });
-  doc.fontSize(FONT.title).font("Helvetica-Bold").text(title, { width: w, align: "center" });
+  doc.fontSize(FONT.title).font("Helvetica-Bold").text(title, left, doc.y + 2, {
+    width: w,
+    align: "center",
+    underline: opts.titleUnderline ?? false,
+  });
   if (opts.subtitle) {
     doc.text(opts.subtitle, { width: w, align: "center", underline: true });
   }
@@ -59,17 +64,24 @@ export function drawPageNumber(
   pageNumber: number,
   width = CONTENT_W,
   pageOffset = 0,
+  left = MARGIN,
 ): void {
   doc.fontSize(FONT.page).fillColor("black").text(
     `Page - ${pageNumber + pageOffset}`,
-    MARGIN,
+    left,
     doc.page.height - MARGIN - 10,
     { width, align: "right" },
   );
 }
 
-export function drawTableRule(doc: PdfDoc, y: number, width: number, color = "black"): void {
-  doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).strokeColor(color).lineWidth(0.5).stroke();
+export function drawTableRule(
+  doc: PdfDoc,
+  y: number,
+  width: number,
+  color = "black",
+  left = MARGIN,
+): void {
+  doc.moveTo(left, y).lineTo(left + width, y).strokeColor(color).lineWidth(0.5).stroke();
   doc.strokeColor("black");
 }
 
@@ -82,8 +94,233 @@ export function drawBlueRule(doc: PdfDoc, y: number, width: number): void {
 export interface PdfColumn {
   key: string;
   label: string;
+  /** Second header line (e.g. "NO" under "FILE"). */
+  label2?: string;
   w: number;
   align?: "left" | "right" | "center";
+  headerAlign?: "left" | "right" | "center";
+}
+
+const TABLE_LINE = 0.5;
+const HEADER_LINE_H = 11;
+
+function strokeRect(doc: PdfDoc, x: number, y: number, w: number, h: number): void {
+  doc.save();
+  doc.lineWidth(TABLE_LINE).strokeColor("black");
+  doc.rect(x, y, w, h).stroke();
+  doc.restore();
+}
+
+function strokeColumnDividers(
+  doc: PdfDoc,
+  x: number,
+  y: number,
+  colWidths: number[],
+  h: number,
+): void {
+  doc.save();
+  doc.lineWidth(TABLE_LINE).strokeColor("black");
+  let cx = x;
+  for (let i = 0; i < colWidths.length - 1; i++) {
+    cx += colWidths[i];
+    doc.moveTo(cx, y).lineTo(cx, y + h).stroke();
+  }
+  doc.restore();
+}
+
+/** Single-row bordered column header band; returns y below the header. */
+export function drawSingleRowTableHeaders(
+  doc: PdfDoc,
+  y: number,
+  cols: PdfColumn[],
+  tableW: number,
+  rowH = HEADER_LINE_H + 4,
+): number {
+  const left = MARGIN;
+  strokeRect(doc, left, y, tableW, rowH);
+  strokeColumnDividers(
+    doc,
+    left,
+    y,
+    cols.map((c) => c.w),
+    rowH,
+  );
+
+  doc.font("Helvetica-Bold").fontSize(FONT.tableHeader).fillColor("black");
+  let x = left;
+  const pad = 2;
+  for (const col of cols) {
+    const ha = col.headerAlign ?? col.align ?? "center";
+    doc.text(col.label, x + pad, y + 3, {
+      width: col.w - pad * 2,
+      align: ha,
+      lineBreak: false,
+    });
+    x += col.w;
+  }
+  doc.font("Helvetica");
+  return y + rowH;
+}
+
+/** Two-row bordered column header band; returns y below the header. */
+export function drawTwoRowTableHeaders(
+  doc: PdfDoc,
+  y: number,
+  cols: PdfColumn[],
+  tableW: number,
+): number {
+  const h = HEADER_LINE_H * 2;
+  const left = MARGIN;
+  strokeRect(doc, left, y, tableW, h);
+  strokeColumnDividers(
+    doc,
+    left,
+    y,
+    cols.map((c) => c.w),
+    h,
+  );
+  doc.save();
+  doc.lineWidth(TABLE_LINE).strokeColor("black");
+  doc.moveTo(left, y + HEADER_LINE_H).lineTo(left + tableW, y + HEADER_LINE_H).stroke();
+  doc.restore();
+
+  doc.font("Helvetica-Bold").fontSize(FONT.tableHeader).fillColor("black");
+  let x = left;
+  const pad = 2;
+  for (const col of cols) {
+    const ha = col.headerAlign ?? col.align ?? "center";
+    if (col.label2) {
+      doc.text(col.label, x + pad, y + 2, {
+        width: col.w - pad * 2,
+        align: ha,
+        lineBreak: false,
+      });
+      doc.text(col.label2, x + pad, y + HEADER_LINE_H + 1, {
+        width: col.w - pad * 2,
+        align: ha,
+        lineBreak: false,
+      });
+    } else {
+      doc.text(col.label, x + pad, y + HEADER_LINE_H / 2 - 1, {
+        width: col.w - pad * 2,
+        align: ha,
+        lineBreak: false,
+      });
+    }
+    x += col.w;
+  }
+  doc.font("Helvetica");
+  return y + h;
+}
+
+/** Bordered row with a merged label cell and one value cell (grand total). */
+export function drawBorderedSummaryRow(
+  doc: PdfDoc,
+  y: number,
+  cols: PdfColumn[],
+  labelColCount: number,
+  label: string,
+  value: string,
+  rowH: number,
+): number {
+  const left = MARGIN;
+  const tableW = cols.reduce((s, c) => s + c.w, 0);
+  const labelW = cols.slice(0, labelColCount).reduce((s, c) => s + c.w, 0);
+  strokeRect(doc, left, y, tableW, rowH);
+  doc.save();
+  doc.lineWidth(TABLE_LINE).strokeColor("black");
+  doc.moveTo(left + labelW, y).lineTo(left + labelW, y + rowH).stroke();
+  doc.restore();
+
+  doc.font("Helvetica-Bold").fontSize(FONT.tableData).fillColor("black");
+  doc.text(label, left + 3, y + 3, { width: labelW - 6, align: "right", lineBreak: false });
+  doc.text(value, left + labelW + 3, y + 3, {
+    width: cols[labelColCount].w - 6,
+    align: "right",
+    lineBreak: false,
+  });
+  return y + rowH;
+}
+
+/** Bordered data row; returns y below the row. */
+export function drawBorderedDataRow(
+  doc: PdfDoc,
+  y: number,
+  cols: PdfColumn[],
+  cells: Record<string, string>,
+  rowH: number,
+  bold = false,
+): number {
+  const left = MARGIN;
+  const tableW = cols.reduce((s, c) => s + c.w, 0);
+  strokeRect(doc, left, y, tableW, rowH);
+  strokeColumnDividers(
+    doc,
+    left,
+    y,
+    cols.map((c) => c.w),
+    rowH,
+  );
+  drawTableDataCells(doc, y, cols, cells, rowH, bold);
+  return y + rowH;
+}
+
+/** Draw cell text only (no borders). */
+export function drawTableDataCells(
+  doc: PdfDoc,
+  y: number,
+  cols: PdfColumn[],
+  cells: Record<string, string>,
+  rowH: number,
+  bold = false,
+): void {
+  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData).fillColor("black");
+  let x = MARGIN;
+  const pad = 3;
+  for (const col of cols) {
+    const v = cells[col.key] ?? "";
+    if (v) {
+      doc.text(v, x + pad, y + 3, {
+        width: col.w - pad * 2,
+        align: col.align ?? "left",
+        lineBreak: false,
+      });
+    }
+    x += col.w;
+  }
+}
+
+/**
+ * Draw a month group: outer horizontal borders only (top + bottom), vertical column
+ * dividers spanning the full block — no horizontal lines between rows in the group.
+ */
+export function drawMonthTableBlock(
+  doc: PdfDoc,
+  y: number,
+  cols: PdfColumn[],
+  rowCells: Record<string, string>[],
+  rowH: number,
+): number {
+  if (rowCells.length === 0) return y;
+  const left = MARGIN;
+  const tableW = cols.reduce((s, c) => s + c.w, 0);
+  const blockH = rowCells.length * rowH;
+
+  strokeRect(doc, left, y, tableW, blockH);
+  strokeColumnDividers(
+    doc,
+    left,
+    y,
+    cols.map((c) => c.w),
+    blockH,
+  );
+
+  let rowY = y;
+  for (const cells of rowCells) {
+    drawTableDataCells(doc, rowY, cols, cells, rowH);
+    rowY += rowH;
+  }
+  return y + blockH;
 }
 
 /** Draw a single-row column header band; returns y below the rule. */

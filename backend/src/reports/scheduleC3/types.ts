@@ -1,8 +1,8 @@
 import type { Money } from "../../core/money.js";
 
 export interface ScheduleC3Params {
-  /** Calendar year of maturities to include (e.g. 2026). */
-  year: number;
+  /** Defaults to the year on the portfolio header (as-at date). */
+  year?: number;
   /** Header label, default "Schedule - C (3)". */
   scheduleLabel?: string;
   /** Annual-report page number footer, default 22. */
