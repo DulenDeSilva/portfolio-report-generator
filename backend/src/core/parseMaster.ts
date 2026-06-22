@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { asDate, asNumber, asString } from "./cells.js";
-import { money } from "./money.js";
+import { formatMoney, money } from "./money.js";
+import { reconcileMaster } from "./reconcile.js";
 import {
   type BlockSubtotal,
   type ComparisonPeriod,
@@ -14,6 +15,13 @@ import {
 } from "./types.js";
 
 const DEFAULT_SHEET = "Schedule - B";
+const PREFERRED_SHEET_NAMES = [
+  "Schedule - B",
+  "Schedule-B",
+  "Schedule B",
+  "Sch B",
+  "Investment Portfolio",
+];
 
 /** Positional order of sections in the master sheet. */
 const SECTION_ORDER: SectionKind[] = [
@@ -77,7 +85,12 @@ const MAX_SCAN_COL = 30;
  * (e.g. the "colour" print variant). Falls back to the default layout when no
  * recognizable header is found.
  */
-function detectColumns(ws: ExcelJS.Worksheet): { columns: ColumnMap; headerRow: number } {
+function detectColumns(ws: ExcelJS.Worksheet): {
+  columns: ColumnMap;
+  headerRow: number;
+  /** True when a recognizable column header band was found (not the positional fallback). */
+  detected: boolean;
+} {
   const lastRow = Math.min(ws.rowCount, 40);
 
   for (let r = 1; r <= lastRow; r++) {
@@ -117,10 +130,185 @@ function detectColumns(ws: ExcelJS.Worksheet): { columns: ColumnMap; headerRow: 
     };
     // The header band may span this row and the next; data starts after it.
     const headerRow = band.some((t) => t.includes("(RS)") || t.includes("INSTITUTION")) ? r + 1 : r;
-    return { columns, headerRow };
+    return { columns, headerRow, detected: true };
   }
 
-  return { columns: DEFAULT_COLUMNS, headerRow: 6 };
+  return { columns: DEFAULT_COLUMNS, headerRow: 6, detected: false };
+}
+
+function normalizeSheetName(name: string): string {
+  return name.replace(/\s+/g, " ").trim();
+}
+
+function getWorksheetByName(wb: ExcelJS.Workbook, target: string): ExcelJS.Worksheet | undefined {
+  const norm = normalizeSheetName(target).toLowerCase();
+  return wb.worksheets.find((w) => normalizeSheetName(w.name).toLowerCase() === norm);
+}
+
+export interface WorksheetScore {
+  name: string;
+  score: number;
+  headerRow: number;
+  dataRows: number;
+  sectionTotals: number;
+  hasTotalInvestments: boolean;
+  hasAmountHeader: boolean;
+  looksLikeReportOutput: boolean;
+  selected: boolean;
+}
+
+/** Quick structural score — used to pick the portfolio sheet among many worksheets. */
+export function scorePortfolioSheet(ws: ExcelJS.Worksheet): WorksheetScore | null {
+  const { columns: cols, headerRow, detected } = detectColumns(ws);
+  if (!detected) return null;
+
+  let dataRows = 0;
+  let sectionTotals = 0;
+  let hasTotalInvestments = false;
+  let looksLikeReportOutput = false;
+
+  const lastRow = Math.min(ws.rowCount, headerRow + 400);
+  for (let r = 1; r < headerRow; r++) {
+    const row = ws.getRow(r);
+    for (let c = 1; c <= 12; c++) {
+      const t = asString(row.getCell(c).value);
+      if (/investments?\s+to\s+be\s+matured/i.test(t)) looksLikeReportOutput = true;
+      if (/maturity\s+date\s+wise/i.test(t)) looksLikeReportOutput = true;
+    }
+  }
+
+  for (let r = headerRow + 1; r <= lastRow; r++) {
+    const row = ws.getRow(r);
+    const a = asString(row.getCell(cols.fileNo).value);
+    const b = asString(row.getCell(cols.institution).value);
+    const c = asString(row.getCell(cols.type).value);
+    const amount = asNumber(row.getCell(cols.amount).value);
+    const total = asNumber(row.getCell(cols.total).value);
+    const aNum = asNumber(row.getCell(cols.fileNo).value);
+    const rowLabel = `${a} ${b}`.replace(/\s+/g, " ").trim();
+
+    if (isHeaderRow(a, b)) continue;
+    if (matchSectionTotal(rowLabel)) {
+      sectionTotals += 1;
+      continue;
+    }
+    if (/total\s+investments/i.test(rowLabel)) {
+      hasTotalInvestments = true;
+      continue;
+    }
+
+    const fileNo = aNum !== undefined ? String(aNum) : a.trim();
+    if (fileNo !== "" && c !== "" && amount !== undefined) dataRows += 1;
+    else if (total !== undefined && a === "" && c === "" && b === "") {
+      // institution subtotal row
+    }
+  }
+
+  if (dataRows < 3 && !hasTotalInvestments) return null;
+
+  const normName = normalizeSheetName(ws.name).toLowerCase();
+  let score = dataRows * 10 + sectionTotals * 80;
+  if (hasTotalInvestments) score += 400;
+  if (detected) score += 100;
+  if (looksLikeReportOutput) score -= 5_000;
+  if (PREFERRED_SHEET_NAMES.some((n) => normalizeSheetName(n).toLowerCase() === normName)) score += 250;
+  if (normName === "sheet1") score -= 50;
+
+  return {
+    name: ws.name,
+    score,
+    headerRow,
+    dataRows,
+    sectionTotals,
+    hasTotalInvestments,
+    hasAmountHeader: detected,
+    looksLikeReportOutput,
+    selected: false,
+  };
+}
+
+export function listWorksheetScores(wb: ExcelJS.Workbook): WorksheetScore[] {
+  return wb.worksheets
+    .map((ws) => scorePortfolioSheet(ws))
+    .filter((s): s is WorksheetScore => s !== null)
+    .sort((a, b) => b.score - a.score);
+}
+
+export function findPortfolioSheet(wb: ExcelJS.Workbook, sheetName?: string): ExcelJS.Worksheet {
+  if (!sheetName) {
+    throw new Error("findPortfolioSheet requires an explicit sheet name; use parseMasterWorkbook for auto-detection.");
+  }
+  const ws = getWorksheetByName(wb, sheetName);
+  if (!ws) {
+    throw new Error(
+      `Worksheet "${sheetName}" not found. Available sheets: ${wb.worksheets.map((w) => w.name).join(", ")}.`,
+    );
+  }
+  return ws;
+}
+
+function masterParseScore(master: MasterPortfolio): number {
+  const recon = reconcileMaster(master);
+  const sectionMatches = master.sections.filter(
+    (s) => s.declaredTotal.toFixed(2) === s.computedTotal.toFixed(2),
+  ).length;
+  return (
+    master.holdings.length * 10 +
+    sectionMatches * 80 +
+    master.sections.length * 40 +
+    (master.summary.totalInvestments ? 300 : 0) +
+    (recon.ok ? 600 : 0)
+  );
+}
+
+function ensureReadableMaster(master: MasterPortfolio): void {
+  if (master.holdings.length >= 3) return;
+  throw new Error(
+    `Could not read investment holdings from "${master.sheetName}" (${master.holdings.length} rows). ` +
+      `Upload the monthly Inv Portfolio master workbook (the file with Schedule - B and section totals ` +
+      `like "Total Fixed Deposits"), not a generated report such as Schedule C3.`,
+  );
+}
+
+export interface WorkbookInspection {
+  sheetName: string;
+  worksheets: WorksheetScore[];
+  holdings: number;
+  sections: { kind: string; label: string; holdings: number; declared: string; computed: string }[];
+  entity: string;
+  asAtLabel: string;
+  reconciliation: { ok: boolean; failures: { name: string; difference: string }[] };
+}
+
+export function inspectWorkbook(wb: ExcelJS.Workbook, options: ParseOptions = {}): WorkbookInspection {
+  const master = parseMasterWorkbook(wb, options);
+  const ranked = listWorksheetScores(wb).map((s) => ({
+    ...s,
+    selected: normalizeSheetName(s.name) === normalizeSheetName(master.sheetName),
+  }));
+  const recon = reconcileMaster(master);
+
+  return {
+    sheetName: master.sheetName,
+    worksheets: ranked,
+    holdings: master.holdings.length,
+    sections: master.sections.map((s) => ({
+      kind: s.kind,
+      label: s.label,
+      holdings: s.holdings.length,
+      declared: formatMoney(s.declaredTotal),
+      computed: formatMoney(s.computedTotal),
+    })),
+    entity: master.entity,
+    asAtLabel: master.asAtLabel,
+    reconciliation: {
+      ok: recon.ok,
+      failures: recon.failures.map((f) => ({
+        name: f.name,
+        difference: formatMoney(f.difference),
+      })),
+    },
+  };
 }
 
 /** Extract entity name and as-at label from the title rows above the header. */
@@ -170,14 +358,51 @@ export function parseMasterWorkbook(
   wb: ExcelJS.Workbook,
   options: ParseOptions = {},
 ): MasterPortfolio {
-  const sheetName = options.sheetName ?? DEFAULT_SHEET;
-  let ws = wb.getWorksheet(sheetName);
-  if (!ws) {
-    // Fallback: first worksheet that isn't the stale "Sheet1" snapshot.
-    ws = wb.worksheets.find((w) => w.name.trim() !== "Sheet1") ?? wb.worksheets[0];
+  if (options.sheetName) {
+    const master = parseScheduleB(findPortfolioSheet(wb, options.sheetName));
+    ensureReadableMaster(master);
+    return master;
   }
-  if (!ws) throw new Error(`No worksheet found in workbook (looked for "${sheetName}").`);
-  return parseScheduleB(ws);
+
+  const ranked = listWorksheetScores(wb);
+  if (ranked.length === 0) {
+    throw new Error(
+      `No investment portfolio sheet found in this workbook. ` +
+        `Sheets present: ${wb.worksheets.map((w) => w.name).join(", ") || "(none)"}. ` +
+        `Upload the monthly Inv Portfolio master (e.g. "Inv Portfolio … .xlsx" with a Schedule - B sheet), ` +
+        `not a generated report workbook.`,
+    );
+  }
+
+  const tryOrder: ExcelJS.Worksheet[] = [];
+  const preferred = getWorksheetByName(wb, DEFAULT_SHEET);
+  if (preferred) tryOrder.push(preferred);
+  for (const s of ranked) {
+    const ws = wb.getWorksheet(s.name);
+    if (ws && !tryOrder.includes(ws)) tryOrder.push(ws);
+  }
+
+  let best: MasterPortfolio | null = null;
+  let bestScore = -1;
+  for (const ws of tryOrder) {
+    const master = parseScheduleB(ws);
+    if (master.holdings.length === 0) continue;
+    const score = masterParseScore(master);
+    if (score > bestScore) {
+      bestScore = score;
+      best = master;
+    }
+  }
+
+  if (!best) {
+    throw new Error(
+      `Found portfolio-like sheets (${ranked.map((s) => s.name).join(", ")}) but could not read any holdings. ` +
+        `Upload the full monthly Inv Portfolio master — not a Schedule C3/C4 report export.`,
+    );
+  }
+
+  ensureReadableMaster(best);
+  return best;
 }
 
 export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
@@ -318,6 +543,14 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
     // Everything else (blank rows, stray notes) is ignored.
   }
 
+  if (pendingHoldings.length > 0) {
+    finalizeSection(
+      SECTION_ORDER[Math.min(sectionIdx, SECTION_ORDER.length - 1)],
+      undefined,
+      pendingHoldings[pendingHoldings.length - 1]!.sourceRow,
+    );
+  }
+
   for (const cmp of [priorMonth, priorYear]) {
     if (cmp.label) {
       cmp.date = parseDottedDate(cmp.label);
@@ -341,10 +574,11 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
     const stamped = pendingHoldings.map((h) => ({ ...h, section: kind }));
     let computed = money(0);
     for (const h of stamped) computed = computed.plus(h.amount);
+    const declaredTotal = declared !== undefined ? money(declared) : computed;
     sections.push({
       kind,
       label: SECTION_LABELS[kind],
-      declaredTotal: money(declared),
+      declaredTotal,
       computedTotal: computed,
       holdings: stamped,
       sourceRow,

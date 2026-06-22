@@ -15,6 +15,8 @@ const COLOUR_PATH = resolve(
 );
 const hasMaster = existsSync(MASTER_PATH);
 const hasColour = existsSync(COLOUR_PATH);
+const C3_OUTPUT_PATH = resolve(here, "../../samples/Page 22 - Sch C3.xlsx");
+const hasC3Output = existsSync(C3_OUTPUT_PATH);
 
 // Golden values verified directly from the master file (see PROJECT_CONTEXT §3.1).
 const GOLDEN = {
@@ -105,6 +107,7 @@ describe.skipIf(!hasMaster)("master golden file", () => {
 describe.skipIf(!hasColour)("colour variant master (Dec 2025)", () => {
   it("parses all four sections and reconciles", async () => {
     const master = await parseMasterFile(COLOUR_PATH);
+    expect(master.sheetName).toBe("Schedule - B");
     expect(master.asAtLabel).toMatch(/December 2025/i);
     expect(master.sections).toHaveLength(4);
     expect(master.sections.map((s) => s.kind)).toEqual([
@@ -115,5 +118,24 @@ describe.skipIf(!hasColour)("colour variant master (Dec 2025)", () => {
     ]);
     const recon = reconcileMaster(master);
     expect(recon.ok, recon.failures.map((f) => f.name).join("; ")).toBe(true);
+  });
+
+  it("auto-selects Schedule - B over Sheet1", async () => {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(COLOUR_PATH);
+    const { listWorksheetScores } = await import("../src/core/parseMaster.js");
+    const scores = listWorksheetScores(wb);
+    expect(scores.length).toBeGreaterThanOrEqual(1);
+    expect(scores[0].name).toBe("Schedule - B");
+    expect(scores[0].dataRows).toBeGreaterThan(50);
+  });
+});
+
+describe.skipIf(!hasC3Output)("report output workbook (not a master upload)", () => {
+  it("reads holdings from an embedded calculation sheet when section totals are absent", async () => {
+    const master = await parseMasterFile(C3_OUTPUT_PATH);
+    expect(master.sheetName).not.toBe("Schedule C3");
+    expect(master.holdings.length).toBeGreaterThan(20);
   });
 });

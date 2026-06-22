@@ -340,6 +340,61 @@ export function drawMonthTableBlock(
   return y + blockH;
 }
 
+/**
+ * Year-grouped table block: main data columns plus merged year / year-total annex
+ * on the right (no horizontal lines between rows within the group).
+ */
+export function drawYearGroupedBlock(
+  doc: PdfDoc,
+  y: number,
+  dataCols: PdfColumn[],
+  rowCells: Record<string, string>[],
+  rowH: number,
+  year: number,
+  yearTotal: string,
+  yearColW: number,
+  totalColW: number,
+): number {
+  if (rowCells.length === 0) return y;
+  const left = MARGIN;
+  const dataW = dataCols.reduce((s, c) => s + c.w, 0);
+  const annexW = yearColW + totalColW;
+  const tableW = dataW + annexW;
+  const blockH = rowCells.length * rowH;
+
+  strokeRect(doc, left, y, tableW, blockH);
+  strokeColumnDividers(
+    doc,
+    left,
+    y,
+    [...dataCols.map((c) => c.w), yearColW, totalColW],
+    blockH,
+  );
+
+  let rowY = y;
+  for (const cells of rowCells) {
+    drawTableDataCells(doc, rowY, dataCols, cells, rowH);
+    rowY += rowH;
+  }
+
+  const yearX = left + dataW;
+  const midY = y + blockH / 2 - 4;
+  doc.font("Helvetica-Bold").fontSize(FONT.tableData).fillColor("black");
+  doc.text(String(year), yearX + 2, midY, {
+    width: yearColW - 4,
+    align: "center",
+    lineBreak: false,
+  });
+  doc.text(yearTotal, yearX + yearColW + 2, midY, {
+    width: totalColW - 4,
+    align: "center",
+    lineBreak: false,
+  });
+  doc.font("Helvetica");
+
+  return y + blockH;
+}
+
 /** Draw a single-row column header band; returns y below the rule. */
 export function drawColumnHeaders(doc: PdfDoc, y: number, cols: PdfColumn[], tableW: number): number {
   doc.font("Helvetica-Bold").fontSize(FONT.tableHeader).fillColor("black");
@@ -375,9 +430,9 @@ export function ensureSpace(
   doc: PdfDoc,
   y: number,
   needed: number,
-  redraw?: () => number,
+  redraw?: (doc: PdfDoc) => number,
 ): number {
   if (y + needed <= doc.page.height - MARGIN - 24) return y;
   doc.addPage();
-  return redraw ? redraw() : MARGIN;
+  return redraw ? redraw(doc) : MARGIN;
 }

@@ -126,7 +126,7 @@ async function renderScheduleC3PdfToStream(
 
     for (const group of groupRowsByMonth(report.rows)) {
       const blockH = group.length * ROW_H;
-      y = ensureSpace(doc, y, blockH + 2, () => redrawTableHeaders(doc));
+      y = ensureSpace(doc, y, blockH + 2, redrawTableHeaders);
       y = drawMonthTableBlock(
         doc,
         y,
@@ -136,7 +136,7 @@ async function renderScheduleC3PdfToStream(
       );
     }
 
-    y = ensureSpace(doc, y, ROW_H + 2, () => redrawTableHeaders(doc));
+    y = ensureSpace(doc, y, ROW_H + 2, redrawTableHeaders);
     y = drawBorderedSummaryRow(
       doc,
       y,

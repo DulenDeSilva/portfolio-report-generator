@@ -1,5 +1,5 @@
 import { formatMoney } from "../core/money.js";
-import { parseMasterFile } from "../core/parseMaster.js";
+import { listWorksheetScores, parseMasterFile } from "../core/parseMaster.js";
 import { reconcileMaster } from "../core/reconcile.js";
 
 /**
@@ -8,6 +8,22 @@ import { reconcileMaster } from "../core/reconcile.js";
  */
 async function main(): Promise<void> {
   const path = process.argv[2] ?? "../samples/Inv Portfolio 28.02.2026.xlsx";
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(path);
+
+  const scores = listWorksheetScores(wb);
+  if (scores.length) {
+    console.log("Worksheet scores:");
+    for (const s of scores) {
+      console.log(
+        `  ${s.name.padEnd(28)} score=${String(s.score).padStart(5)} rows=${String(s.dataRows).padStart(3)} ` +
+          `sections=${s.sectionTotals} totalInv=${s.hasTotalInvestments ? "yes" : "no"}`,
+      );
+    }
+    console.log("");
+  }
+
   const master = await parseMasterFile(path);
 
   console.log(`Entity:   ${master.entity}`);

@@ -1,0 +1,202 @@
+import PDFDocument from "pdfkit";
+import { createWriteStream } from "node:fs";
+import { Writable } from "node:stream";
+import { formatMoney } from "../../core/money.js";
+import { formatDate, yearOf } from "../shared/dates.js";
+import { FOOTER_LABELS, formatRate } from "../shared/formatting.js";
+import {
+  FONT,
+  MARGIN,
+  drawBlueRule,
+  drawPageNumber,
+  drawReportHeader,
+  drawSingleRowTableHeaders,
+  drawYearGroupedBlock,
+  ensureSpace,
+  type PdfColumn,
+  type PdfDoc,
+} from "../shared/layout.js";
+import type { MaturityWiseReport, MaturityWiseRow } from "./types.js";
+
+/** A4 landscape content width. */
+const LANDSCAPE_W = 841.89 - MARGIN * 2;
+const A4_LANDSCAPE: [number, number] = [841.89, 595.28];
+const ROW_H = 13;
+const HEADER_ROW_H = 22;
+const HEADER_FONT = 6.5;
+const YEAR_COL_W = 36;
+const YEAR_TOTAL_W = 72;
+
+const DATA_COLS: PdfColumn[] = [
+  { key: "fileNo", label: "FILE NO", w: 30, align: "center", headerAlign: "center" },
+  { key: "institution", label: "NAME OF INSTITUTION", w: 72, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF INVESTMENT", w: 48, align: "left", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 58, align: "right", headerAlign: "center" },
+  { key: "rate", label: "INT. RATE (%)", w: 40, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 36, align: "center", headerAlign: "center" },
+  { key: "start", label: "START DATE", w: 44, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY DATE", w: 44, align: "center", headerAlign: "center" },
+];
+
+function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
+  const annexW = YEAR_COL_W + YEAR_TOTAL_W;
+  const dataTarget = targetW - annexW;
+  const sum = cols.reduce((s, c) => s + c.w, 0);
+  const scaled = cols.map((c) => ({ ...c, w: Math.round((c.w / sum) * dataTarget) }));
+  const drift = dataTarget - scaled.reduce((s, c) => s + c.w, 0);
+  scaled[scaled.length - 1] = { ...scaled[scaled.length - 1], w: scaled[scaled.length - 1].w + drift };
+  return scaled;
+}
+
+const TABLE_COLS = scaleColumns(DATA_COLS, LANDSCAPE_W);
+const TABLE_W = TABLE_COLS.reduce((s, c) => s + c.w, 0) + YEAR_COL_W + YEAR_TOTAL_W;
+
+function rowToCells(row: MaturityWiseRow): Record<string, string> {
+  return {
+    fileNo: row.fileNo,
+    institution: row.institution,
+    type: row.type,
+    amount: formatMoney(row.amount),
+    rate: formatRate(row.interestRate),
+    period: row.period ?? "",
+    start: row.startDate ? formatDate(row.startDate) : "",
+    maturity: formatDate(row.maturityDate),
+  };
+}
+
+function groupRowsByYear(rows: MaturityWiseRow[]): MaturityWiseRow[][] {
+  const groups: MaturityWiseRow[][] = [];
+  let current: MaturityWiseRow[] = [];
+  let currentYear: number | null = null;
+  for (const row of rows) {
+    const y = yearOf(row.maturityDate);
+    if (currentYear !== null && y !== currentYear) {
+      groups.push(current);
+      current = [];
+    }
+    currentYear = y;
+    current.push(row);
+  }
+  if (current.length) groups.push(current);
+  return groups;
+}
+
+function headerColsWithAnnex(): PdfColumn[] {
+  return [
+    ...TABLE_COLS,
+    { key: "year", label: "", w: YEAR_COL_W, align: "center", headerAlign: "center" },
+    { key: "yearTotal", label: "", w: YEAR_TOTAL_W, align: "center", headerAlign: "center" },
+  ];
+}
+
+function redrawHeaders(doc: PdfDoc): number {
+  return drawSingleRowTableHeaders(doc, MARGIN, headerColsWithAnnex(), TABLE_W, {
+    rowH: HEADER_ROW_H,
+    fontSize: HEADER_FONT,
+  });
+}
+
+export async function renderMaturityWisePdf(
+  report: MaturityWiseReport,
+  outputPath: string,
+): Promise<void> {
+  await renderMaturityWisePdfToStream(report, createWriteStream(outputPath));
+}
+
+export async function renderMaturityWisePdfBuffer(report: MaturityWiseReport): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  const collector = new Writable({
+    write(chunk, _enc, cb) {
+      chunks.push(Buffer.from(chunk));
+      cb();
+    },
+  });
+  await renderMaturityWisePdfToStream(report, collector);
+  return Buffer.concat(chunks);
+}
+
+async function renderMaturityWisePdfToStream(
+  report: MaturityWiseReport,
+  stream: NodeJS.WritableStream,
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const doc = new PDFDocument({ size: A4_LANDSCAPE, margin: MARGIN });
+    doc.pipe(stream);
+
+    drawReportHeader(doc, report.entity, report.title, {
+      subtitle: report.subtitle,
+      scheduleLabel: report.scheduleLabel,
+      width: TABLE_W,
+      titleUnderline: false,
+    });
+    let y = redrawHeaders(doc);
+
+    const groups = groupRowsByYear(report.rows);
+    for (let gi = 0; gi < groups.length; gi++) {
+      const group = groups[gi];
+      const blockH = group.length * ROW_H;
+      y = ensureSpace(doc, y, blockH + 6, redrawHeaders);
+      const year = yearOf(group[0].maturityDate);
+      const subtotal = group[group.length - 1].yearSubtotal!;
+      y = drawYearGroupedBlock(
+        doc,
+        y,
+        TABLE_COLS,
+        group.map(rowToCells),
+        ROW_H,
+        year,
+        formatMoney(subtotal),
+        YEAR_COL_W,
+        YEAR_TOTAL_W,
+      );
+      if (gi < groups.length - 1) {
+        drawBlueRule(doc, y + 2, TABLE_W);
+        y += 5;
+      }
+    }
+
+    y += 10;
+    y = drawFooterRows(doc, report, y);
+
+    if (report.couponNoteLines.length) {
+      y += 8;
+      doc.fontSize(FONT.footer).font("Helvetica").fillColor("black");
+      for (const line of report.couponNoteLines) {
+        y = ensureSpace(doc, y, 12, redrawHeaders);
+        doc.text(line, MARGIN, y, { width: TABLE_W });
+        y += 10;
+      }
+    }
+
+    drawPageNumber(doc, report.pageNumber, TABLE_W);
+    doc.end();
+    stream.on("finish", resolve);
+    stream.on("error", reject);
+    doc.on("error", reject);
+  });
+}
+
+function drawFooterRows(doc: PdfDoc, report: MaturityWiseReport, y: number): number {
+  const { footer } = report;
+  const rows: Array<{ label: string; value: string }> = [
+    { label: FOOTER_LABELS.subtotal, value: formatMoney(footer.subtotal) },
+  ];
+  if (footer.savings) rows.push({ label: FOOTER_LABELS.savings, value: formatMoney(footer.savings) });
+  if (footer.loans) rows.push({ label: FOOTER_LABELS.loans, value: formatMoney(footer.loans) });
+  if (footer.totalPortfolio) {
+    rows.push({ label: FOOTER_LABELS.totalPortfolio, value: formatMoney(footer.totalPortfolio) });
+  }
+
+  const labelW = TABLE_W - YEAR_TOTAL_W - YEAR_COL_W - 80;
+  const valueW = 80;
+  const valueX = MARGIN + TABLE_W - valueW;
+
+  doc.font("Helvetica-Bold").fontSize(FONT.tableData);
+  for (const row of rows) {
+    y = ensureSpace(doc, y, ROW_H + 2, redrawHeaders);
+    doc.text(row.label, MARGIN, y, { width: labelW, align: "right", lineBreak: false });
+    doc.text(row.value, valueX, y, { width: valueW, align: "right", lineBreak: false });
+    y += ROW_H;
+  }
+  return y;
+}

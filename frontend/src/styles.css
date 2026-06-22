@@ -319,3 +319,35 @@ body {
 .field.compact input {
   padding: 6px 8px;
 }
+
+.inspect-panel {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  font-size: 14px;
+}
+
+.inspect-panel.warn {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.inspect-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: baseline;
+}
+
+.inspect-meta {
+  margin-top: 6px;
+}
+
+.inspect-failures {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--bad);
+  font-size: 13px;
+}

@@ -7,6 +7,8 @@ const app = createServer();
 app.listen(PORT, HOST, () => {
   console.log(`Portfolio Report Generator API listening on http://${HOST}:${PORT}`);
   console.log(`  Health:   GET  /api/health`);
-  console.log(`  Preview:  POST /api/reports/schedule-c3/preview  (multipart: master=<xlsx>)`);
+  console.log(`  Preview:  POST /api/reports/schedule-c3/preview`);
   console.log(`  Generate: POST /api/reports/schedule-c3?format=pdf|xlsx`);
+  console.log(`  Preview:  POST /api/reports/maturity-wise/preview`);
+  console.log(`  Generate: POST /api/reports/maturity-wise?format=pdf|xlsx`);
 });
