@@ -1,5 +1,6 @@
 export type ReportFormat = "pdf" | "xlsx";
-export type ReportId = "schedule-c3" | "maturity-wise";
+export type ReportId = "schedule-c3" | "maturity-wise" | "investment-maturities";
+export type InvestmentMaturitiesScope = "month" | "all-months";
 
 export interface ReconciliationPreview {
   ok: boolean;
@@ -51,12 +52,46 @@ export interface MaturityWisePreviewResult {
   years: { year: number; subtotal: string; holdings: number }[];
 }
 
+export interface InvestmentMaturitiesPreviewResult {
+  entity: string;
+  asAtLabel: string;
+  sheetName: string;
+  holdingsCount: number;
+  year: number;
+  scope: InvestmentMaturitiesScope;
+  sectionCount: number;
+  reconciliation: ReconciliationPreview;
+  sections: { month: number; monthName: string; title: string; rowCount: number }[];
+}
+
+export type ReportPreviewResult =
+  | ScheduleC3PreviewResult
+  | MaturityWisePreviewResult
+  | InvestmentMaturitiesPreviewResult;
+
 export interface ReportMeta {
   id: ReportId;
   label: string;
   description: string;
   defaultPage: number;
+  usesPageNumber: boolean;
+  usesMaturityPeriod?: boolean;
 }
+
+export const MONTH_OPTIONS = [
+  { value: 1, label: "January" },
+  { value: 2, label: "February" },
+  { value: 3, label: "March" },
+  { value: 4, label: "April" },
+  { value: 5, label: "May" },
+  { value: 6, label: "June" },
+  { value: 7, label: "July" },
+  { value: 8, label: "August" },
+  { value: 9, label: "September" },
+  { value: 10, label: "October" },
+  { value: 11, label: "November" },
+  { value: 12, label: "December" },
+] as const;
 
 export const REPORTS: ReportMeta[] = [
   {
@@ -65,6 +100,7 @@ export const REPORTS: ReportMeta[] = [
     description:
       "Investments maturing in the portfolio year, sorted by maturity date with monthly subtotals.",
     defaultPage: 22,
+    usesPageNumber: true,
   },
   {
     id: "maturity-wise",
@@ -72,8 +108,24 @@ export const REPORTS: ReportMeta[] = [
     description:
       "All investments sorted by maturity date, grouped by year with annual subtotals.",
     defaultPage: 22,
+    usesPageNumber: true,
+  },
+  {
+    id: "investment-maturities",
+    label: "Investment Maturities — Monthwise",
+    description:
+      "Principal maturities due in a selected month, or all months with maturities stacked in one file.",
+    defaultPage: 0,
+    usesPageNumber: false,
+    usesMaturityPeriod: true,
   },
 ];
+
+export interface InvestmentMaturitiesOptions {
+  year: number;
+  month: number;
+  scope?: InvestmentMaturitiesScope;
+}
 
 export async function inspectMaster(file: File): Promise<MasterInspectResult> {
   const form = new FormData();
@@ -87,14 +139,29 @@ export async function inspectMaster(file: File): Promise<MasterInspectResult> {
   return res.json();
 }
 
+function appendMaturityFields(
+  form: FormData,
+  reportId: ReportId,
+  options?: InvestmentMaturitiesOptions,
+): void {
+  if (reportId !== "investment-maturities" || !options) return;
+  form.append("year", String(options.year));
+  form.append("month", String(options.month));
+  form.append("scope", options.scope ?? "month");
+}
+
 export async function previewReport(
   reportId: ReportId,
   file: File,
   pageNumber: number,
-): Promise<ScheduleC3PreviewResult | MaturityWisePreviewResult> {
+  options?: InvestmentMaturitiesOptions,
+): Promise<ReportPreviewResult> {
   const form = new FormData();
   form.append("master", file);
-  form.append("pageNumber", String(pageNumber));
+  if (REPORTS.find((r) => r.id === reportId)?.usesPageNumber) {
+    form.append("pageNumber", String(pageNumber));
+  }
+  appendMaturityFields(form, reportId, options);
 
   const res = await fetch(`/api/reports/${reportId}/preview`, {
     method: "POST",
@@ -112,12 +179,18 @@ export async function generateReport(
   file: File,
   pageNumber: number,
   format: ReportFormat,
+  options?: InvestmentMaturitiesOptions,
+  preview = false,
 ): Promise<{ blob: Blob; filename: string }> {
   const form = new FormData();
   form.append("master", file);
-  form.append("pageNumber", String(pageNumber));
+  if (REPORTS.find((r) => r.id === reportId)?.usesPageNumber) {
+    form.append("pageNumber", String(pageNumber));
+  }
+  appendMaturityFields(form, reportId, options);
 
-  const res = await fetch(`/api/reports/${reportId}?format=${format}`, {
+  const previewQ = preview ? "&preview=true" : "";
+  const res = await fetch(`/api/reports/${reportId}?format=${format}${previewQ}`, {
     method: "POST",
     body: form,
   });
@@ -127,6 +200,10 @@ export async function generateReport(
   }
 
   const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition");
+  const fromHeader = disposition?.match(/filename="([^"]+)"/)?.[1];
+  if (fromHeader) return { blob, filename: fromHeader };
+
   const meta = REPORTS.find((r) => r.id === reportId)!;
   const ext = format === "xlsx" ? "xlsx" : "pdf";
   const filename = `${meta.label.replace(/[^a-z0-9]+/gi, "-")}.${ext}`;
@@ -137,8 +214,9 @@ export async function previewReportPdf(
   reportId: ReportId,
   file: File,
   pageNumber: number,
+  options?: InvestmentMaturitiesOptions,
 ): Promise<string> {
-  const { blob } = await generateReport(reportId, file, pageNumber, "pdf");
+  const { blob } = await generateReport(reportId, file, pageNumber, "pdf", options, true);
   return URL.createObjectURL(blob);
 }
 
@@ -151,4 +229,9 @@ export function downloadBlob(blob: Blob, filename: string): void {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+export function yearFromAsAtLabel(label: string): number | null {
+  const m = label.match(/\b(20\d{2})\b/);
+  return m ? Number(m[1]) : null;
 }

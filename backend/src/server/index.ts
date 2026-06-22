@@ -11,4 +11,6 @@ app.listen(PORT, HOST, () => {
   console.log(`  Generate: POST /api/reports/schedule-c3?format=pdf|xlsx`);
   console.log(`  Preview:  POST /api/reports/maturity-wise/preview`);
   console.log(`  Generate: POST /api/reports/maturity-wise?format=pdf|xlsx`);
+  console.log(`  Preview:  POST /api/reports/investment-maturities/preview`);
+  console.log(`  Generate: POST /api/reports/investment-maturities?format=pdf|xlsx`);
 });

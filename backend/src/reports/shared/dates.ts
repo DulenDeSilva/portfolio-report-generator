@@ -25,6 +25,14 @@ export function formatDate(d: Date): string {
   return `${day}/${month}/${year}`;
 }
 
+/** Format as DD.MM.YYYY — monthly investment-maturity reports. */
+export function formatDateDots(d: Date): string {
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const year = d.getUTCFullYear();
+  return `${day}.${month}.${year}`;
+}
+
 export function yearOf(d: Date): number {
   return d.getUTCFullYear();
 }

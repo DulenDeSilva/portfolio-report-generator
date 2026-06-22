@@ -151,6 +151,18 @@ body {
   flex-wrap: wrap;
 }
 
+.secondary-actions {
+  width: 100%;
+  align-items: center;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.action-hint {
+  font-size: 13px;
+  margin-right: 4px;
+}
+
 .btn {
   padding: 10px 16px;
   border: none;
