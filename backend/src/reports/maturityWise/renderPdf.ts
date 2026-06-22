@@ -1,12 +1,13 @@
-import PDFDocument from "pdfkit";
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
 import { formatDate, yearOf } from "../shared/dates.js";
 import { FOOTER_LABELS, formatRate } from "../shared/formatting.js";
 import {
+  CONTENT_W_LANDSCAPE,
   FONT,
   MARGIN,
+  createA4PdfDocument,
   drawBlueRule,
   drawPageNumber,
   drawReportHeader,
@@ -16,11 +17,9 @@ import {
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { drawPortfolioSummaryBlock } from "../shared/renderPortfolioSummary.js";
 import type { MaturityWiseReport, MaturityWiseRow } from "./types.js";
 
-/** A4 landscape content width. */
-const LANDSCAPE_W = 841.89 - MARGIN * 2;
-const A4_LANDSCAPE: [number, number] = [841.89, 595.28];
 const ROW_H = 13;
 const HEADER_ROW_H = 22;
 const HEADER_FONT = 6.5;
@@ -48,7 +47,7 @@ function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
   return scaled;
 }
 
-const TABLE_COLS = scaleColumns(DATA_COLS, LANDSCAPE_W);
+const TABLE_COLS = scaleColumns(DATA_COLS, CONTENT_W_LANDSCAPE);
 const TABLE_W = TABLE_COLS.reduce((s, c) => s + c.w, 0) + YEAR_COL_W + YEAR_TOTAL_W;
 
 function rowToCells(row: MaturityWiseRow): Record<string, string> {
@@ -120,7 +119,7 @@ async function renderMaturityWisePdfToStream(
   stream: NodeJS.WritableStream,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = new PDFDocument({ size: A4_LANDSCAPE, margin: MARGIN });
+    const doc = createA4PdfDocument(true);
     doc.pipe(stream);
 
     drawReportHeader(doc, report.entity, report.title, {
@@ -167,6 +166,16 @@ async function renderMaturityWisePdfToStream(
         y += 10;
       }
     }
+
+    y += 12;
+    y = drawPortfolioSummaryBlock(
+      doc,
+      y,
+      report.portfolioBreakdown,
+      report.asAtLabel,
+      TABLE_W,
+      redrawHeaders,
+    );
 
     drawPageNumber(doc, report.pageNumber, TABLE_W);
     doc.end();

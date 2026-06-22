@@ -70,4 +70,21 @@ describe.skipIf(!hasMaster)("Maturity Date wise golden", () => {
     expect(report.footer.savings?.toFixed(2)).toBe("1239402702.93");
     expect(report.footer.totalPortfolio?.toFixed(2)).toBe("36491547138.76");
   });
+
+  it("includes portfolio breakdown for summary table and chart", async () => {
+    const master = await parseMasterFile(MASTER_PATH);
+    const report = buildMaturityWise(master);
+    const { portfolioBreakdown: b } = report;
+    expect(b.lines).toHaveLength(6);
+    expect(b.lines[0].label).toBe("Fixed Deposits");
+    expect(Math.round(b.lines[0].amount.toNumber())).toBe(16_970_358_967);
+    expect(b.lines[1].label).toBe("Repo");
+    expect(Math.round(b.lines[1].amount.toNumber())).toBe(2_000_000_000);
+    expect(Math.round(b.lines[2].amount.toNumber())).toBe(3_415_950_329);
+    expect(Math.round(b.lines[3].amount.toNumber())).toBe(6_603_901_000);
+    expect(Math.round(b.lines[4].amount.toNumber())).toBe(6_261_934_140);
+    expect(Math.round(b.lines[5].amount.toNumber())).toBe(1_239_402_703);
+    expect(Math.round(b.total.toNumber())).toBe(36_491_547_139);
+    expect(b.lines[0].share).toBeCloseTo(0.465, 2);
+  });
 });

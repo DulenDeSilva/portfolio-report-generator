@@ -9,6 +9,7 @@ import {
   rateCell,
   writeTitleBlock,
 } from "../shared/excelStyle.js";
+import { writePortfolioSummaryExcel } from "../shared/renderPortfolioSummary.js";
 import type { MaturityWiseReport } from "./types.js";
 
 const DATA_LAST_COL = 9;
@@ -134,6 +135,8 @@ function buildWorkbook(report: MaturityWiseReport): ExcelJS.Workbook {
       rowIdx++;
     }
   }
+
+  rowIdx = writePortfolioSummaryExcel(wb, ws, rowIdx, report.portfolioBreakdown, report.asAtLabel);
 
   rowIdx++;
   ws.getCell(rowIdx, TOTAL_COL).value = `Page - ${report.pageNumber}`;

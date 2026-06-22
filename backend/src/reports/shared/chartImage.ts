@@ -130,3 +130,115 @@ export function barChartPng(
 
   return { buffer: canvas.toBuffer("image/png"), width, height };
 }
+
+/** Board-style portfolio bar chart (green bars, light-blue plot, red border). Values in billions. */
+export function portfolioBarChartPng(
+  data: ChartDatum[],
+  title: string,
+  opts: { width?: number; height?: number } = {},
+): { buffer: Buffer; width: number; height: number } {
+  const width = opts.width ?? 520;
+  const height = opts.height ?? 300;
+  const canvas = createCanvas(width * SCALE, height * SCALE);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+
+  const marginL = 52;
+  const marginR = 16;
+  const marginT = 36;
+  const marginB = 52;
+  const plotW = width - marginL - marginR;
+  const plotH = height - marginT - marginB;
+  const plotX = marginL;
+  const plotY = marginT;
+
+  ctx.fillStyle = "#000000";
+  ctx.font = "bold 12px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(title, width / 2, 8);
+
+  ctx.fillStyle = "#DCE6F1";
+  ctx.fillRect(plotX, plotY, plotW, plotH);
+  ctx.strokeStyle = "#C00000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(plotX, plotY, plotW, plotH);
+
+  const maxB = Math.max(...data.map((d) => d.value), 0.1);
+  const yMax = Math.max(2, Math.ceil(maxB / 2) * 2);
+  const n = data.length || 1;
+  const gap = 12;
+  const barW = (plotW - gap * (n + 1)) / n;
+
+  ctx.strokeStyle = "#BFBFBF";
+  ctx.lineWidth = 0.5;
+  ctx.font = "9px Arial";
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let tick = 0; tick <= yMax; tick += 2) {
+    const ty = plotY + plotH - (tick / yMax) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(plotX, ty);
+    ctx.lineTo(plotX + plotW, ty);
+    ctx.stroke();
+    ctx.fillText(String(tick), plotX - 6, ty);
+  }
+
+  ctx.save();
+  ctx.translate(14, plotY + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.font = "10px Arial";
+  ctx.fillText("Amount (Rs. - Billions)", 0, 0);
+  ctx.restore();
+
+  ctx.textBaseline = "alphabetic";
+  data.forEach((d, i) => {
+    const barH = (d.value / yMax) * plotH;
+    const bx = plotX + gap + i * (barW + gap);
+    const by = plotY + plotH - barH;
+    ctx.fillStyle = "#00B050";
+    ctx.fillRect(bx, by, barW, barH);
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 9px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`${d.value.toFixed(1)} Billion`, bx + barW / 2, by - 2);
+    ctx.font = "8px Arial";
+    ctx.textBaseline = "top";
+    const lines = wrapLabel(d.label, barW);
+    let ly = plotY + plotH + 4;
+    for (const line of lines) {
+      ctx.fillText(line, bx + barW / 2, ly);
+      ly += 10;
+    }
+  });
+
+  ctx.font = "10px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("Type of Investment", plotX + plotW / 2, height - 10);
+
+  return { buffer: canvas.toBuffer("image/png"), width, height };
+}
+
+function wrapLabel(label: string, maxW: number): string[] {
+  const ctx = createCanvas(1, 1).getContext("2d");
+  ctx.font = "8px Arial";
+  const words = label.split(" ");
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxW && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [label];
+}

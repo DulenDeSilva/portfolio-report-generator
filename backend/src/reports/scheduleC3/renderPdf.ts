@@ -1,4 +1,3 @@
-import PDFDocument from "pdfkit";
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
@@ -7,6 +6,7 @@ import { formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
   MARGIN,
+  createA4PdfDocument,
   drawBorderedSummaryRow,
   drawMonthTableBlock,
   drawPageNumber,
@@ -19,7 +19,6 @@ import {
 import type { ScheduleC3Report, ScheduleC3Row } from "./types.js";
 import { drawScheduleC3Summary } from "./renderSummary.js";
 
-const A4_PORTRAIT: [number, number] = [595.28, 841.89];
 const ROW_H = 14;
 const HEADER_ROW_H = 24;
 const HEADER_FONT = 6.5;
@@ -111,7 +110,7 @@ async function renderScheduleC3PdfToStream(
   stream: NodeJS.WritableStream,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = new PDFDocument({ size: A4_PORTRAIT, margin: MARGIN });
+    const doc = createA4PdfDocument();
     doc.pipe(stream);
 
     drawReportHeader(doc, report.entity, report.title, {

@@ -8,6 +8,7 @@ export const THIN = { style: "thin" as const };
 export const BLUE = "FF1F4E78";
 
 export const PAGE_SETUP: Partial<ExcelJS.PageSetup> = {
+  /** Excel paper size 9 = A4 */
   paperSize: 9,
   orientation: "portrait",
   fitToPage: true,

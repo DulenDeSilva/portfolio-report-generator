@@ -1,4 +1,3 @@
-import PDFDocument from "pdfkit";
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
@@ -6,6 +5,7 @@ import { formatDateDots } from "../shared/dates.js";
 import {
   CONTENT_W,
   MARGIN,
+  createA4PdfDocument,
   drawBorderedDataRow,
   drawTwoRowTableHeaders,
   ensureSpace,
@@ -14,7 +14,6 @@ import {
 } from "../shared/layout.js";
 import type { InvestmentMaturitiesReport, InvestmentMaturityRow } from "./types.js";
 
-const A4_PORTRAIT: [number, number] = [595.28, 841.89];
 const ROW_H = 14;
 const TITLE_GAP = 22;
 
@@ -95,7 +94,7 @@ async function renderInvestmentMaturitiesPdfToStream(
   stream: NodeJS.WritableStream,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = new PDFDocument({ size: A4_PORTRAIT, margin: MARGIN });
+    const doc = createA4PdfDocument();
     doc.pipe(stream);
 
     let y = MARGIN;

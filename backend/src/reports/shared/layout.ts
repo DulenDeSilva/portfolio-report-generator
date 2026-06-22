@@ -1,11 +1,26 @@
-import type PDFDocument from "pdfkit";
+import PDFDocument from "pdfkit";
 
 export type PdfDoc = InstanceType<typeof PDFDocument>;
 
 export const MARGIN = 28;
 export const BLUE = "#1F4E78";
+
+/** ISO A4 page size in PDF points (72 pt/in). Every report PDF must use these dimensions. */
+export const A4_PORTRAIT: [number, number] = [595.28, 841.89];
+export const A4_LANDSCAPE: [number, number] = [841.89, 595.28];
+
 /** A4 portrait content width (595.28pt − 2×margin). */
-export const CONTENT_W = 539;
+export const CONTENT_W = A4_PORTRAIT[0] - MARGIN * 2;
+/** A4 landscape content width (841.89pt − 2×margin). */
+export const CONTENT_W_LANDSCAPE = A4_LANDSCAPE[0] - MARGIN * 2;
+
+/** Create a PDFKit document on A4 — portrait by default, landscape when requested. */
+export function createA4PdfDocument(landscape = false): PdfDoc {
+  return new PDFDocument({
+    size: landscape ? A4_LANDSCAPE : A4_PORTRAIT,
+    margin: MARGIN,
+  });
+}
 
 /** Board-report typography (pt). */
 export const FONT = {

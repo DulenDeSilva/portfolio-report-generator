@@ -1,4 +1,5 @@
 import type { Money } from "../../core/money.js";
+import type { PortfolioBreakdown } from "../shared/portfolioBreakdown.js";
 
 export interface MaturityWiseParams {
   scheduleLabel?: string;
@@ -43,4 +44,5 @@ export interface MaturityWiseReport {
   investmentsTotal: Money;
   footer: MaturityWiseFooter;
   couponNoteLines: string[];
+  portfolioBreakdown: PortfolioBreakdown;
 }

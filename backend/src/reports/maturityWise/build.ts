@@ -1,6 +1,7 @@
 import { money, sum } from "../../core/money.js";
 import type { Holding, MasterPortfolio } from "../../core/types.js";
 import { yearOf } from "../shared/dates.js";
+import { buildPortfolioBreakdown } from "../shared/portfolioBreakdown.js";
 import { effectiveRatePercent } from "../shared/rates.js";
 import type {
   MaturityWiseParams,
@@ -40,6 +41,7 @@ export function buildMaturityWise(
       totalPortfolio: master.summary.totalPortfolio,
     },
     couponNoteLines,
+    portfolioBreakdown: buildPortfolioBreakdown(master),
   };
 }
 
