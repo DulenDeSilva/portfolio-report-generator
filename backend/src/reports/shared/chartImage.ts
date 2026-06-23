@@ -443,3 +443,152 @@ export function periodWiseMaturityBarChartPng(
 
   return { buffer: canvas.toBuffer("image/png"), width, height };
 }
+
+/** Debenture maturity totals by year — board Schedule B(6)i styling. */
+export function debentureMaturitiesBarChartPng(
+  years: { year: number; total: number }[],
+  opts: { width?: number; height?: number } = {},
+): { buffer: Buffer; width: number; height: number } {
+  const width = opts.width ?? 560;
+  const height = opts.height ?? 340;
+  const canvas = createCanvas(width * SCALE, height * SCALE);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+
+  const marginL = 78;
+  const marginR = 20;
+  const marginT = 40;
+  const marginB = 52;
+  const plotW = width - marginL - marginR;
+  const plotH = height - marginT - marginB;
+  const plotX = marginL;
+  const plotY = marginT;
+
+  ctx.fillStyle = "#000000";
+  ctx.font = "bold 13px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText("Debenture Maturities", width / 2, 10);
+
+  ctx.fillStyle = "#E8EEF4";
+  ctx.fillRect(plotX, plotY, plotW, plotH);
+  ctx.strokeStyle = "#7A7A7A";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(plotX, plotY, plotW, plotH);
+
+  const maxVal = Math.max(...years.map((y) => y.total), 1);
+  const yMax = niceMoneyAxisMax(maxVal);
+  const n = years.length || 1;
+  const gap = Math.max(16, Math.min(28, Math.floor(plotW / (n * 5))));
+  const barW = Math.max(48, (plotW - gap * (n + 1)) / n);
+
+  ctx.strokeStyle = "#D0D0D0";
+  ctx.lineWidth = 1;
+  ctx.font = "9px Arial";
+  ctx.fillStyle = "#333333";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  const tickStep = pickMoneyTickStep(yMax);
+  for (let tick = 0; tick <= yMax; tick += tickStep) {
+    const ty = plotY + plotH - (tick / yMax) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(plotX, ty);
+    ctx.lineTo(plotX + plotW, ty);
+    ctx.stroke();
+    ctx.fillText(formatChartMoney(tick), plotX - 8, ty);
+  }
+
+  ctx.save();
+  ctx.translate(22, plotY + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.font = "10px Arial";
+  ctx.fillStyle = "#000000";
+  ctx.fillText("Amount (Rs.)", 0, 0);
+  ctx.restore();
+
+  years.forEach((y, i) => {
+    const barH = (y.total / yMax) * plotH;
+    const bx = plotX + gap + i * (barW + gap);
+    const by = plotY + plotH - barH;
+    const barGrad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
+    barGrad.addColorStop(0, "#9B3048");
+    barGrad.addColorStop(1, "#6E1F32");
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(bx, by, barW, barH);
+
+    const valueLabel = formatChartMoney(y.total);
+    const labelY = Math.max(plotY + 10, by - 6);
+    drawFittedCenteredText(ctx, valueLabel, bx + barW / 2, labelY, barW + 12, {
+      maxSize: 8,
+      minSize: 6,
+      baseline: "bottom",
+    });
+
+    ctx.fillStyle = "#000000";
+    ctx.font = "10px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(String(y.year), bx + barW / 2, plotY + plotH + 8);
+  });
+
+  ctx.font = "10px Arial";
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText("Year", plotX + plotW / 2, height - 12);
+
+  return { buffer: canvas.toBuffer("image/png"), width, height };
+}
+
+function formatChartMoney(n: number): string {
+  return Math.round(n).toLocaleString("en-US");
+}
+
+function niceMoneyAxisMax(maxVal: number): number {
+  if (maxVal <= 0) return 1_000_000_000;
+  const headroom = maxVal * 1.12;
+  const steps = [
+    100_000_000,
+    200_000_000,
+    500_000_000,
+    1_000_000_000,
+    2_000_000_000,
+    5_000_000_000,
+  ];
+  for (const step of steps) {
+    const ticks = Math.ceil(headroom / step);
+    if (ticks <= 6) return ticks * step;
+  }
+  return Math.ceil(headroom / 1_000_000_000) * 1_000_000_000;
+}
+
+function pickMoneyTickStep(yMax: number): number {
+  if (yMax <= 600_000_000) return 100_000_000;
+  if (yMax <= 1_500_000_000) return 200_000_000;
+  if (yMax <= 3_000_000_000) return 500_000_000;
+  return 1_000_000_000;
+}
+
+function drawFittedCenteredText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  y: number,
+  maxWidth: number,
+  opts: { maxSize: number; minSize: number; baseline: CanvasTextBaseline },
+): void {
+  let size = opts.maxSize;
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "center";
+  ctx.textBaseline = opts.baseline;
+  while (size > opts.minSize) {
+    ctx.font = `${size}px Arial`;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    size -= 0.5;
+  }
+  ctx.font = `${size}px Arial`;
+  ctx.fillText(text, cx, y);
+}

@@ -40,6 +40,11 @@ import {
   renderScheduleC6ExcelBuffer,
   renderScheduleC6PdfBuffer,
 } from "../reports/scheduleC6/index.js";
+import {
+  buildScheduleC6i,
+  renderScheduleC6iExcelBuffer,
+  renderScheduleC6iPdfBuffer,
+} from "../reports/scheduleC6i/index.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
 
@@ -54,6 +59,7 @@ export function registerScheduleRoutes(
   registerMonthMaturitySummaryRoutes(app, upload, loadMaster);
   registerScheduleC5Routes(app, upload, loadMaster);
   registerScheduleC6Routes(app, upload, loadMaster);
+  registerScheduleC6iRoutes(app, upload, loadMaster);
   registerScheduleC4Routes(app, upload, loadMaster);
 }
 
@@ -235,6 +241,7 @@ export const REPORT_SLUGS = [
   "month-maturity-summary",
   "schedule-c5",
   "schedule-c6",
+  "schedule-c6i",
   "schedule-c4",
 ];
 
@@ -670,6 +677,89 @@ function registerScheduleC6Routes(
         }
 
         const buf = await renderScheduleC6PdfBuffer(report);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function registerScheduleC6iRoutes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/schedule-c6i/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const pageNumber = Number(req.body.pageNumber ?? 26);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildScheduleC6i(master, { pageNumber });
+        const recon = reconcileMaster(master);
+
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          title: report.title,
+          scheduleLabel: report.scheduleLabel,
+          rowCount: report.rows.length,
+          grandTotal: report.grandTotal.toFixed(2),
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          years: report.years.map((y) => ({
+            year: y.year,
+            amount: y.amount.toFixed(2),
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/schedule-c6i",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const pageNumber = Number(req.body.pageNumber ?? 26);
+
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildScheduleC6i(master, { pageNumber });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Debenture-Maturities-Annually.${ext}`;
+
+        if (ext === "xlsx") {
+          const buf = await renderScheduleC6iExcelBuffer(report);
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+
+        const buf = await renderScheduleC6iPdfBuffer(report);
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
