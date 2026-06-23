@@ -7,6 +7,7 @@ export type ReportId =
   | "schedule-c5"
   | "schedule-c6"
   | "schedule-c6i"
+  | "portfolio-share"
   | "schedule-c4";
 export type InvestmentMaturitiesScope = "month" | "all-months";
 
@@ -134,6 +135,17 @@ export interface ScheduleC6iPreviewResult {
   years: { year: number; amount: string }[];
 }
 
+export interface PortfolioSharePreviewResult {
+  entity: string;
+  asAtLabel: string;
+  sheetName: string;
+  holdingsCount: number;
+  title: string;
+  totalPortfolio: string;
+  reconciliation: ReconciliationPreview;
+  lines: { label: string; amount: string; share: string }[];
+}
+
 export interface ScheduleC4PreviewResult {
   entity: string;
   asAtLabel: string;
@@ -155,6 +167,7 @@ export type ReportPreviewResult =
   | ScheduleC5PreviewResult
   | ScheduleC6PreviewResult
   | ScheduleC6iPreviewResult
+  | PortfolioSharePreviewResult
   | ScheduleC4PreviewResult;
 
 export interface ReportMeta {
@@ -243,6 +256,14 @@ export const REPORTS: ReportMeta[] = [
       "Debentures sorted by maturity date with annual subtotals and a bar chart.",
     defaultPage: 26,
     usesPageNumber: true,
+  },
+  {
+    id: "portfolio-share",
+    label: "Investments as a Percentage from Total Portfolio",
+    description:
+      "Portfolio composition by investment type with share percentages and a bar chart.",
+    defaultPage: 0,
+    usesPageNumber: false,
   },
   {
     id: "schedule-c4",

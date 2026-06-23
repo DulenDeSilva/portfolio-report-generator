@@ -6,4 +6,5 @@ export * from "./reports/monthMaturitySummary/index.js";
 export * from "./reports/scheduleC5/index.js";
 export * from "./reports/scheduleC6/index.js";
 export * from "./reports/scheduleC6i/index.js";
+export * from "./reports/portfolioShare/index.js";
 export * from "./reports/scheduleC4/index.js";

@@ -45,6 +45,11 @@ import {
   renderScheduleC6iExcelBuffer,
   renderScheduleC6iPdfBuffer,
 } from "../reports/scheduleC6i/index.js";
+import {
+  buildPortfolioShare,
+  renderPortfolioShareExcelBuffer,
+  renderPortfolioSharePdfBuffer,
+} from "../reports/portfolioShare/index.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
 
@@ -60,6 +65,7 @@ export function registerScheduleRoutes(
   registerScheduleC5Routes(app, upload, loadMaster);
   registerScheduleC6Routes(app, upload, loadMaster);
   registerScheduleC6iRoutes(app, upload, loadMaster);
+  registerPortfolioShareRoutes(app, upload, loadMaster);
   registerScheduleC4Routes(app, upload, loadMaster);
 }
 
@@ -242,6 +248,7 @@ export const REPORT_SLUGS = [
   "schedule-c5",
   "schedule-c6",
   "schedule-c6i",
+  "portfolio-share",
   "schedule-c4",
 ];
 
@@ -760,6 +767,88 @@ function registerScheduleC6iRoutes(
         }
 
         const buf = await renderScheduleC6iPdfBuffer(report);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function registerPortfolioShareRoutes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/portfolio-share/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const pageNumber = Number(req.body.pageNumber ?? 0);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildPortfolioShare(master, { pageNumber });
+        const recon = reconcileMaster(master);
+
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          title: report.title,
+          totalPortfolio: report.breakdown.total.toFixed(2),
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          lines: report.breakdown.lines.map((l) => ({
+            label: l.label,
+            amount: l.amount.toFixed(2),
+            share: l.share.toFixed(6),
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/portfolio-share",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const pageNumber = Number(req.body.pageNumber ?? 0);
+
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildPortfolioShare(master, { pageNumber });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Investments-Portfolio-Share.${ext}`;
+
+        if (ext === "xlsx") {
+          const buf = await renderPortfolioShareExcelBuffer(report);
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+
+        const buf = await renderPortfolioSharePdfBuffer(report);
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
