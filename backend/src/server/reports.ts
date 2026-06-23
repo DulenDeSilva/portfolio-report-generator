@@ -3,6 +3,11 @@ import type multer from "multer";
 import { assertReconciled, reconcileMaster } from "../core/index.js";
 import type { MasterPortfolio } from "../core/types.js";
 import {
+  buildMonthMaturitySummary,
+  renderMonthMaturitySummaryExcelBuffer,
+  renderMonthMaturitySummaryPdfBuffer,
+} from "../reports/monthMaturitySummary/index.js";
+import {
   buildInvestmentMaturities,
   renderInvestmentMaturitiesExcelBuffer,
   renderInvestmentMaturitiesPdfBuffer,
@@ -30,6 +35,7 @@ export function registerScheduleRoutes(
   registerScheduleC3Routes(app, upload, loadMaster);
   registerMaturityWiseRoutes(app, upload, loadMaster);
   registerInvestmentMaturitiesRoutes(app, upload, loadMaster);
+  registerMonthMaturitySummaryRoutes(app, upload, loadMaster);
 }
 
 function registerScheduleC3Routes(
@@ -203,21 +209,31 @@ function registerMaturityWiseRoutes(
   );
 }
 
-export const REPORT_SLUGS = ["schedule-c3", "maturity-wise", "investment-maturities"];
+export const REPORT_SLUGS = [
+  "schedule-c3",
+  "maturity-wise",
+  "investment-maturities",
+  "month-maturity-summary",
+];
+
+function parseYearParam(req: Request): number {
+  const year = Number(req.body.year ?? req.query.year);
+  if (!Number.isFinite(year) || year < 2000 || year > 2100) {
+    throw new Error("A valid year (2000–2100) is required.");
+  }
+  return year;
+}
 
 function parseInvestmentMaturitiesParams(req: Request): {
   year: number;
   month?: number;
   scope: InvestmentMaturitiesScope;
 } {
-  const year = Number(req.body.year ?? req.query.year);
+  const year = parseYearParam(req);
   const monthRaw = req.body.month ?? req.query.month;
   const month = monthRaw !== undefined && monthRaw !== "" ? Number(monthRaw) : undefined;
   const scope = String(req.body.scope ?? req.query.scope ?? "month") as InvestmentMaturitiesScope;
 
-  if (!Number.isFinite(year) || year < 2000 || year > 2100) {
-    throw new Error("A valid year (2000–2100) is required.");
-  }
   if (scope !== "month" && scope !== "all-months") {
     throw new Error('scope must be "month" or "all-months".');
   }
@@ -338,6 +354,93 @@ function registerInvestmentMaturitiesRoutes(
         }
 
         const buf = await renderInvestmentMaturitiesPdfBuffer(report);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function registerMonthMaturitySummaryRoutes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/month-maturity-summary/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const year = parseYearParam(req);
+        const pageNumber = Number(req.body.pageNumber ?? 0);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildMonthMaturitySummary(master, { year, pageNumber });
+        const recon = reconcileMaster(master);
+
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          year: report.year,
+          title: report.title,
+          scheduleLabel: report.scheduleLabel,
+          grandTotal: report.grandTotal.toFixed(2),
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          months: report.summary.months.map((m) => ({
+            month: m.monthName,
+            total: m.total.toFixed(2),
+            types: Object.fromEntries(
+              report.summary.types.map((t) => [t.label, m.byType[t.type].toFixed(0)]),
+            ),
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/month-maturity-summary",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const year = parseYearParam(req);
+        const pageNumber = Number(req.body.pageNumber ?? 0);
+
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildMonthMaturitySummary(master, { year, pageNumber });
+        const filename = `Month-Maturity-Summary-${year}.${format === "xlsx" || format === "excel" ? "xlsx" : "pdf"}`;
+
+        if (format === "xlsx" || format === "excel") {
+          const buf = await renderMonthMaturitySummaryExcelBuffer(report);
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+
+        const buf = await renderMonthMaturitySummaryPdfBuffer(report);
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);

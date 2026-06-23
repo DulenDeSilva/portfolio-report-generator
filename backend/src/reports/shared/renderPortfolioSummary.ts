@@ -49,11 +49,11 @@ export function drawPortfolioSummaryBlock(
   breakdown: PortfolioBreakdown,
   asAtLabel: string,
   pageContentW: number,
-  redraw?: (doc: PdfDoc) => number,
 ): number {
   const tableX = MARGIN + (pageContentW - SUMMARY_TABLE_W) / 2;
   const blockH = SUMMARY_ROW_H * (breakdown.lines.length + 2) + 300;
-  y = ensureSpace(doc, y, blockH, redraw);
+  // Summary section — never redraw the main holdings table headers on a new page.
+  y = ensureSpace(doc, y, blockH);
 
   const headers = ["Type of Investment", "Amount (Rs.)", "% of Total Portfolio"];
   strokeBox(doc, tableX, y, SUMMARY_TABLE_W, SUMMARY_ROW_H);
@@ -100,7 +100,7 @@ export function drawPortfolioSummaryBlock(
     width: 520,
     height: 300,
   });
-  y = ensureSpace(doc, y, chart.height + 8, redraw);
+  y = ensureSpace(doc, y, chart.height + 8);
   const chartX = MARGIN + (pageContentW - chart.width) / 2;
   doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
   return y + chart.height + 8;

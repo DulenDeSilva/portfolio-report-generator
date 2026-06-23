@@ -4,6 +4,7 @@ import {
   REPORTS,
   type InvestmentMaturitiesPreviewResult,
   type MasterInspectResult,
+  type MonthMaturitySummaryPreviewResult,
   type MaturityWisePreviewResult,
   type ReportFormat,
   type ReportId,
@@ -30,7 +31,13 @@ function isMaturityWisePreview(meta: ReportPreviewResult): meta is MaturityWiseP
 function isInvestmentMaturitiesPreview(
   meta: ReportPreviewResult,
 ): meta is InvestmentMaturitiesPreviewResult {
-  return "sections" in meta && "scope" in meta;
+  return "scope" in meta && "sections" in meta;
+}
+
+function isMonthMaturitySummaryPreview(
+  meta: ReportPreviewResult,
+): meta is MonthMaturitySummaryPreviewResult {
+  return "scheduleLabel" in meta && "months" in meta && !("scope" in meta);
 }
 
 export function App() {
@@ -56,6 +63,11 @@ export function App() {
     () => ({ year: maturityYear, month: maturityMonth, scope: "month" as const }),
     [maturityYear, maturityMonth],
   );
+  const reportYearOptions = useMemo(() => {
+    if (!report.usesYearPicker && !report.usesMaturityPeriod) return undefined;
+    if (report.usesMaturityPeriod) return maturityOptions;
+    return { year: maturityYear };
+  }, [report, maturityOptions, maturityYear]);
 
   const setPreview = useCallback((url: string | null) => {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
@@ -137,7 +149,7 @@ export function App() {
     setPreviewing(true);
     setStatus({ kind: "loading", message: "Generating preview…" });
     try {
-      const opts = report.usesMaturityPeriod ? maturityOptions : undefined;
+      const opts = reportYearOptions;
       const [meta, url] = await Promise.all([
         previewReport(reportId, file, pageNumber, opts),
         previewReportPdf(reportId, file, pageNumber, opts),
@@ -152,7 +164,7 @@ export function App() {
     } finally {
       setPreviewing(false);
     }
-  }, [file, maturityOptions, pageNumber, report.usesMaturityPeriod, reportId, setPreview]);
+  }, [file, pageNumber, reportId, reportYearOptions, setPreview]);
 
   const runDownload = useCallback(
     async (format: ReportFormat) => {
@@ -160,7 +172,7 @@ export function App() {
       setBusyFormat(format);
       setStatus({ kind: "loading", message: `Generating ${format.toUpperCase()}…` });
       try {
-        const opts = report.usesMaturityPeriod ? maturityOptions : undefined;
+        const opts = reportYearOptions;
         const { blob, filename } = await generateReport(reportId, file, pageNumber, format, opts);
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
@@ -170,7 +182,7 @@ export function App() {
         setBusyFormat(null);
       }
     },
-    [file, maturityOptions, pageNumber, report.usesMaturityPeriod, reportId],
+    [file, pageNumber, reportId, reportYearOptions],
   );
 
   const runDownloadAllMonths = useCallback(
@@ -236,6 +248,14 @@ export function App() {
         <span>
           {previewMeta.year} · {previewMeta.sections[0]?.title ?? "No section"} ·{" "}
           {previewMeta.sections[0]?.rowCount ?? 0} maturities
+        </span>
+      ) : isMonthMaturitySummaryPreview(previewMeta) ? (
+        <span>
+          {previewMeta.year} · {previewMeta.months.length} months · Total Rs.{" "}
+          {Number(previewMeta.grandTotal).toLocaleString("en-LK", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}
         </span>
       ) : isMaturityWisePreview(previewMeta) ? (
         <span>
@@ -310,32 +330,32 @@ export function App() {
         {inspectSummary}
 
         <div className="controls">
+          {report.usesYearPicker && (
+            <label className="field">
+              <span>Year</span>
+              <input
+                type="number"
+                min={2000}
+                max={2100}
+                value={maturityYear}
+                onChange={(e) => setMaturityYear(Number(e.target.value) || 2026)}
+              />
+            </label>
+          )}
           {report.usesMaturityPeriod && (
-            <>
-              <label className="field">
-                <span>Year</span>
-                <input
-                  type="number"
-                  min={2000}
-                  max={2100}
-                  value={maturityYear}
-                  onChange={(e) => setMaturityYear(Number(e.target.value) || 2026)}
-                />
-              </label>
-              <label className="field">
-                <span>Month</span>
-                <select
-                  value={maturityMonth}
-                  onChange={(e) => setMaturityMonth(Number(e.target.value))}
-                >
-                  {MONTH_OPTIONS.map((m) => (
-                    <option key={m.value} value={m.value}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </>
+            <label className="field">
+              <span>Month</span>
+              <select
+                value={maturityMonth}
+                onChange={(e) => setMaturityMonth(Number(e.target.value))}
+              >
+                {MONTH_OPTIONS.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
 
           {report.usesPageNumber && (

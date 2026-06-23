@@ -1,5 +1,9 @@
 export type ReportFormat = "pdf" | "xlsx";
-export type ReportId = "schedule-c3" | "maturity-wise" | "investment-maturities";
+export type ReportId =
+  | "schedule-c3"
+  | "maturity-wise"
+  | "investment-maturities"
+  | "month-maturity-summary";
 export type InvestmentMaturitiesScope = "month" | "all-months";
 
 export interface ReconciliationPreview {
@@ -64,10 +68,24 @@ export interface InvestmentMaturitiesPreviewResult {
   sections: { month: number; monthName: string; title: string; rowCount: number }[];
 }
 
+export interface MonthMaturitySummaryPreviewResult {
+  entity: string;
+  asAtLabel: string;
+  sheetName: string;
+  holdingsCount: number;
+  year: number;
+  title: string;
+  scheduleLabel: string;
+  grandTotal: string;
+  reconciliation: ReconciliationPreview;
+  months: { month: string; total: string; types: Record<string, string> }[];
+}
+
 export type ReportPreviewResult =
   | ScheduleC3PreviewResult
   | MaturityWisePreviewResult
-  | InvestmentMaturitiesPreviewResult;
+  | InvestmentMaturitiesPreviewResult
+  | MonthMaturitySummaryPreviewResult;
 
 export interface ReportMeta {
   id: ReportId;
@@ -75,6 +93,7 @@ export interface ReportMeta {
   description: string;
   defaultPage: number;
   usesPageNumber: boolean;
+  usesYearPicker?: boolean;
   usesMaturityPeriod?: boolean;
 }
 
@@ -117,14 +136,38 @@ export const REPORTS: ReportMeta[] = [
       "Principal maturities due in a selected month, or all months with maturities stacked in one file.",
     defaultPage: 0,
     usesPageNumber: false,
+    usesYearPicker: true,
     usesMaturityPeriod: true,
+  },
+  {
+    id: "month-maturity-summary",
+    label: "Month Maturity Summary",
+    description:
+      "Maturities in the selected year by month and investment type, with a summary bar chart.",
+    defaultPage: 0,
+    usesPageNumber: false,
+    usesYearPicker: true,
   },
 ];
 
-export interface InvestmentMaturitiesOptions {
+export interface ReportYearOptions {
   year: number;
-  month: number;
+  month?: number;
   scope?: InvestmentMaturitiesScope;
+}
+
+function appendReportYearFields(
+  form: FormData,
+  reportId: ReportId,
+  options?: ReportYearOptions,
+): void {
+  const meta = REPORTS.find((r) => r.id === reportId);
+  if (!options || (!meta?.usesYearPicker && !meta?.usesMaturityPeriod)) return;
+  form.append("year", String(options.year));
+  if (reportId === "investment-maturities") {
+    form.append("month", String(options.month ?? 1));
+    form.append("scope", options.scope ?? "month");
+  }
 }
 
 export async function inspectMaster(file: File): Promise<MasterInspectResult> {
@@ -139,29 +182,18 @@ export async function inspectMaster(file: File): Promise<MasterInspectResult> {
   return res.json();
 }
 
-function appendMaturityFields(
-  form: FormData,
-  reportId: ReportId,
-  options?: InvestmentMaturitiesOptions,
-): void {
-  if (reportId !== "investment-maturities" || !options) return;
-  form.append("year", String(options.year));
-  form.append("month", String(options.month));
-  form.append("scope", options.scope ?? "month");
-}
-
 export async function previewReport(
   reportId: ReportId,
   file: File,
   pageNumber: number,
-  options?: InvestmentMaturitiesOptions,
+  options?: ReportYearOptions,
 ): Promise<ReportPreviewResult> {
   const form = new FormData();
   form.append("master", file);
   if (REPORTS.find((r) => r.id === reportId)?.usesPageNumber) {
     form.append("pageNumber", String(pageNumber));
   }
-  appendMaturityFields(form, reportId, options);
+  appendReportYearFields(form, reportId, options);
 
   const res = await fetch(`/api/reports/${reportId}/preview`, {
     method: "POST",
@@ -179,7 +211,7 @@ export async function generateReport(
   file: File,
   pageNumber: number,
   format: ReportFormat,
-  options?: InvestmentMaturitiesOptions,
+  options?: ReportYearOptions,
   preview = false,
 ): Promise<{ blob: Blob; filename: string }> {
   const form = new FormData();
@@ -187,7 +219,7 @@ export async function generateReport(
   if (REPORTS.find((r) => r.id === reportId)?.usesPageNumber) {
     form.append("pageNumber", String(pageNumber));
   }
-  appendMaturityFields(form, reportId, options);
+  appendReportYearFields(form, reportId, options);
 
   const previewQ = preview ? "&preview=true" : "";
   const res = await fetch(`/api/reports/${reportId}?format=${format}${previewQ}`, {
@@ -214,7 +246,7 @@ export async function previewReportPdf(
   reportId: ReportId,
   file: File,
   pageNumber: number,
-  options?: InvestmentMaturitiesOptions,
+  options?: ReportYearOptions,
 ): Promise<string> {
   const { blob } = await generateReport(reportId, file, pageNumber, "pdf", options, true);
   return URL.createObjectURL(blob);

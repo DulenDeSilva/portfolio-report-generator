@@ -242,3 +242,95 @@ function wrapLabel(label: string, maxW: number): string[] {
   if (line) lines.push(line);
   return lines.length ? lines : [label];
 }
+
+/** Month-wise maturity totals — red bars, board sample styling. Values in rupees. */
+export function maturityMonthBarChartPng(
+  months: { monthName: string; total: number }[],
+  year: number,
+  opts: { width?: number; height?: number } = {},
+): { buffer: Buffer; width: number; height: number } {
+  const width = opts.width ?? 520;
+  const height = opts.height ?? 320;
+  const canvas = createCanvas(width * SCALE, height * SCALE);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = "#FCE4D6";
+  ctx.fillRect(0, 0, width, height);
+
+  const marginL = 72;
+  const marginR = 16;
+  const marginT = 36;
+  const marginB = 56;
+  const plotW = width - marginL - marginR;
+  const plotH = height - marginT - marginB;
+  const plotX = marginL;
+  const plotY = marginT;
+
+  const title = `Investment Maturities in ${year}`;
+  ctx.fillStyle = "#000000";
+  ctx.font = "bold 12px Times New Roman";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(title, width / 2, 8);
+
+  ctx.fillStyle = "#FBE4D5";
+  ctx.fillRect(plotX, plotY, plotW, plotH);
+  ctx.strokeStyle = "#C00000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(plotX - 2, plotY - 2, plotW + 4, plotH + 4);
+  ctx.strokeRect(plotX, plotY, plotW, plotH);
+
+  const maxVal = Math.max(...months.map((m) => m.total), 1);
+  const yMax = Math.max(100_000_000, Math.ceil(maxVal / 100_000_000) * 100_000_000);
+  const n = months.length || 1;
+  const gap = 14;
+  const barW = (plotW - gap * (n + 1)) / n;
+
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 1;
+  ctx.font = "9px Times New Roman";
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  const tickStep = yMax <= 500_000_000 ? 100_000_000 : 200_000_000;
+  for (let tick = 0; tick <= yMax; tick += tickStep) {
+    const ty = plotY + plotH - (tick / yMax) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(plotX, ty);
+    ctx.lineTo(plotX + plotW, ty);
+    ctx.stroke();
+    ctx.fillText(tick.toLocaleString("en-US"), plotX - 6, ty);
+  }
+
+  ctx.save();
+  ctx.translate(16, plotY + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.font = "10px Times New Roman";
+  ctx.fillText("Amount (Rs.)", 0, 0);
+  ctx.restore();
+
+  months.forEach((m, i) => {
+    const barH = (m.total / yMax) * plotH;
+    const bx = plotX + gap + i * (barW + gap);
+    const by = plotY + plotH - barH;
+    const grad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
+    grad.addColorStop(0, "#E26B6B");
+    grad.addColorStop(1, "#C00000");
+    ctx.fillStyle = grad;
+    ctx.fillRect(bx, by, barW, barH);
+    ctx.fillStyle = "#000000";
+    ctx.font = "8px Times New Roman";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(String(Math.round(m.total)), bx + barW / 2, by - 2);
+    ctx.textBaseline = "top";
+    ctx.fillText(m.monthName, bx + barW / 2, plotY + plotH + 4);
+  });
+
+  ctx.font = "10px Times New Roman";
+  ctx.textAlign = "center";
+  ctx.fillText("Maturing Month", plotX + plotW / 2, height - 12);
+
+  return { buffer: canvas.toBuffer("image/png"), width, height };
+}

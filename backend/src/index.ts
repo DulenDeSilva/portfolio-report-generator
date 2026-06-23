@@ -2,3 +2,4 @@ export * from "./core/index.js";
 export * from "./reports/scheduleC3/index.js";
 export * from "./reports/maturityWise/index.js";
 export * from "./reports/investmentMaturities/index.js";
+export * from "./reports/monthMaturitySummary/index.js";
