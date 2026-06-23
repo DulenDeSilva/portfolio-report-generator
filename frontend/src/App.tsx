@@ -11,6 +11,7 @@ import {
   type ReportId,
   type ReportPreviewResult,
   type ScheduleC3PreviewResult,
+  type ScheduleC4PreviewResult,
   type ScheduleC5PreviewResult,
   downloadBlob,
   generateReport,
@@ -41,6 +42,10 @@ function isMonthMaturitySummaryPreview(
   meta: ReportPreviewResult,
 ): meta is MonthMaturitySummaryPreviewResult {
   return "scheduleLabel" in meta && "months" in meta && !("scope" in meta);
+}
+
+function isScheduleC4Preview(meta: ReportPreviewResult): meta is ScheduleC4PreviewResult {
+  return "years" in meta && "totalMaturities" in meta && !("institutions" in meta);
 }
 
 function isScheduleC5Preview(meta: ReportPreviewResult): meta is ScheduleC5PreviewResult {
@@ -358,6 +363,14 @@ export function App() {
         <span>
           {previewMeta.year} · {previewMeta.months.length} months · Total Rs.{" "}
           {Number(previewMeta.grandTotal).toLocaleString("en-LK", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}
+        </span>
+      ) : isScheduleC4Preview(previewMeta) ? (
+        <span>
+          {previewMeta.years.length} years · Maturities Rs.{" "}
+          {Number(previewMeta.totalMaturities).toLocaleString("en-LK", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}

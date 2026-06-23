@@ -25,6 +25,11 @@ import {
   resolvePortfolioYear,
 } from "../reports/scheduleC3/index.js";
 import {
+  buildScheduleC4,
+  renderScheduleC4ExcelBuffer,
+  renderScheduleC4PdfBuffer,
+} from "../reports/scheduleC4/index.js";
+import {
   buildScheduleC5,
   renderScheduleC5ExcelBuffer,
   renderScheduleC5PdfBuffer,
@@ -43,6 +48,7 @@ export function registerScheduleRoutes(
   registerInvestmentMaturitiesRoutes(app, upload, loadMaster);
   registerMonthMaturitySummaryRoutes(app, upload, loadMaster);
   registerScheduleC5Routes(app, upload, loadMaster);
+  registerScheduleC4Routes(app, upload, loadMaster);
 }
 
 function registerScheduleC3Routes(
@@ -222,6 +228,7 @@ export const REPORT_SLUGS = [
   "investment-maturities",
   "month-maturity-summary",
   "schedule-c5",
+  "schedule-c4",
 ];
 
 function parseYearParam(req: Request): number {
@@ -573,6 +580,89 @@ function registerScheduleC5Routes(
         }
 
         const buf = await renderScheduleC5PdfBuffer(report);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function registerScheduleC4Routes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/schedule-c4/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const pageNumber = Number(req.body.pageNumber ?? 23);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildScheduleC4(master, { pageNumber });
+        const recon = reconcileMaster(master);
+
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          title: report.title,
+          scheduleLabel: report.scheduleLabel,
+          totalMaturities: report.totalMaturities.toFixed(2),
+          totalPortfolio: report.totalPortfolio?.toFixed(2) ?? null,
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          years: report.years.map((y) => ({
+            year: y.year,
+            amount: y.amount.toFixed(2),
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/schedule-c4",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const pageNumber = Number(req.body.pageNumber ?? 23);
+
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildScheduleC4(master, { pageNumber });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Total-Investments-Period-wise.${ext}`;
+
+        if (ext === "xlsx") {
+          const buf = await renderScheduleC4ExcelBuffer(report);
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+
+        const buf = await renderScheduleC4PdfBuffer(report);
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);

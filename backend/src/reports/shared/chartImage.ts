@@ -334,3 +334,112 @@ export function maturityMonthBarChartPng(
 
   return { buffer: canvas.toBuffer("image/png"), width, height };
 }
+
+/** Period-wise maturity totals by year — board Schedule B(4) styling. */
+export function periodWiseMaturityBarChartPng(
+  years: { year: number; total: number }[],
+  opts: { width?: number; height?: number } = {},
+): { buffer: Buffer; width: number; height: number } {
+  const width = opts.width ?? 540;
+  const height = opts.height ?? 320;
+  const canvas = createCanvas(width * SCALE, height * SCALE);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = "#DCE6F1";
+  ctx.fillRect(0, 0, width, height);
+
+  const marginL = 72;
+  const marginR = 16;
+  const marginT = 36;
+  const marginB = 64;
+  const plotW = width - marginL - marginR;
+  const plotH = height - marginT - marginB;
+  const plotX = marginL;
+  const plotY = marginT;
+
+  ctx.fillStyle = "#000000";
+  ctx.font = "bold 12px Times New Roman";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText("Total Maturities - Period wise", width / 2, 8);
+
+  const plotGrad = ctx.createLinearGradient(plotX, plotY, plotX, plotY + plotH);
+  plotGrad.addColorStop(0, "#F4C4A0");
+  plotGrad.addColorStop(1, "#FFF8DC");
+  ctx.fillStyle = plotGrad;
+  ctx.fillRect(plotX, plotY, plotW, plotH);
+  ctx.strokeStyle = "#C00000";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(plotX, plotY, plotW, plotH);
+
+  const maxVal = Math.max(...years.map((y) => y.total), 1);
+  const yMax = Math.max(1_000_000_000, Math.ceil(maxVal / 1_000_000_000) * 1_000_000_000);
+  const n = years.length || 1;
+  const gap = Math.max(6, Math.min(14, Math.floor(plotW / (n * 8))));
+  const barW = (plotW - gap * (n + 1)) / n;
+
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 1;
+  ctx.font = "9px Times New Roman";
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  const tickStep = yMax <= 7_000_000_000 ? 1_000_000_000 : 2_000_000_000;
+  for (let tick = 0; tick <= yMax; tick += tickStep) {
+    const ty = plotY + plotH - (tick / yMax) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(plotX, ty);
+    ctx.lineTo(plotX + plotW, ty);
+    ctx.stroke();
+    ctx.fillText(tick.toLocaleString("en-US"), plotX - 6, ty);
+  }
+
+  ctx.save();
+  ctx.translate(16, plotY + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.font = "10px Times New Roman";
+  ctx.fillText("Amount (Rs.)", 0, 0);
+  ctx.restore();
+
+  years.forEach((y, i) => {
+    const barH = (y.total / yMax) * plotH;
+    const bx = plotX + gap + i * (barW + gap);
+    const by = plotY + plotH - barH;
+    const barGrad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
+    barGrad.addColorStop(0, "#A52A2A");
+    barGrad.addColorStop(1, "#800000");
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(bx, by, barW, barH);
+
+    ctx.fillStyle = "#000000";
+    ctx.font = "7px Times New Roman";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    const label = String(Math.round(y.total));
+    if (barH > 28) {
+      const mid = Math.ceil(label.length / 2);
+      if (label.length > 9 && barW >= 24) {
+        ctx.fillText(label.slice(0, mid), bx + barW / 2, by - 8);
+        ctx.fillText(label.slice(mid), bx + barW / 2, by - 2);
+      } else {
+        ctx.fillText(label, bx + barW / 2, by - 2);
+      }
+    }
+
+    ctx.save();
+    ctx.translate(bx + barW / 2, plotY + plotH + 6);
+    ctx.rotate(-Math.PI / 6);
+    ctx.textBaseline = "top";
+    ctx.font = "9px Times New Roman";
+    ctx.fillText(String(y.year), 0, 0);
+    ctx.restore();
+  });
+
+  ctx.font = "10px Times New Roman";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText("Maturing in", plotX + plotW / 2, height - 10);
+
+  return { buffer: canvas.toBuffer("image/png"), width, height };
+}

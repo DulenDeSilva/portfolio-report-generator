@@ -4,7 +4,8 @@ export type ReportId =
   | "maturity-wise"
   | "investment-maturities"
   | "month-maturity-summary"
-  | "schedule-c5";
+  | "schedule-c5"
+  | "schedule-c4";
 export type InvestmentMaturitiesScope = "month" | "all-months";
 
 export interface ReconciliationPreview {
@@ -102,12 +103,26 @@ export interface ScheduleC5PreviewResult {
   }[];
 }
 
+export interface ScheduleC4PreviewResult {
+  entity: string;
+  asAtLabel: string;
+  sheetName: string;
+  holdingsCount: number;
+  title: string;
+  scheduleLabel: string;
+  totalMaturities: string;
+  totalPortfolio: string | null;
+  reconciliation: ReconciliationPreview;
+  years: { year: number; amount: string }[];
+}
+
 export type ReportPreviewResult =
   | ScheduleC3PreviewResult
   | MaturityWisePreviewResult
   | InvestmentMaturitiesPreviewResult
   | MonthMaturitySummaryPreviewResult
-  | ScheduleC5PreviewResult;
+  | ScheduleC5PreviewResult
+  | ScheduleC4PreviewResult;
 
 export interface ReportMeta {
   id: ReportId;
@@ -179,6 +194,14 @@ export const REPORTS: ReportMeta[] = [
     defaultPage: 24,
     usesPageNumber: true,
     usesFdRatings: true,
+  },
+  {
+    id: "schedule-c4",
+    label: "Total Investments — Period wise",
+    description:
+      "Maturity totals by year with savings, loans, and portfolio footer, plus a bar chart.",
+    defaultPage: 23,
+    usesPageNumber: true,
   },
 ];
 
