@@ -8,10 +8,11 @@ import {
   MARGIN,
   createA4PdfDocument,
   drawBorderedSummaryRow,
+  drawContinuationTableHeaders,
   drawMonthTableBlock,
   drawPageNumber,
   drawReportHeader,
-  drawSingleRowTableHeaders,
+  drawTableHeadersBelowReportHeader,
   ensureSpace,
   type PdfColumn,
   type PdfDoc,
@@ -48,7 +49,7 @@ function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
 const TABLE_COLS = scaleColumns(COLS, TABLE_W);
 
 function redrawTableHeaders(doc: PdfDoc): number {
-  return drawSingleRowTableHeaders(doc, MARGIN, TABLE_COLS, TABLE_W, {
+  return drawContinuationTableHeaders(doc, TABLE_COLS, TABLE_W, {
     rowH: HEADER_ROW_H,
     fontSize: HEADER_FONT,
   });
@@ -118,7 +119,7 @@ async function renderScheduleC3PdfToStream(
       width: TABLE_W,
       titleUnderline: true,
     });
-    let y = drawSingleRowTableHeaders(doc, doc.y + 10, TABLE_COLS, TABLE_W, {
+    let y = drawTableHeadersBelowReportHeader(doc, TABLE_COLS, TABLE_W, {
       rowH: HEADER_ROW_H,
       fontSize: HEADER_FONT,
     });

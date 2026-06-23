@@ -8,8 +8,9 @@ import {
   drawBorderedDataRow,
   drawDoubleTableRule,
   drawReportHeader,
-  drawSingleRowTableHeaders,
+  drawTableHeadersBelowReportHeader,
   drawPageNumber,
+  ensureBlockFits,
   type PdfDoc,
 } from "../shared/layout.js";
 import { formatWhole } from "../../core/money.js";
@@ -62,7 +63,7 @@ async function renderMonthMaturitySummaryPdfToStream(
       titleUnderline: true,
     });
 
-    let y = drawSingleRowTableHeaders(doc, doc.y + 12, cols, tableW, {
+    let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: 7,
     });
@@ -93,6 +94,7 @@ async function renderMonthMaturitySummaryPdfToStream(
       }));
       const chart = maturityMonthBarChartPng(chartData, report.year, { width: 500, height: 300 });
       const chartX = MARGIN + (tableW - chart.width) / 2;
+      y = ensureBlockFits(doc, y, chart.height);
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 

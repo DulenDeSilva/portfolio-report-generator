@@ -10,7 +10,8 @@ import {
   drawDoubleTableRule,
   drawPageNumber,
   drawReportHeader,
-  drawSingleRowTableHeaders,
+  drawTableHeadersBelowReportHeader,
+  ensureBlockFits,
   formatPercent,
   type PdfDoc,
 } from "../shared/layout.js";
@@ -75,7 +76,7 @@ async function renderScheduleC5PdfToStream(
       titleUnderline: true,
     });
 
-    let y = drawSingleRowTableHeaders(doc, doc.y + 10, cols, tableW, {
+    let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: 7,
     });
@@ -122,8 +123,8 @@ async function renderScheduleC5PdfToStream(
           title: `Fixed Deposits by Institution — ${report.asAtLabel}`,
         },
       );
+      y = ensureBlockFits(doc, y, chart.height);
       const chartX = MARGIN + (tableW - chart.width) / 2;
-      y = ensureChartSpace(doc, y, chart.height);
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 
@@ -136,13 +137,4 @@ async function renderScheduleC5PdfToStream(
     stream.on("error", reject);
     doc.on("error", reject);
   });
-}
-
-function ensureChartSpace(doc: PdfDoc, y: number, chartH: number): number {
-  const bottom = doc.page.height - MARGIN - 24;
-  if (y + chartH > bottom) {
-    doc.addPage();
-    return MARGIN;
-  }
-  return y;
 }

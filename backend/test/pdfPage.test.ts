@@ -5,7 +5,10 @@ import {
   CONTENT_W,
   CONTENT_W_LANDSCAPE,
   MARGIN,
+  TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
   createA4PdfDocument,
+  drawReportHeader,
+  drawTableHeadersBelowReportHeader,
 } from "../src/reports/shared/layout.js";
 
 describe("A4 PDF page setup", () => {
@@ -30,6 +33,22 @@ describe("A4 PDF page setup", () => {
     const doc = createA4PdfDocument(true);
     expect(doc.page.width).toBe(A4_LANDSCAPE[0]);
     expect(doc.page.height).toBe(A4_LANDSCAPE[1]);
+    doc.end();
+  });
+
+  it("table headers start below the report title block, not at the top margin", () => {
+    const doc = createA4PdfDocument(true);
+    const cols = [{ key: "a", label: "Col", w: CONTENT_W_LANDSCAPE }];
+    drawReportHeader(doc, "Entity", "Title", {
+      subtitle: "Subtitle",
+      width: CONTENT_W_LANDSCAPE,
+    });
+    const headerTop = doc.y + TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE;
+    const yBelow = drawTableHeadersBelowReportHeader(doc, cols, CONTENT_W_LANDSCAPE, {
+      gap: TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
+    });
+    expect(yBelow).toBeGreaterThan(headerTop);
+    expect(yBelow).toBeGreaterThan(MARGIN + 40);
     doc.end();
   });
 });

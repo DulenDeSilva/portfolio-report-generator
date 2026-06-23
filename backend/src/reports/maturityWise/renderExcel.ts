@@ -3,7 +3,7 @@ import { formatMoney } from "../../core/money.js";
 import { formatDate, yearOf } from "../shared/dates.js";
 import { FOOTER_LABELS, formatRate } from "../shared/formatting.js";
 import {
-  PAGE_SETUP_A4_LANDSCAPE,
+  PAGE_SETUP,
   THIN,
   moneyCell,
   rateCell,
@@ -32,7 +32,7 @@ export async function renderMaturityWiseExcelBuffer(report: MaturityWiseReport):
 
 function buildWorkbook(report: MaturityWiseReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Maturity Date wise", { pageSetup: PAGE_SETUP_A4_LANDSCAPE });
+  const ws = wb.addWorksheet("Maturity Date wise", { pageSetup: PAGE_SETUP });
 
   ws.getColumn(2).width = 8;
   ws.getColumn(3).width = 22;

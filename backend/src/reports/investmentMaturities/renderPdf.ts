@@ -7,8 +7,9 @@ import {
   MARGIN,
   createA4PdfDocument,
   drawBorderedDataRow,
+  drawContinuationTwoRowTableHeaders,
   drawTwoRowTableHeaders,
-  ensureSpace,
+  ensureBlockFits,
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
@@ -121,7 +122,9 @@ async function renderInvestmentMaturitiesPdfToStream(
         );
       } else {
         for (const row of rows) {
-          y = ensureSpace(doc, y, ROW_H + 2, (d) => redrawHeaders(d, MARGIN));
+          y = ensureBlockFits(doc, y, ROW_H + 2, (d) =>
+            drawContinuationTwoRowTableHeaders(d, TABLE_COLS, TABLE_W),
+          );
           y = drawBorderedDataRow(doc, y, TABLE_COLS, rowToCells(row), ROW_H);
         }
       }

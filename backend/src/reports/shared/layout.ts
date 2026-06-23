@@ -14,7 +14,7 @@ export const CONTENT_W = A4_PORTRAIT[0] - MARGIN * 2;
 /** A4 landscape content width (841.89pt − 2×margin). */
 export const CONTENT_W_LANDSCAPE = A4_LANDSCAPE[0] - MARGIN * 2;
 
-/** Create a PDFKit document on A4 — portrait by default, landscape when requested. */
+/** Create a PDFKit document on A4 — every report must use this (portrait or landscape). */
 export function createA4PdfDocument(landscape = false): PdfDoc {
   return new PDFDocument({
     size: landscape ? A4_LANDSCAPE : A4_PORTRAIT,
@@ -33,6 +33,18 @@ export const FONT = {
   page: 8,
 } as const;
 
+/** Vertical gap between the report title block and the first table header row. */
+export const TABLE_GAP_AFTER_HEADER = 12;
+/** Extra gap when the header includes a subtitle line (e.g. Maturity Date wise). */
+export const TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE = 16;
+
+/** Space reserved below content for page numbers and footers. */
+export const PAGE_CONTENT_BOTTOM_PAD = 24;
+
+export function contentAreaBottom(doc: PdfDoc): number {
+  return doc.page.height - MARGIN - PAGE_CONTENT_BOTTOM_PAD;
+}
+
 const PCT_FMT = new Intl.NumberFormat("en-US", {
   style: "percent",
   minimumFractionDigits: 2,
@@ -48,7 +60,7 @@ export function drawReportHeader(
   entity: string,
   title: string,
   opts: { subtitle?: string; scheduleLabel?: string; width?: number; left?: number; titleUnderline?: boolean } = {},
-): void {
+): number {
   const left = opts.left ?? MARGIN;
   const w = opts.width ?? CONTENT_W;
   const titleY = MARGIN + (opts.scheduleLabel ? 14 : 0);
@@ -72,6 +84,48 @@ export function drawReportHeader(
     doc.text(opts.subtitle, { width: w, align: "center", underline: true });
   }
   doc.font("Helvetica");
+  return doc.y;
+}
+
+/** Y for the first table header row on page 1, below a report title block. */
+export function tableStartYAfterHeader(doc: PdfDoc, gap = TABLE_GAP_AFTER_HEADER): number {
+  return doc.y + gap;
+}
+
+/** Single-row table headers on a continuation page (no title block). */
+export function drawContinuationTableHeaders(
+  doc: PdfDoc,
+  cols: PdfColumn[],
+  tableW: number,
+  opts: { rowH?: number; fontSize?: number } = {},
+): number {
+  return drawSingleRowTableHeaders(doc, MARGIN, cols, tableW, opts);
+}
+
+/** Single-row table headers immediately below the report title on page 1. */
+export function drawTableHeadersBelowReportHeader(
+  doc: PdfDoc,
+  cols: PdfColumn[],
+  tableW: number,
+  opts: { rowH?: number; fontSize?: number; gap?: number } = {},
+): number {
+  const y = tableStartYAfterHeader(doc, opts.gap ?? TABLE_GAP_AFTER_HEADER);
+  return drawSingleRowTableHeaders(doc, y, cols, tableW, {
+    rowH: opts.rowH,
+    fontSize: opts.fontSize,
+  });
+}
+
+/** Ensure a block fits on the page; optional redraw for continuation pages. */
+export function ensureBlockFits(
+  doc: PdfDoc,
+  y: number,
+  blockHeight: number,
+  redraw?: (doc: PdfDoc) => number,
+): number {
+  if (y + blockHeight <= contentAreaBottom(doc)) return y;
+  doc.addPage();
+  return redraw ? redraw(doc) : MARGIN;
 }
 
 export function drawPageNumber(
@@ -242,6 +296,15 @@ export function drawTwoRowTableHeaders(
   }
   doc.font("Helvetica");
   return y + h;
+}
+
+/** Two-row table headers on a continuation page (no title block). */
+export function drawContinuationTwoRowTableHeaders(
+  doc: PdfDoc,
+  cols: PdfColumn[],
+  tableW: number,
+): number {
+  return drawTwoRowTableHeaders(doc, MARGIN, cols, tableW);
 }
 
 /** Bordered row with a merged label cell and one value cell (grand total). */
@@ -447,7 +510,5 @@ export function ensureSpace(
   needed: number,
   redraw?: (doc: PdfDoc) => number,
 ): number {
-  if (y + needed <= doc.page.height - MARGIN - 24) return y;
-  doc.addPage();
-  return redraw ? redraw(doc) : MARGIN;
+  return ensureBlockFits(doc, y, needed, redraw);
 }

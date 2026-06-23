@@ -5,9 +5,10 @@ import {
   FONT,
   MARGIN,
   drawBorderedDataRow,
+  drawContinuationTwoRowTableHeaders,
   drawDoubleTableRule,
   drawTwoRowTableHeaders,
-  ensureSpace,
+  ensureBlockFits,
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
@@ -89,7 +90,7 @@ export function drawScheduleC3Summary(
   const tableW = CONTENT_W;
   const needed = estimateSummaryHeight(summary);
 
-  let y = ensureSpace(doc, startY + SUMMARY_GAP, needed, () => MARGIN + SUMMARY_GAP);
+  let y = ensureBlockFits(doc, startY + SUMMARY_GAP, needed, () => MARGIN + SUMMARY_GAP);
 
   doc.font("Helvetica-Bold").fontSize(FONT.title).fillColor("black");
   doc.text("Summary", MARGIN, y, { width: tableW, align: "center" });
@@ -98,11 +99,13 @@ export function drawScheduleC3Summary(
   y = drawTwoRowTableHeaders(doc, y, cols, tableW);
 
   for (const m of summary.months) {
-    y = ensureSpace(doc, y, ROW_H + 2, () => drawTwoRowTableHeaders(doc, MARGIN, cols, tableW));
+    y = ensureBlockFits(doc, y, ROW_H + 2, () =>
+      drawContinuationTwoRowTableHeaders(doc, cols, tableW),
+    );
     y = drawBorderedDataRow(doc, y, cols, monthRowCells(summary, m.monthName, m.byType, m.total), ROW_H);
   }
 
-  y = ensureSpace(doc, y, ROW_H + 8, () => drawTwoRowTableHeaders(doc, MARGIN, cols, tableW));
+  y = ensureBlockFits(doc, y, ROW_H + 8, () => drawContinuationTwoRowTableHeaders(doc, cols, tableW));
   const totalCells: Record<string, string> = { month: "Total" };
   for (const t of summary.types) {
     totalCells[t.type] = formatWhole(summary.totalsByType[t.type]);

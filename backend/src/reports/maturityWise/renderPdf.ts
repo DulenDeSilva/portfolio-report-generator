@@ -4,14 +4,16 @@ import { formatMoney } from "../../core/money.js";
 import { formatDate, yearOf } from "../shared/dates.js";
 import { FOOTER_LABELS, formatRate } from "../shared/formatting.js";
 import {
-  CONTENT_W_LANDSCAPE,
+  CONTENT_W,
   FONT,
   MARGIN,
+  TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
   createA4PdfDocument,
   drawBlueRule,
+  drawContinuationTableHeaders,
   drawPageNumber,
   drawReportHeader,
-  drawSingleRowTableHeaders,
+  drawTableHeadersBelowReportHeader,
   drawYearGroupedBlock,
   ensureSpace,
   type PdfColumn,
@@ -47,7 +49,7 @@ function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
   return scaled;
 }
 
-const TABLE_COLS = scaleColumns(DATA_COLS, CONTENT_W_LANDSCAPE);
+const TABLE_COLS = scaleColumns(DATA_COLS, CONTENT_W);
 const TABLE_W = TABLE_COLS.reduce((s, c) => s + c.w, 0) + YEAR_COL_W + YEAR_TOTAL_W;
 
 function rowToCells(row: MaturityWiseRow): Record<string, string> {
@@ -89,7 +91,7 @@ function headerColsWithAnnex(): PdfColumn[] {
 }
 
 function redrawHeaders(doc: PdfDoc): number {
-  return drawSingleRowTableHeaders(doc, MARGIN, headerColsWithAnnex(), TABLE_W, {
+  return drawContinuationTableHeaders(doc, headerColsWithAnnex(), TABLE_W, {
     rowH: HEADER_ROW_H,
     fontSize: HEADER_FONT,
   });
@@ -119,7 +121,7 @@ async function renderMaturityWisePdfToStream(
   stream: NodeJS.WritableStream,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = createA4PdfDocument(true);
+    const doc = createA4PdfDocument();
     doc.pipe(stream);
 
     drawReportHeader(doc, report.entity, report.title, {
@@ -128,7 +130,11 @@ async function renderMaturityWisePdfToStream(
       width: TABLE_W,
       titleUnderline: false,
     });
-    let y = redrawHeaders(doc);
+    let y = drawTableHeadersBelowReportHeader(doc, headerColsWithAnnex(), TABLE_W, {
+      rowH: HEADER_ROW_H,
+      fontSize: HEADER_FONT,
+      gap: TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
+    });
 
     const groups = groupRowsByYear(report.rows);
     for (let gi = 0; gi < groups.length; gi++) {

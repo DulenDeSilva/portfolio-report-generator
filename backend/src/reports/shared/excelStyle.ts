@@ -8,7 +8,7 @@ export const THIN = { style: "thin" as const };
 export const BLUE = "FF1F4E78";
 
 export const PAGE_SETUP: Partial<ExcelJS.PageSetup> = {
-  /** Excel paper size 9 = A4 */
+  /** Excel paper size 9 = ISO A4 — every report worksheet must use this or PAGE_SETUP_A4_LANDSCAPE. */
   paperSize: 9,
   orientation: "portrait",
   fitToPage: true,
