@@ -5,6 +5,7 @@ export type ReportId =
   | "investment-maturities"
   | "month-maturity-summary"
   | "schedule-c5"
+  | "schedule-c6"
   | "schedule-c4";
 export type InvestmentMaturitiesScope = "month" | "all-months";
 
@@ -103,6 +104,22 @@ export interface ScheduleC5PreviewResult {
   }[];
 }
 
+export interface ScheduleC6PreviewResult {
+  entity: string;
+  asAtLabel: string;
+  sheetName: string;
+  holdingsCount: number;
+  title: string;
+  scheduleLabel: string;
+  grandTotal: string;
+  reconciliation: ReconciliationPreview;
+  institutions: {
+    institution: string;
+    amount: string;
+    share: string;
+  }[];
+}
+
 export interface ScheduleC4PreviewResult {
   entity: string;
   asAtLabel: string;
@@ -122,6 +139,7 @@ export type ReportPreviewResult =
   | InvestmentMaturitiesPreviewResult
   | MonthMaturitySummaryPreviewResult
   | ScheduleC5PreviewResult
+  | ScheduleC6PreviewResult
   | ScheduleC4PreviewResult;
 
 export interface ReportMeta {
@@ -194,6 +212,14 @@ export const REPORTS: ReportMeta[] = [
     defaultPage: 24,
     usesPageNumber: true,
     usesFdRatings: true,
+  },
+  {
+    id: "schedule-c6",
+    label: "Debentures by Institution",
+    description:
+      "All debentures grouped by bank with share percentages and a pie chart.",
+    defaultPage: 25,
+    usesPageNumber: true,
   },
   {
     id: "schedule-c4",

@@ -35,6 +35,11 @@ import {
   renderScheduleC5PdfBuffer,
   type InstitutionRatings,
 } from "../reports/scheduleC5/index.js";
+import {
+  buildScheduleC6,
+  renderScheduleC6ExcelBuffer,
+  renderScheduleC6PdfBuffer,
+} from "../reports/scheduleC6/index.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
 
@@ -48,6 +53,7 @@ export function registerScheduleRoutes(
   registerInvestmentMaturitiesRoutes(app, upload, loadMaster);
   registerMonthMaturitySummaryRoutes(app, upload, loadMaster);
   registerScheduleC5Routes(app, upload, loadMaster);
+  registerScheduleC6Routes(app, upload, loadMaster);
   registerScheduleC4Routes(app, upload, loadMaster);
 }
 
@@ -228,6 +234,7 @@ export const REPORT_SLUGS = [
   "investment-maturities",
   "month-maturity-summary",
   "schedule-c5",
+  "schedule-c6",
   "schedule-c4",
 ];
 
@@ -580,6 +587,89 @@ function registerScheduleC5Routes(
         }
 
         const buf = await renderScheduleC5PdfBuffer(report);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function registerScheduleC6Routes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/schedule-c6/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const pageNumber = Number(req.body.pageNumber ?? 25);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildScheduleC6(master, { pageNumber });
+        const recon = reconcileMaster(master);
+
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          title: report.title,
+          scheduleLabel: report.scheduleLabel,
+          grandTotal: report.grandTotal.toFixed(2),
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          institutions: report.rows.map((r) => ({
+            institution: r.institution,
+            amount: r.amount.toFixed(2),
+            share: r.share.toFixed(6),
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/schedule-c6",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const pageNumber = Number(req.body.pageNumber ?? 25);
+
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildScheduleC6(master, { pageNumber });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Debentures-by-Institution.${ext}`;
+
+        if (ext === "xlsx") {
+          const buf = await renderScheduleC6ExcelBuffer(report);
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+
+        const buf = await renderScheduleC6PdfBuffer(report);
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);

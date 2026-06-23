@@ -5,6 +5,14 @@ const FD = new Set(["fd"]);
 const REPO = new Set(["repo"]);
 
 /**
+ * True when the master sheet TYPE OF INVESTMENT is a debenture (not a bond variant).
+ * The Debentures *section* also lists Sustainable Bond, Blue Bond, GSS Bond, etc.
+ */
+export function isDebentureType(type: string): boolean {
+  return type.trim().toLowerCase() === "debenture";
+}
+
+/**
  * Map a raw TYPE OF INVESTMENT label to one of the three summary buckets
  * used in the Schedule C3 cross-tab (Fixed Deposits | Repos | Debentures).
  */
