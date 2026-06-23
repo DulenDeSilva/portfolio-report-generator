@@ -1,0 +1,37 @@
+import type { Money } from "../../core/money.js";
+
+/** Credit ratings keyed by canonical institution name. */
+export interface InstitutionRatings {
+  [institution: string]: { period1?: string; period2?: string };
+}
+
+export interface ScheduleC5Params {
+  scheduleLabel?: string;
+  pageNumber?: number;
+  /** User-entered column header for the first rating period. */
+  ratingPeriod1Label?: string;
+  /** User-entered column header for the second rating period. */
+  ratingPeriod2Label?: string;
+  ratings?: InstitutionRatings;
+}
+
+export interface ScheduleC5Row {
+  institution: string;
+  amount: Money;
+  /** Fraction of total FDs (0..1). */
+  share: number;
+  ratingPeriod1?: string;
+  ratingPeriod2?: string;
+}
+
+export interface ScheduleC5Report {
+  entity: string;
+  asAtLabel: string;
+  title: string;
+  scheduleLabel: string;
+  pageNumber: number;
+  ratingPeriod1Label: string;
+  ratingPeriod2Label: string;
+  rows: ScheduleC5Row[];
+  grandTotal: Money;
+}

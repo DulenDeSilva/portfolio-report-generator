@@ -1,0 +1,42 @@
+import type { MasterPortfolio } from "../../core/types.js";
+import { groupByInstitution } from "../shared/byInstitution.js";
+import type { InstitutionRatings, ScheduleC5Params, ScheduleC5Report, ScheduleC5Row } from "./types.js";
+
+const DEFAULT_SCHEDULE = "Schedule C(5)";
+const DEFAULT_PAGE = 24;
+
+/**
+ * Fixed Deposits grouped by institution, sorted by % share ascending.
+ * Credit ratings are optional user inputs merged by institution name.
+ */
+export function buildScheduleC5(
+  master: MasterPortfolio,
+  params: ScheduleC5Params = {},
+): ScheduleC5Report {
+  const fds = master.holdings.filter((h) => h.section === "FIXED_DEPOSITS");
+  const breakdown = groupByInstitution(fds, { sortBy: "share", order: "asc" });
+  const ratings: InstitutionRatings = params.ratings ?? {};
+
+  const rows: ScheduleC5Row[] = breakdown.rows.map((r) => {
+    const entry = ratings[r.institution];
+    return {
+      institution: r.institution,
+      amount: r.amount,
+      share: r.share,
+      ratingPeriod1: entry?.period1?.trim() || undefined,
+      ratingPeriod2: entry?.period2?.trim() || undefined,
+    };
+  });
+
+  return {
+    entity: master.entity,
+    asAtLabel: master.asAtLabel,
+    title: `Population of Fixed Deposits by Institution wise - ${master.asAtLabel}`,
+    scheduleLabel: params.scheduleLabel ?? DEFAULT_SCHEDULE,
+    pageNumber: params.pageNumber ?? DEFAULT_PAGE,
+    ratingPeriod1Label: params.ratingPeriod1Label?.trim() ?? "",
+    ratingPeriod2Label: params.ratingPeriod2Label?.trim() ?? "",
+    rows,
+    grandTotal: breakdown.total,
+  };
+}

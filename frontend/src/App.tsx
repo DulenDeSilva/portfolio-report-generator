@@ -7,14 +7,17 @@ import {
   type MonthMaturitySummaryPreviewResult,
   type MaturityWisePreviewResult,
   type ReportFormat,
+  type ReportGenerateOptions,
   type ReportId,
   type ReportPreviewResult,
   type ScheduleC3PreviewResult,
+  type ScheduleC5PreviewResult,
   downloadBlob,
   generateReport,
   inspectMaster,
   previewReport,
   previewReportPdf,
+  formatRatingPeriodLabel,
   yearFromAsAtLabel,
 } from "./api.js";
 
@@ -40,6 +43,10 @@ function isMonthMaturitySummaryPreview(
   return "scheduleLabel" in meta && "months" in meta && !("scope" in meta);
 }
 
+function isScheduleC5Preview(meta: ReportPreviewResult): meta is ScheduleC5PreviewResult {
+  return "institutions" in meta && "ratingPeriod1Label" in meta;
+}
+
 export function App() {
   const [file, setFile] = useState<File | null>(null);
   const [reportId, setReportId] = useState<ReportId>("maturity-wise");
@@ -54,6 +61,14 @@ export function App() {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [busyFormat, setBusyFormat] = useState<ReportFormat | null>(null);
   const [busyAllMonths, setBusyAllMonths] = useState<ReportFormat | null>(null);
+  const [ratingPeriod1Date, setRatingPeriod1Date] = useState("");
+  const [ratingPeriod2Date, setRatingPeriod2Date] = useState("");
+  const [institutionRatings, setInstitutionRatings] = useState<
+    Record<string, { period1: string; period2: string }>
+  >({});
+  const [fdInstitutionRows, setFdInstitutionRows] = useState<
+    { institution: string; amount: string; share: string }[]
+  >([]);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
@@ -69,6 +84,44 @@ export function App() {
     return { year: maturityYear };
   }, [report, maturityOptions, maturityYear]);
 
+  const ratingPeriod1Label = useMemo(
+    () => formatRatingPeriodLabel(ratingPeriod1Date),
+    [ratingPeriod1Date],
+  );
+  const ratingPeriod2Label = useMemo(
+    () => formatRatingPeriodLabel(ratingPeriod2Date),
+    [ratingPeriod2Date],
+  );
+
+  const reportGenerateOptions = useMemo((): ReportGenerateOptions | undefined => {
+    const yearPart = reportYearOptions ?? {};
+    if (!report.usesFdRatings) {
+      return Object.keys(yearPart).length > 0 ? yearPart : undefined;
+    }
+    const ratings = Object.fromEntries(
+      fdInstitutionRows.map((row) => [
+        row.institution,
+        {
+          period1: institutionRatings[row.institution]?.period1 ?? "",
+          period2: institutionRatings[row.institution]?.period2 ?? "",
+        },
+      ]),
+    );
+    return {
+      ...yearPart,
+      ratingPeriod1: ratingPeriod1Label,
+      ratingPeriod2: ratingPeriod2Label,
+      ratings,
+    };
+  }, [
+    report,
+    reportYearOptions,
+    ratingPeriod1Label,
+    ratingPeriod2Label,
+    fdInstitutionRows,
+    institutionRatings,
+  ]);
+
   const setPreview = useCallback((url: string | null) => {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     previewUrlRef.current = url;
@@ -79,7 +132,59 @@ export function App() {
     setPreview(null);
     setPreviewMeta(null);
     setStatus({ kind: "idle" });
-  }, [file, pageNumber, reportId, maturityYear, maturityMonth, setPreview]);
+  }, [file, pageNumber, reportId, maturityYear, maturityMonth, ratingPeriod1Date, ratingPeriod2Date, setPreview]);
+
+  useEffect(() => {
+    if (!file || reportId !== "schedule-c5" || !inspectResult) {
+      setFdInstitutionRows([]);
+      return;
+    }
+    let cancelled = false;
+    previewReport("schedule-c5", file, pageNumber, {
+      ratingPeriod1: ratingPeriod1Label,
+      ratingPeriod2: ratingPeriod2Label,
+    })
+      .then((meta) => {
+        if (cancelled || !isScheduleC5Preview(meta)) return;
+        const rows = meta.institutions.map((r) => ({
+          institution: r.institution,
+          amount: r.amount,
+          share: r.share,
+        }));
+        setFdInstitutionRows(rows);
+        const names = rows.map((r) => r.institution);
+        setInstitutionRatings((prev) => {
+          const next = { ...prev };
+          for (const row of meta.institutions) {
+            if (!next[row.institution]) {
+              next[row.institution] = {
+                period1: row.ratingPeriod1,
+                period2: row.ratingPeriod2,
+              };
+            }
+          }
+          for (const key of Object.keys(next)) {
+            if (!names.includes(key)) delete next[key];
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setFdInstitutionRows([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [file, reportId, inspectResult, pageNumber, ratingPeriod1Label, ratingPeriod2Label]);
+
+  useEffect(() => {
+    if (reportId !== "schedule-c5") {
+      setRatingPeriod1Date("");
+      setRatingPeriod2Date("");
+      setInstitutionRatings({});
+      setFdInstitutionRows([]);
+    }
+  }, [reportId, file]);
 
   useEffect(() => {
     if (!file) {
@@ -149,7 +254,7 @@ export function App() {
     setPreviewing(true);
     setStatus({ kind: "loading", message: "Generating preview…" });
     try {
-      const opts = reportYearOptions;
+      const opts = reportGenerateOptions;
       const [meta, url] = await Promise.all([
         previewReport(reportId, file, pageNumber, opts),
         previewReportPdf(reportId, file, pageNumber, opts),
@@ -164,7 +269,7 @@ export function App() {
     } finally {
       setPreviewing(false);
     }
-  }, [file, pageNumber, reportId, reportYearOptions, setPreview]);
+  }, [file, pageNumber, reportId, reportGenerateOptions, setPreview]);
 
   const runDownload = useCallback(
     async (format: ReportFormat) => {
@@ -172,7 +277,7 @@ export function App() {
       setBusyFormat(format);
       setStatus({ kind: "loading", message: `Generating ${format.toUpperCase()}…` });
       try {
-        const opts = reportYearOptions;
+        const opts = reportGenerateOptions;
         const { blob, filename } = await generateReport(reportId, file, pageNumber, format, opts);
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
@@ -182,7 +287,7 @@ export function App() {
         setBusyFormat(null);
       }
     },
-    [file, pageNumber, reportId, reportYearOptions],
+    [file, pageNumber, reportId, reportGenerateOptions],
   );
 
   const runDownloadAllMonths = useCallback(
@@ -252,6 +357,14 @@ export function App() {
       ) : isMonthMaturitySummaryPreview(previewMeta) ? (
         <span>
           {previewMeta.year} · {previewMeta.months.length} months · Total Rs.{" "}
+          {Number(previewMeta.grandTotal).toLocaleString("en-LK", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}
+        </span>
+      ) : isScheduleC5Preview(previewMeta) ? (
+        <span>
+          {previewMeta.institutions.length} institutions · Total FDs Rs.{" "}
           {Number(previewMeta.grandTotal).toLocaleString("en-LK", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
@@ -328,6 +441,100 @@ export function App() {
         </div>
 
         {inspectSummary}
+
+        {report.usesFdRatings && fdInstitutionRows.length > 0 && (
+          <section className="ratings-panel">
+            <h3>Credit ratings</h3>
+            <p className="muted ratings-hint">
+              Pick the rating as-at dates and enter each bank&apos;s rating. Ratings are optional
+              and are not stored — they apply only to this generation.
+            </p>
+            <div className="ratings-periods">
+              <label className="field">
+                <span>Rating period 1</span>
+                <input
+                  type="date"
+                  value={ratingPeriod1Date}
+                  onChange={(e) => setRatingPeriod1Date(e.target.value)}
+                />
+                {ratingPeriod1Label ? (
+                  <span className="muted period-preview">Column: {ratingPeriod1Label}</span>
+                ) : null}
+              </label>
+              <label className="field">
+                <span>Rating period 2</span>
+                <input
+                  type="date"
+                  value={ratingPeriod2Date}
+                  onChange={(e) => setRatingPeriod2Date(e.target.value)}
+                />
+                {ratingPeriod2Label ? (
+                  <span className="muted period-preview">Column: {ratingPeriod2Label}</span>
+                ) : null}
+              </label>
+            </div>
+            <div className="ratings-table-wrap">
+              <table className="grid ratings-table">
+                <thead>
+                  <tr>
+                    <th>Institution</th>
+                    <th className="num">Amount (Rs.)</th>
+                    <th>{ratingPeriod1Label || "Period 1"}</th>
+                    <th>{ratingPeriod2Label || "Period 2"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fdInstitutionRows.map((row) => (
+                    <tr key={row.institution}>
+                      <td>{row.institution}</td>
+                      <td className="num">
+                        {Number(row.amount).toLocaleString("en-LK", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </td>
+                      <td>
+                        <input
+                          className="rating-input"
+                          type="text"
+                          placeholder="e.g. A+"
+                          value={institutionRatings[row.institution]?.period1 ?? ""}
+                          onChange={(e) =>
+                            setInstitutionRatings((prev) => ({
+                              ...prev,
+                              [row.institution]: {
+                                ...prev[row.institution],
+                                period1: e.target.value,
+                                period2: prev[row.institution]?.period2 ?? "",
+                              },
+                            }))
+                          }
+                        />
+                      </td>
+                      <td>
+                        <input
+                          className="rating-input"
+                          type="text"
+                          placeholder="e.g. AA-"
+                          value={institutionRatings[row.institution]?.period2 ?? ""}
+                          onChange={(e) =>
+                            setInstitutionRatings((prev) => ({
+                              ...prev,
+                              [row.institution]: {
+                                period1: prev[row.institution]?.period1 ?? "",
+                                period2: e.target.value,
+                              },
+                            }))
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         <div className="controls">
           {report.usesYearPicker && (

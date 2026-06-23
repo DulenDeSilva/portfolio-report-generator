@@ -3,7 +3,8 @@ export type ReportId =
   | "schedule-c3"
   | "maturity-wise"
   | "investment-maturities"
-  | "month-maturity-summary";
+  | "month-maturity-summary"
+  | "schedule-c5";
 export type InvestmentMaturitiesScope = "month" | "all-months";
 
 export interface ReconciliationPreview {
@@ -81,11 +82,32 @@ export interface MonthMaturitySummaryPreviewResult {
   months: { month: string; total: string; types: Record<string, string> }[];
 }
 
+export interface ScheduleC5PreviewResult {
+  entity: string;
+  asAtLabel: string;
+  sheetName: string;
+  holdingsCount: number;
+  title: string;
+  scheduleLabel: string;
+  grandTotal: string;
+  ratingPeriod1Label: string;
+  ratingPeriod2Label: string;
+  reconciliation: ReconciliationPreview;
+  institutions: {
+    institution: string;
+    amount: string;
+    share: string;
+    ratingPeriod1: string;
+    ratingPeriod2: string;
+  }[];
+}
+
 export type ReportPreviewResult =
   | ScheduleC3PreviewResult
   | MaturityWisePreviewResult
   | InvestmentMaturitiesPreviewResult
-  | MonthMaturitySummaryPreviewResult;
+  | MonthMaturitySummaryPreviewResult
+  | ScheduleC5PreviewResult;
 
 export interface ReportMeta {
   id: ReportId;
@@ -95,6 +117,7 @@ export interface ReportMeta {
   usesPageNumber: boolean;
   usesYearPicker?: boolean;
   usesMaturityPeriod?: boolean;
+  usesFdRatings?: boolean;
 }
 
 export const MONTH_OPTIONS = [
@@ -148,6 +171,15 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: false,
     usesYearPicker: true,
   },
+  {
+    id: "schedule-c5",
+    label: "Fixed Deposits by Institution",
+    description:
+      "All fixed deposits grouped by bank, with credit ratings and a share pie chart.",
+    defaultPage: 24,
+    usesPageNumber: true,
+    usesFdRatings: true,
+  },
 ];
 
 export interface ReportYearOptions {
@@ -156,10 +188,23 @@ export interface ReportYearOptions {
   scope?: InvestmentMaturitiesScope;
 }
 
+export interface InstitutionRatingValues {
+  period1?: string;
+  period2?: string;
+}
+
+export interface ReportFdRatingOptions {
+  ratingPeriod1?: string;
+  ratingPeriod2?: string;
+  ratings?: Record<string, InstitutionRatingValues>;
+}
+
+export type ReportGenerateOptions = Partial<ReportYearOptions> & ReportFdRatingOptions;
+
 function appendReportYearFields(
   form: FormData,
   reportId: ReportId,
-  options?: ReportYearOptions,
+  options?: ReportGenerateOptions,
 ): void {
   const meta = REPORTS.find((r) => r.id === reportId);
   if (!options || (!meta?.usesYearPicker && !meta?.usesMaturityPeriod)) return;
@@ -167,6 +212,19 @@ function appendReportYearFields(
   if (reportId === "investment-maturities") {
     form.append("month", String(options.month ?? 1));
     form.append("scope", options.scope ?? "month");
+  }
+}
+
+function appendReportFdRatingFields(
+  form: FormData,
+  reportId: ReportId,
+  options?: ReportGenerateOptions,
+): void {
+  if (reportId !== "schedule-c5" || !options) return;
+  if (options.ratingPeriod1) form.append("ratingPeriod1", options.ratingPeriod1);
+  if (options.ratingPeriod2) form.append("ratingPeriod2", options.ratingPeriod2);
+  if (options.ratings && Object.keys(options.ratings).length > 0) {
+    form.append("ratings", JSON.stringify(options.ratings));
   }
 }
 
@@ -186,7 +244,7 @@ export async function previewReport(
   reportId: ReportId,
   file: File,
   pageNumber: number,
-  options?: ReportYearOptions,
+  options?: ReportGenerateOptions,
 ): Promise<ReportPreviewResult> {
   const form = new FormData();
   form.append("master", file);
@@ -194,6 +252,7 @@ export async function previewReport(
     form.append("pageNumber", String(pageNumber));
   }
   appendReportYearFields(form, reportId, options);
+  appendReportFdRatingFields(form, reportId, options);
 
   const res = await fetch(`/api/reports/${reportId}/preview`, {
     method: "POST",
@@ -211,7 +270,7 @@ export async function generateReport(
   file: File,
   pageNumber: number,
   format: ReportFormat,
-  options?: ReportYearOptions,
+  options?: ReportGenerateOptions,
   preview = false,
 ): Promise<{ blob: Blob; filename: string }> {
   const form = new FormData();
@@ -220,6 +279,7 @@ export async function generateReport(
     form.append("pageNumber", String(pageNumber));
   }
   appendReportYearFields(form, reportId, options);
+  appendReportFdRatingFields(form, reportId, options);
 
   const previewQ = preview ? "&preview=true" : "";
   const res = await fetch(`/api/reports/${reportId}?format=${format}${previewQ}`, {
@@ -246,7 +306,7 @@ export async function previewReportPdf(
   reportId: ReportId,
   file: File,
   pageNumber: number,
-  options?: ReportYearOptions,
+  options?: ReportGenerateOptions,
 ): Promise<string> {
   const { blob } = await generateReport(reportId, file, pageNumber, "pdf", options, true);
   return URL.createObjectURL(blob);
@@ -266,4 +326,32 @@ export function downloadBlob(blob: Blob, filename: string): void {
 export function yearFromAsAtLabel(label: string): number | null {
   const m = label.match(/\b(20\d{2})\b/);
   return m ? Number(m[1]) : null;
+}
+
+const RATING_MONTH_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/** Format an ISO date (YYYY-MM-DD) for rating column headers, e.g. 31-Dec-25. */
+export function formatRatingPeriodLabel(isoDate: string): string {
+  if (!isoDate) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const month = RATING_MONTH_SHORT[m - 1];
+  if (!month || !y || !d) return isoDate;
+  return `${String(d).padStart(2, "0")}-${month}-${String(y).slice(-2)}`;
 }

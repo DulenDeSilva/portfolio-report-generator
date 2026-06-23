@@ -14,15 +14,23 @@ export interface InstitutionBreakdown {
   total: Money;
 }
 
+export type InstitutionSort = "amount" | "share";
+
+export interface GroupByInstitutionOptions {
+  sortBy?: InstitutionSort;
+  order?: "asc" | "desc";
+}
+
 /**
  * Pool holdings by canonical institution name and compute each bank's share of
- * the grand total. Rows are sorted by amount (ascending by default, matching
- * the source schedules' "sort amounts in ascending order" note).
+ * the grand total.
  */
 export function groupByInstitution(
   holdings: Holding[],
-  order: "asc" | "desc" = "asc",
+  options: GroupByInstitutionOptions = {},
 ): InstitutionBreakdown {
+  const sortBy = options.sortBy ?? "amount";
+  const order = options.order ?? "asc";
   const map = new Map<string, Money>();
   for (const h of holdings) {
     const name = institutionName(h.institution);
@@ -35,8 +43,13 @@ export function groupByInstitution(
       amount,
       share: total.isZero() ? 0 : amount.div(total).toNumber(),
     }))
-    .sort((a, b) =>
-      order === "asc" ? a.amount.comparedTo(b.amount) : b.amount.comparedTo(a.amount),
-    );
+    .sort((a, b) => {
+      if (sortBy === "share") {
+        const diff = a.share - b.share;
+        return order === "asc" ? diff : -diff;
+      }
+      const cmp = a.amount.comparedTo(b.amount);
+      return order === "asc" ? cmp : -cmp;
+    });
   return { rows, total };
 }

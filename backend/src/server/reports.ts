@@ -24,6 +24,12 @@ import {
   renderScheduleC3PdfBuffer,
   resolvePortfolioYear,
 } from "../reports/scheduleC3/index.js";
+import {
+  buildScheduleC5,
+  renderScheduleC5ExcelBuffer,
+  renderScheduleC5PdfBuffer,
+  type InstitutionRatings,
+} from "../reports/scheduleC5/index.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
 
@@ -36,6 +42,7 @@ export function registerScheduleRoutes(
   registerMaturityWiseRoutes(app, upload, loadMaster);
   registerInvestmentMaturitiesRoutes(app, upload, loadMaster);
   registerMonthMaturitySummaryRoutes(app, upload, loadMaster);
+  registerScheduleC5Routes(app, upload, loadMaster);
 }
 
 function registerScheduleC3Routes(
@@ -214,6 +221,7 @@ export const REPORT_SLUGS = [
   "maturity-wise",
   "investment-maturities",
   "month-maturity-summary",
+  "schedule-c5",
 ];
 
 function parseYearParam(req: Request): number {
@@ -441,6 +449,130 @@ function registerMonthMaturitySummaryRoutes(
         }
 
         const buf = await renderMonthMaturitySummaryPdfBuffer(report);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function parseScheduleC5Params(req: Request): {
+  pageNumber: number;
+  ratingPeriod1Label: string;
+  ratingPeriod2Label: string;
+  ratings: InstitutionRatings;
+} {
+  const pageNumber = Number(req.body.pageNumber ?? 24);
+  const ratingPeriod1Label = String(
+    req.body.ratingPeriod1 ?? req.body.ratingPeriod1Label ?? "",
+  ).trim();
+  const ratingPeriod2Label = String(
+    req.body.ratingPeriod2 ?? req.body.ratingPeriod2Label ?? "",
+  ).trim();
+  const raw = req.body.ratings;
+  let ratings: InstitutionRatings = {};
+  if (raw !== undefined && raw !== "") {
+    if (typeof raw === "string") {
+      ratings = JSON.parse(raw) as InstitutionRatings;
+    } else if (typeof raw === "object") {
+      ratings = raw as InstitutionRatings;
+    }
+  }
+  return { pageNumber, ratingPeriod1Label, ratingPeriod2Label, ratings };
+}
+
+function registerScheduleC5Routes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/schedule-c5/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const { pageNumber, ratingPeriod1Label, ratingPeriod2Label, ratings } =
+          parseScheduleC5Params(req);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildScheduleC5(master, {
+          pageNumber,
+          ratingPeriod1Label,
+          ratingPeriod2Label,
+          ratings,
+        });
+        const recon = reconcileMaster(master);
+
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          title: report.title,
+          scheduleLabel: report.scheduleLabel,
+          grandTotal: report.grandTotal.toFixed(2),
+          ratingPeriod1Label: report.ratingPeriod1Label,
+          ratingPeriod2Label: report.ratingPeriod2Label,
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          institutions: report.rows.map((r) => ({
+            institution: r.institution,
+            amount: r.amount.toFixed(2),
+            share: r.share.toFixed(6),
+            ratingPeriod1: r.ratingPeriod1 ?? "",
+            ratingPeriod2: r.ratingPeriod2 ?? "",
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/schedule-c5",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const { pageNumber, ratingPeriod1Label, ratingPeriod2Label, ratings } =
+          parseScheduleC5Params(req);
+
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildScheduleC5(master, {
+          pageNumber,
+          ratingPeriod1Label,
+          ratingPeriod2Label,
+          ratings,
+        });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Fixed-Deposits-by-Institution.${ext}`;
+
+        if (ext === "xlsx") {
+          const buf = await renderScheduleC5ExcelBuffer(report);
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+
+        const buf = await renderScheduleC5PdfBuffer(report);
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
