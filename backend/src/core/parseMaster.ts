@@ -43,7 +43,7 @@ function matchSectionTotal(label: string): SectionKind | null {
 function isHeaderRow(a: string, b: string): boolean {
   const A = a.toUpperCase();
   const B = b.toUpperCase();
-  return A === "FILE" || A === "NO" || B === "NAME OF" || B === "INSTITUTION";
+  return A === "FILE" || A === "NO" || A === "NO." || B === "NAME OF" || B === "INSTITUTION";
 }
 
 /** Column indices (1-based) for the master data table. */
@@ -475,9 +475,10 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
     if (isHeaderRow(a, b)) continue;
 
     // Section total row, e.g. "Total Fixed Deposits".
-    const secKind = matchSectionTotal(rowLabel);
+    const secKind = matchSectionTotal(rowLabel) ?? matchSectionTotal(b);
     if (secKind) {
-      finalizeSection(secKind, fNum, r);
+      const declared = fNum ?? eNum;
+      finalizeSection(secKind, declared, r);
       continue;
     }
 
@@ -520,13 +521,14 @@ export function parseScheduleB(ws: ExcelJS.Worksheet): MasterPortfolio {
 
     // Data holding row: needs a file no, a type, and a per-holding amount.
     const fileNo = aNum !== undefined ? String(aNum) : a.trim();
-    if (fileNo !== "" && c !== "" && eNum !== undefined) {
+    const holdingAmount = eNum ?? fNum;
+    if (fileNo !== "" && c !== "" && holdingAmount !== undefined) {
       pendingHoldings.push({
         fileNo,
         institution: b.replace(/\s+/g, " ").trim(),
         type: c,
         accountOrIsin: d || undefined,
-        amount: money(eNum),
+        amount: money(holdingAmount),
         isin: g || undefined,
         interestRate: hNum,
         period: i || undefined,

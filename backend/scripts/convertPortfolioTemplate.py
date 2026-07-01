@@ -17,6 +17,7 @@ import argparse
 import json
 import re
 import sys
+from copy import copy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -101,6 +102,12 @@ HEADER_FONT = Font(name=TABLE_FONT, bold=True, size=8)
 DATA_FONT = Font(name=TABLE_FONT, size=10)
 TITLE_FONT_MAIN = Font(name=TABLE_FONT, bold=True, size=12)
 TITLE_FONT_SUB = Font(name=TABLE_FONT, bold=True, size=11)
+
+STYLE_REFERENCE_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "samples"
+    / "Inv Portfolio 28.02.2026 - Standard Template (with ISIN) - grid-v3.xlsx"
+)
 
 LEGACY_WITH_ACCOUNT = {
     "file_no": 1,
@@ -331,13 +338,163 @@ def find_schedule_sheet(wb: openpyxl.Workbook) -> str:
 
 
 def table_cell_border(row: int, col: int, last_row: int) -> Border:
-    """Full grid with a medium outer frame and header separator (matches grid-v3)."""
+    """Outer frame + header separator only (used when no style reference is available)."""
     return Border(
         left=MEDIUM_SIDE if col == TABLE_FIRST_COL else THIN_SIDE,
         right=MEDIUM_SIDE if col == TABLE_LAST_COL else THIN_SIDE,
         top=MEDIUM_SIDE if row == TABLE_FIRST_ROW else THIN_SIDE,
         bottom=MEDIUM_SIDE if row in (TABLE_HEADER_LAST_ROW, last_row) else THIN_SIDE,
     )
+
+
+def _load_border_templates() -> dict[str, list[Border]] | None:
+    if not STYLE_REFERENCE_PATH.exists():
+        return None
+    wb = openpyxl.load_workbook(STYLE_REFERENCE_PATH, data_only=False)
+    ws = wb["Schedule - B"]
+    return {
+        "header_1": [copy(ws.cell(5, c).border) for c in range(1, 13)],
+        "header_2": [copy(ws.cell(6, c).border) for c in range(1, 13)],
+        "holding": [copy(ws.cell(7, c).border) for c in range(1, 13)],
+        "last_holding": [copy(ws.cell(9, c).border) for c in range(1, 13)],
+        "inst_subtotal": [copy(ws.cell(10, c).border) for c in range(1, 13)],
+        "section_total": [copy(ws.cell(124, c).border) for c in range(1, 13)],
+        "footer_summary": [copy(ws.cell(125, c).border) for c in range(1, 13)],
+        "footer_savings": [copy(ws.cell(126, c).border) for c in range(1, 13)],
+        "footer_subtotal": [copy(ws.cell(127, c).border) for c in range(1, 13)],
+        "footer_loans": [copy(ws.cell(128, c).border) for c in range(1, 13)],
+        "footer_portfolio": [copy(ws.cell(129, c).border) for c in range(1, 13)],
+        "footer_note": [copy(ws.cell(130, c).border) for c in range(1, 13)],
+        "coupon_line": [copy(ws.cell(131, c).border) for c in range(1, 13)],
+    }
+
+
+def is_embedded_report_row(label: str, type_str: str, row_vals: list) -> bool:
+    """Skip blocks pasted from other reports (portfolio %, page footers, etc.)."""
+    blob = " ".join(
+        str(v) for v in [label, type_str, *row_vals] if v is not None and str(v).strip()
+    ).lower()
+    if "portfolio summary" in blob:
+        return True
+    if "% of total portfolio" in blob:
+        return True
+    if re.search(r"page\s*-\s*\d", blob):
+        return True
+    if "investments to be matured" in blob:
+        return True
+    if "maturity date wise" in blob:
+        return True
+    if "type of investment" in blob and "%" in blob:
+        return True
+    return False
+
+
+def _row_label(ws: openpyxl.worksheet.worksheet.Worksheet, row: int) -> tuple[str, str, str]:
+    a = str(ws.cell(row, NEW["file_no"]).value or "").strip()
+    b = str(ws.cell(row, NEW["institution"]).value or "").strip()
+    c = str(ws.cell(row, NEW["type"]).value or "").strip()
+    return a, b, c
+
+
+def _classify_data_row(
+    ws: openpyxl.worksheet.worksheet.Worksheet,
+    row: int,
+    last_row: int,
+) -> str:
+    if is_institution_subtotal_row(ws, row):
+        return "inst_subtotal"
+
+    a, b, c = _row_label(ws, row)
+    label = f"{a} {b}".strip()
+
+    if is_section_total(label) or is_section_total(b):
+        return "section_total"
+    if re.search(r"total\s+investments", label, re.I):
+        return "footer_summary"
+    if re.search(r"savings\s+a/c", label, re.I):
+        return "footer_savings"
+    if re.search(r"sub\s*total", a, re.I):
+        return "footer_subtotal"
+    if re.search(r"loans\s+to\s+members", a, re.I):
+        return "footer_loans"
+    if re.search(r"total\s+portfolio", a, re.I):
+        return "footer_portfolio"
+    if re.search(r"note\s*:-", label, re.I) or re.search(r"note\s*:-", c, re.I):
+        return "footer_note"
+    if re.search(r"coupon\s+rates?\s+will\s+be", c, re.I):
+        return "footer_note"
+    if re.search(r"\d{1,2}/\d{1,2}/\d{4}\s+to\s+\d", c):
+        return "coupon_line"
+
+    if row < last_row and is_institution_subtotal_row(ws, row + 1):
+        return "last_holding"
+    if ws.cell(row, NEW["file_no"]).value and ws.cell(row, NEW["type"]).value:
+        return "holding"
+    return "holding"
+
+
+def _apply_outer_frame(ws: openpyxl.worksheet.worksheet.Worksheet, last_row: int) -> None:
+    for row in range(TABLE_FIRST_ROW, last_row + 1):
+        for col in range(TABLE_FIRST_COL, TABLE_LAST_COL + 1):
+            cell = ws.cell(row, col)
+            b = cell.border
+            cell.border = Border(
+                left=MEDIUM_SIDE if col == TABLE_FIRST_COL else b.left,
+                right=MEDIUM_SIDE if col == TABLE_LAST_COL else b.right,
+                top=MEDIUM_SIDE if row == TABLE_FIRST_ROW else b.top,
+                bottom=MEDIUM_SIDE if row == last_row else b.bottom,
+            )
+    for col in range(TABLE_FIRST_COL, TABLE_LAST_COL + 1):
+        cell = ws.cell(TABLE_HEADER_LAST_ROW, col)
+        b = cell.border
+        cell.border = Border(left=b.left, right=b.right, top=b.top, bottom=MEDIUM_SIDE)
+
+
+def apply_reference_borders(
+    ws: openpyxl.worksheet.worksheet.Worksheet,
+    last_row: int,
+) -> None:
+    templates = _load_border_templates()
+    if templates is None:
+        for row in range(TABLE_FIRST_ROW, last_row + 1):
+            for col in range(TABLE_FIRST_COL, TABLE_LAST_COL + 1):
+                ws.cell(row, col).border = table_cell_border(row, col, last_row)
+        return
+
+    for col in range(1, 13):
+        ws.cell(5, col).border = copy(templates["header_1"][col - 1])
+        ws.cell(6, col).border = copy(templates["header_2"][col - 1])
+
+    for row in range(7, last_row + 1):
+        kind = _classify_data_row(ws, row, last_row)
+        tpl = templates[kind]
+        for col in range(1, 13):
+            ws.cell(row, col).border = copy(tpl[col - 1])
+
+    _apply_outer_frame(ws, last_row)
+
+
+def apply_standard_fonts(
+    ws: openpyxl.worksheet.worksheet.Worksheet,
+    last_row: int,
+) -> None:
+    if last_row < TABLE_HEADER_LAST_ROW:
+        return
+
+    for row in range(TABLE_FIRST_ROW, last_row + 1):
+        ws.row_dimensions[row].height = 27 if row <= TABLE_HEADER_LAST_ROW else 15
+        is_header = row <= TABLE_HEADER_LAST_ROW
+        for col in range(TABLE_FIRST_COL, TABLE_LAST_COL + 1):
+            cell = ws.cell(row, col)
+            if is_header:
+                cell.font = HEADER_FONT
+                cell.alignment = header_column_alignment(col)
+            else:
+                cell.font = DATA_FONT
+                cell.alignment = data_column_alignment(col)
+
+        if not is_header and is_institution_subtotal_row(ws, row):
+            ws.cell(row, NEW["total"]).font = Font(name=TABLE_FONT, size=10, bold=True)
 
 
 def data_column_alignment(col: int) -> Alignment:
@@ -366,24 +523,8 @@ def apply_standard_table_style(
     ws: openpyxl.worksheet.worksheet.Worksheet,
     last_row: int,
 ) -> None:
-    if last_row < TABLE_HEADER_LAST_ROW:
-        return
-
-    for row in range(TABLE_FIRST_ROW, last_row + 1):
-        ws.row_dimensions[row].height = 27 if row <= TABLE_HEADER_LAST_ROW else 15
-        is_header = row <= TABLE_HEADER_LAST_ROW
-        for col in range(TABLE_FIRST_COL, TABLE_LAST_COL + 1):
-            cell = ws.cell(row, col)
-            cell.border = table_cell_border(row, col, last_row)
-            if is_header:
-                cell.font = HEADER_FONT
-                cell.alignment = header_column_alignment(col)
-            else:
-                cell.font = DATA_FONT
-                cell.alignment = data_column_alignment(col)
-
-        if not is_header and is_institution_subtotal_row(ws, row):
-            ws.cell(row, NEW["total"]).font = Font(name=TABLE_FONT, size=10, bold=True)
+    apply_reference_borders(ws, last_row)
+    apply_standard_fonts(ws, last_row)
 
 
 def write_standard_headers(dst_ws: openpyxl.worksheet.worksheet.Worksheet) -> None:
@@ -550,6 +691,27 @@ def write_row(ws: openpyxl.worksheet.worksheet.Worksheet, dst_row: int, values: 
             cell.number_format = "0.00"
 
 
+def _normalize_footer_values(ws: openpyxl.worksheet.worksheet.Worksheet, row: int) -> None:
+    """Summary totals belong in column E only (never duplicated in D)."""
+    a, b, c = _row_label(ws, row)
+    label = f"{a} {b}".strip()
+    is_footer = bool(
+        is_section_total(label)
+        or is_section_total(b)
+        or is_summary_row(label)
+        or is_summary_row(a)
+    )
+    if not is_footer:
+        return
+    amount_val = ws.cell(row, NEW["amount"]).value
+    total_val = ws.cell(row, NEW["total"]).value
+    if isinstance(amount_val, (int, float)) and total_val is None:
+        ws.cell(row, NEW["total"]).value = amount_val
+        ws.cell(row, NEW["amount"]).value = None
+    elif isinstance(amount_val, (int, float)) and isinstance(total_val, (int, float)):
+        ws.cell(row, NEW["amount"]).value = None
+
+
 def apply_portfolio_layout(
     ws: openpyxl.worksheet.worksheet.Worksheet,
     src_fmt: openpyxl.worksheet.worksheet.Worksheet,
@@ -570,22 +732,28 @@ def apply_portfolio_layout(
     write_standard_headers(ws)
 
     for r in range(7, last_row + 1):
-        a = ws.cell(r, NEW["file_no"]).value
-        b = ws.cell(r, NEW["institution"]).value
-        a_str = str(a).strip() if a is not None else ""
-        b_str = str(b).strip() if b is not None else ""
+        _normalize_footer_values(ws, r)
+        a, b, c = _row_label(ws, r)
+        label = f"{a} {b}".strip()
 
-        if b_str and re.search(r"^total\s", b_str, re.I):
+        if b and re.search(r"^total\s", b, re.I):
             ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=4)
             ws.cell(r, 2).alignment = Alignment(horizontal="center", vertical="center")
             ws.cell(r, 2).font = Font(name=TABLE_FONT, size=10, bold=True)
-        elif a_str and re.search(r"sub\s*total|total\s+portfolio|loans\s+to\s+members", a_str, re.I):
+        elif a and re.search(r"sub\s*total|total\s+portfolio|loans\s+to\s+members", a, re.I):
             ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=4)
             ws.cell(r, 1).alignment = Alignment(horizontal="center", vertical="center")
             ws.cell(r, 1).font = Font(name=TABLE_FONT, size=10, bold=True)
-        elif is_section_total(f"{a_str} {b_str}".strip()):
-            label_cell = ws.cell(r, NEW["institution"]) if b_str else ws.cell(r, NEW["file_no"])
-            label_cell.font = Font(name=TABLE_FONT, size=10, bold=True)
+        elif is_section_total(label) or is_section_total(b):
+            if b:
+                ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=4)
+                ws.cell(r, 2).font = Font(name=TABLE_FONT, size=10, bold=True)
+            elif a:
+                ws.cell(r, 1).font = Font(name=TABLE_FONT, size=10, bold=True)
+
+        if re.search(r"note\s*:-", label, re.I) or re.search(r"coupon\s+rates?\s+will\s+be", c, re.I):
+            ws.merge_cells(start_row=r, start_column=3, end_row=r, end_column=12)
+            ws.cell(r, 3).alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
 
     apply_standard_table_style(ws, last_row)
 
@@ -624,6 +792,8 @@ def convert_sheet(
 
     dst_row = 7
     in_coupon_note = False
+    seen_total_portfolio = False
+    footer_complete = False
     scan_cols = _row_width(layout)
 
     for src_row in range(layout.data_start, src.max_row + 1):
@@ -640,12 +810,17 @@ def convert_sheet(
         e_amt = row_vals[layout.amount - 1]
         f_tot = row_vals[layout.total - 1]
         label = f"{a or ''} {b or ''}".replace("  ", " ").strip()
-
         type_str = str(c or "")
+
+        if footer_complete or is_embedded_report_row(label, type_str, row_vals):
+            if seen_total_portfolio:
+                footer_complete = True
+            continue
+
         wrote = False
         if re.search(r"coupon\s+rates?\s+will\s+be", type_str, re.I) or re.search(
             r"coupon\s+rates?\s+will\s+be", label, re.I
-        ):
+        ) or re.search(r"note\s*:-", label, re.I):
             in_coupon_note = True
             write_row(dst, dst_row, map_label_row(src, src_row, layout, total_col=False))
             wrote = True
@@ -655,11 +830,17 @@ def convert_sheet(
                 wrote = True
             else:
                 in_coupon_note = False
+                footer_complete = True
+                continue
 
         if not wrote:
-            if is_section_total(label) or is_summary_row(label) or is_summary_row(str(a or "")):
+            if is_section_total(label) or is_section_total(str(b or "")) or is_summary_row(label) or is_summary_row(str(a or "")):
                 write_row(dst, dst_row, map_label_row(src, src_row, layout))
                 wrote = True
+                if re.search(r"total\s+portfolio", label, re.I) or re.search(
+                    r"total\s+portfolio", str(a or ""), re.I
+                ):
+                    seen_total_portfolio = True
             elif f_tot is not None and (a is None or str(a).strip() == "") and (
                 c is None or str(c).strip() == ""
             ):
@@ -675,6 +856,9 @@ def convert_sheet(
                 write_row(dst, dst_row, map_holding_row(src, src_row, layout))
                 wrote = True
             elif label or type_str:
+                if seen_total_portfolio:
+                    footer_complete = True
+                    continue
                 write_row(dst, dst_row, map_label_row(src, src_row, layout, total_col=False))
                 wrote = True
 
