@@ -25,4 +25,6 @@ app.listen(PORT, HOST, () => {
   console.log(`  Generate: POST /api/reports/portfolio-share?format=pdf|xlsx`);
   console.log(`  Preview:  POST /api/reports/schedule-c4/preview`);
   console.log(`  Generate: POST /api/reports/schedule-c4?format=pdf|xlsx`);
+  console.log(`  Inspect:  POST /api/portfolio/convert/inspect`);
+  console.log(`  Convert:  POST /api/portfolio/convert`);
 });

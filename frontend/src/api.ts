@@ -448,3 +448,56 @@ export function formatRatingPeriodLabel(isoDate: string): string {
   if (!month || !y || !d) return isoDate;
   return `${String(d).padStart(2, "0")}-${month}-${String(y).slice(-2)}`;
 }
+
+export interface PortfolioLayoutInspectResult {
+  sheetName: string;
+  layout: string;
+  detected: boolean;
+  headerRow1: number;
+  headerRow2: number;
+  dataStartRow: number;
+  amountCol: string;
+  totalCol: string;
+  isStandard: boolean;
+  accountCol?: string;
+}
+
+export const PORTFOLIO_LAYOUT_LABELS: Record<string, string> = {
+  legacy_with_account: "Legacy layout (Account column before Amount)",
+  standard: "Standard template (columns A–L)",
+  detected: "Custom layout (auto-detected columns)",
+};
+
+export async function inspectPortfolioLayout(file: File): Promise<PortfolioLayoutInspectResult> {
+  const form = new FormData();
+  form.append("master", file);
+
+  const res = await fetch("/api/portfolio/convert/inspect", { method: "POST", body: form });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function convertPortfolio(
+  file: File,
+): Promise<{ blob: Blob; filename: string; layout: string; rowsWritten: number }> {
+  const form = new FormData();
+  form.append("master", file);
+
+  const res = await fetch("/api/portfolio/convert", { method: "POST", body: form });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition");
+  const fromHeader = disposition?.match(/filename="([^"]+)"/)?.[1];
+  const filename =
+    fromHeader ?? file.name.replace(/\.xlsx$/i, " - Standard Template (with ISIN).xlsx");
+  const layout = res.headers.get("X-Portfolio-Layout") ?? "unknown";
+  const rowsWritten = Number(res.headers.get("X-Portfolio-Rows-Written") ?? 0);
+  return { blob, filename, layout, rowsWritten };
+}

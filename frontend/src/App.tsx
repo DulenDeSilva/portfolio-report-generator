@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConvertPortfolio } from "./ConvertPortfolio.js";
 import {
   MONTH_OPTIONS,
   REPORTS,
@@ -68,6 +69,7 @@ function isScheduleC5Preview(meta: ReportPreviewResult): meta is ScheduleC5Previ
 }
 
 export function App() {
+  const [mode, setMode] = useState<"reports" | "convert">("reports");
   const [file, setFile] = useState<File | null>(null);
   const [reportId, setReportId] = useState<ReportId>("maturity-wise");
   const [pageNumber, setPageNumber] = useState(22);
@@ -442,6 +444,32 @@ export function App() {
       </header>
 
       <main className="card">
+        <nav className="mode-tabs" aria-label="Application mode">
+          <button
+            type="button"
+            className={`mode-tab${mode === "reports" ? " active" : ""}`}
+            onClick={() => setMode("reports")}
+          >
+            Generate reports
+          </button>
+          <button
+            type="button"
+            className={`mode-tab${mode === "convert" ? " active" : ""}`}
+            onClick={() => setMode("convert")}
+          >
+            Convert portfolio
+          </button>
+        </nav>
+
+        {mode === "convert" ? (
+          <ConvertPortfolio
+            onUseForReports={(converted) => {
+              setFile(converted);
+              setMode("reports");
+            }}
+          />
+        ) : (
+          <>
         <h2>{report.label}</h2>
         <p className="muted">{report.description}</p>
 
@@ -692,6 +720,8 @@ export function App() {
             </div>
             <iframe className="preview-frame" title="Report preview" src={previewUrl} />
           </section>
+        )}
+          </>
         )}
       </main>
 
