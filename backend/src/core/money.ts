@@ -10,7 +10,8 @@ export function money(value: Decimal.Value | null | undefined): Money {
   if (value === null || value === undefined || value === "") {
     return new Decimal(0);
   }
-  return new Decimal(value);
+  const d = new Decimal(value);
+  return d.isFinite() ? d : new Decimal(0);
 }
 
 export function sum(values: Iterable<Money>): Money {
