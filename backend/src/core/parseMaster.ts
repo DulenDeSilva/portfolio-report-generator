@@ -109,24 +109,32 @@ function detectColumns(ws: ExcelJS.Worksheet): {
     const hasAnchor = band.some((t) => t.includes("AMOUNT") || t.includes("MATURITY") || /\bTYPE\b/.test(t));
     if (!hasInstitution || !hasAnchor) continue;
 
+    // Header band must start on this row (skip blank rows above the real header).
+    const rowA = asString(ws.getRow(r).getCell(1).value).toUpperCase().replace(/\s+/g, " ").trim();
+    if (rowA !== "FILE" && rowA !== "NO" && rowA !== "NO.") continue;
+
     const find = (pred: (t: string) => boolean, fallback: number): number => {
       for (let c = 1; c <= MAX_SCAN_COL; c++) if (band[c] && pred(band[c])) return c;
       return fallback;
     };
 
+    const accountCol = find((t) => t.includes("ACCOUNT"), 0);
+    const amountCol = find((t) => t.includes("AMOUNT"), DEFAULT_COLUMNS.amount);
+    const totalCol = find((t) => /\bTOTAL\b/.test(t) && !t.includes("AMOUNT"), DEFAULT_COLUMNS.total);
+
     const columns: ColumnMap = {
       fileNo: find((t) => t.includes("FILE"), DEFAULT_COLUMNS.fileNo),
       institution: find((t) => t.includes("INSTITUTION") || t.includes("NAME OF"), DEFAULT_COLUMNS.institution),
       type: find((t) => /\bTYPE\b/.test(t) || t.includes("INVESTMENT"), DEFAULT_COLUMNS.type),
-      accountIsin: find((t) => t.includes("ACCOUNT"), DEFAULT_COLUMNS.accountIsin),
-      amount: find((t) => t.includes("AMOUNT"), DEFAULT_COLUMNS.amount),
-      total: find((t) => /\bTOTAL\b/.test(t) && !t.includes("AMOUNT"), DEFAULT_COLUMNS.total),
+      accountIsin: accountCol || DEFAULT_COLUMNS.accountIsin,
+      amount: amountCol,
+      total: totalCol,
       isin: find((t) => t.includes("ISIN") && !t.includes("ACCOUNT"), DEFAULT_COLUMNS.isin),
       intRate: find((t) => t.includes("INT") && t.includes("RATE"), DEFAULT_COLUMNS.intRate),
-      period: find((t) => t.includes("PERIOD"), DEFAULT_COLUMNS.period),
-      couponRate: find((t) => t.includes("COUPON"), DEFAULT_COLUMNS.couponRate),
+      period: find((t) => t.includes("PERIOD") && !t.includes("COUPON"), DEFAULT_COLUMNS.period),
+      couponRate: find((t) => t.includes("COUPON") && t.includes("RATE") && !t.includes("MATURITY"), DEFAULT_COLUMNS.couponRate),
       startDate: find((t) => t.includes("START"), DEFAULT_COLUMNS.startDate),
-      maturityDate: find((t) => t.includes("MATURITY"), DEFAULT_COLUMNS.maturityDate),
+      maturityDate: find((t) => t.includes("MATURITY") && !t.includes("COUPON"), DEFAULT_COLUMNS.maturityDate),
     };
     // The header band may span this row and the next; data starts after it.
     const headerRow = band.some((t) => t.includes("(RS)") || t.includes("INSTITUTION")) ? r + 1 : r;

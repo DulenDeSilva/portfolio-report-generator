@@ -17,14 +17,13 @@ import argparse
 import json
 import re
 import sys
-from copy import copy
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 import openpyxl
-from openpyxl.styles import Alignment, Font
+from openpyxl.styles import Alignment, Border, Font, Side
 
 MAX_SCAN_COL = 30
 MAX_SCAN_ROW = 40
@@ -89,6 +88,19 @@ COLUMN_WIDTHS = {
     "K": 14,
     "L": 12,
 }
+
+# Match grid-v3 template typography and grid lines.
+TABLE_FIRST_ROW = 5
+TABLE_HEADER_LAST_ROW = 6
+TABLE_FIRST_COL = 1
+TABLE_LAST_COL = 12
+TABLE_FONT = "Calibri"
+THIN_SIDE = Side(style="thin", color="FF000000")
+MEDIUM_SIDE = Side(style="medium", color="FF000000")
+HEADER_FONT = Font(name=TABLE_FONT, bold=True, size=8)
+DATA_FONT = Font(name=TABLE_FONT, size=10)
+TITLE_FONT_MAIN = Font(name=TABLE_FONT, bold=True, size=12)
+TITLE_FONT_SUB = Font(name=TABLE_FONT, bold=True, size=11)
 
 LEGACY_WITH_ACCOUNT = {
     "file_no": 1,
@@ -259,7 +271,11 @@ def detect_source_layout(ws: openpyxl.worksheet.worksheet.Worksheet) -> SourceLa
                 lambda t: "INT" in t and "RATE" in t,
                 LEGACY_WITH_ACCOUNT["int_rate"],
             ),
-            period=_find_col(band, lambda t: "PERIOD" in t, LEGACY_WITH_ACCOUNT["period"]),
+            period=_find_col(
+                band,
+                lambda t: "PERIOD" in t and "COUPON" not in t,
+                LEGACY_WITH_ACCOUNT["period"],
+            ),
             coupon_rate=_find_col(
                 band,
                 lambda t: "COUPON" in t and "MATURITY" not in t,
@@ -314,46 +330,87 @@ def find_schedule_sheet(wb: openpyxl.Workbook) -> str:
     )
 
 
-def copy_cell_visual(src_cell, dst_cell) -> None:
-    dst_cell.border = copy(src_cell.border)
-    dst_cell.alignment = copy(src_cell.alignment)
-    if src_cell.font:
-        dst_cell.font = copy(src_cell.font)
+def table_cell_border(row: int, col: int, last_row: int) -> Border:
+    """Full grid with a medium outer frame and header separator (matches grid-v3)."""
+    return Border(
+        left=MEDIUM_SIDE if col == TABLE_FIRST_COL else THIN_SIDE,
+        right=MEDIUM_SIDE if col == TABLE_LAST_COL else THIN_SIDE,
+        top=MEDIUM_SIDE if row == TABLE_FIRST_ROW else THIN_SIDE,
+        bottom=MEDIUM_SIDE if row in (TABLE_HEADER_LAST_ROW, last_row) else THIN_SIDE,
+    )
 
 
-def copy_mapped_row_style(
-    src_ws: openpyxl.worksheet.worksheet.Worksheet,
-    src_row: int,
-    dst_ws: openpyxl.worksheet.worksheet.Worksheet,
-    dst_row: int,
-    layout: SourceLayout,
+def data_column_alignment(col: int) -> Alignment:
+    if col in (NEW["amount"], NEW["total"]):
+        return Alignment(horizontal="right", vertical="center")
+    return Alignment(horizontal="center", vertical="center")
+
+
+def header_column_alignment(col: int) -> Alignment:
+    wrap = col == NEW["coupon_maturity_period"]
+    return Alignment(horizontal="center", vertical="center", wrap_text=wrap)
+
+
+def is_institution_subtotal_row(ws: openpyxl.worksheet.worksheet.Worksheet, row: int) -> bool:
+    total = ws.cell(row, NEW["total"]).value
+    if not isinstance(total, (int, float)):
+        return False
+    for col in (NEW["file_no"], NEW["institution"], NEW["type"], NEW["amount"]):
+        val = ws.cell(row, col).value
+        if val is not None and str(val).strip():
+            return False
+    return True
+
+
+def apply_standard_table_style(
+    ws: openpyxl.worksheet.worksheet.Worksheet,
+    last_row: int,
 ) -> None:
-    for src_c, dst_c in layout.style_col_map():
-        copy_cell_visual(src_ws.cell(src_row, src_c), dst_ws.cell(dst_row, dst_c))
-    if layout.coupon_maturity_period is None:
-        copy_cell_visual(
-            src_ws.cell(src_row, layout.start_date),
-            dst_ws.cell(dst_row, NEW["coupon_maturity_period"]),
-        )
+    if last_row < TABLE_HEADER_LAST_ROW:
+        return
+
+    for row in range(TABLE_FIRST_ROW, last_row + 1):
+        ws.row_dimensions[row].height = 27 if row <= TABLE_HEADER_LAST_ROW else 15
+        is_header = row <= TABLE_HEADER_LAST_ROW
+        for col in range(TABLE_FIRST_COL, TABLE_LAST_COL + 1):
+            cell = ws.cell(row, col)
+            cell.border = table_cell_border(row, col, last_row)
+            if is_header:
+                cell.font = HEADER_FONT
+                cell.alignment = header_column_alignment(col)
+            else:
+                cell.font = DATA_FONT
+                cell.alignment = data_column_alignment(col)
+
+        if not is_header and is_institution_subtotal_row(ws, row):
+            ws.cell(row, NEW["total"]).font = Font(name=TABLE_FONT, size=10, bold=True)
 
 
-def copy_header_styles(
-    src_ws: openpyxl.worksheet.worksheet.Worksheet,
-    dst_ws: openpyxl.worksheet.worksheet.Worksheet,
-    layout: SourceLayout,
-) -> None:
-    for src_r, dst_r in ((layout.header_row_1, 5), (layout.header_row_2, 6)):
-        for src_c, dst_c in layout.style_col_map():
-            src_cell = src_ws.cell(src_r, src_c)
-            dst_cell = dst_ws.cell(dst_r, dst_c)
-            copy_cell_visual(src_cell, dst_cell)
-            dst_cell.font = Font(bold=True, size=src_cell.font.size if src_cell.font else 11)
-        if layout.coupon_maturity_period is None:
-            copy_cell_visual(
-                src_ws.cell(src_r, layout.start_date),
-                dst_ws.cell(dst_r, NEW["coupon_maturity_period"]),
-            )
-            dst_ws.cell(dst_r, NEW["coupon_maturity_period"]).font = Font(bold=True)
+def write_standard_headers(dst_ws: openpyxl.worksheet.worksheet.Worksheet) -> None:
+    """Write the fixed A–L header band (rows 5–6)."""
+    for col, text in HEADERS_ROW1.items():
+        dst_ws.cell(5, col, text)
+    for col, text in HEADERS_ROW2.items():
+        dst_ws.cell(6, col, text)
+
+
+def extract_title_lines(
+    src: openpyxl.worksheet.worksheet.Worksheet,
+    header_row_1: int,
+) -> tuple[object | None, object | None]:
+    """Collect title lines above the header band (entity name, as-at label)."""
+    lines: list[object] = []
+    for r in range(1, header_row_1):
+        for c in range(1, 13):
+            val = src.cell(r, c).value
+            if val is not None and str(val).strip():
+                lines.append(val)
+                break
+    if not lines:
+        return src.cell(2, 1).value, src.cell(3, 1).value
+    if len(lines) == 1:
+        return lines[0], None
+    return lines[0], lines[1]
 
 
 def is_header_repeat(row_vals: list, layout: SourceLayout) -> bool:
@@ -489,10 +546,8 @@ def write_row(ws: openpyxl.worksheet.worksheet.Worksheet, dst_row: int, values: 
             cell.number_format = "DD/MM/YYYY"
         elif isinstance(val, (int, float)) and col in (NEW["amount"], NEW["total"]):
             cell.number_format = "#,##0.00"
-        elif isinstance(val, (int, float)) and col == NEW["int_rate"]:
-            cell.number_format = '0.00"%"'
-        elif isinstance(val, (int, float)) and col == NEW["coupon_rate"]:
-            cell.number_format = "0.00%"
+        elif isinstance(val, (int, float)) and col in (NEW["int_rate"], NEW["coupon_rate"]):
+            cell.number_format = "0.00"
 
 
 def apply_portfolio_layout(
@@ -501,17 +556,18 @@ def apply_portfolio_layout(
     last_row: int,
     layout: SourceLayout,
 ) -> None:
+    _ = src_fmt, layout
     ws.merge_cells("A2:L2")
     ws.merge_cells("A3:L3")
     for ref in ("A2", "A3"):
         cell = ws[ref]
         cell.alignment = Alignment(horizontal="center", vertical="center")
-        cell.font = Font(bold=True, size=12 if ref == "A2" else 11)
+        cell.font = TITLE_FONT_MAIN if ref == "A2" else TITLE_FONT_SUB
 
     for col, w in COLUMN_WIDTHS.items():
         ws.column_dimensions[col].width = w
 
-    copy_header_styles(src_fmt, ws, layout)
+    write_standard_headers(ws)
 
     for r in range(7, last_row + 1):
         a = ws.cell(r, NEW["file_no"]).value
@@ -522,9 +578,16 @@ def apply_portfolio_layout(
         if b_str and re.search(r"^total\s", b_str, re.I):
             ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=4)
             ws.cell(r, 2).alignment = Alignment(horizontal="center", vertical="center")
+            ws.cell(r, 2).font = Font(name=TABLE_FONT, size=10, bold=True)
         elif a_str and re.search(r"sub\s*total|total\s+portfolio|loans\s+to\s+members", a_str, re.I):
             ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=4)
             ws.cell(r, 1).alignment = Alignment(horizontal="center", vertical="center")
+            ws.cell(r, 1).font = Font(name=TABLE_FONT, size=10, bold=True)
+        elif is_section_total(f"{a_str} {b_str}".strip()):
+            label_cell = ws.cell(r, NEW["institution"]) if b_str else ws.cell(r, NEW["file_no"])
+            label_cell.font = Font(name=TABLE_FONT, size=10, bold=True)
+
+    apply_standard_table_style(ws, last_row)
 
 
 def _row_width(layout: SourceLayout) -> int:
@@ -551,19 +614,16 @@ def convert_sheet(
     dst: openpyxl.worksheet.worksheet.Worksheet,
     layout: SourceLayout,
 ) -> int:
-    dst.cell(2, 1, src.cell(2, 1).value)
-    dst.cell(3, 1, src.cell(3, 1).value)
-    dst.cell(2, 1).font = Font(bold=True, size=12)
-    dst.cell(3, 1).font = Font(bold=True, size=11)
+    entity_line, as_at_line = extract_title_lines(src, layout.header_row_1)
+    dst.cell(2, 1, entity_line)
+    dst.cell(3, 1, as_at_line)
+    dst.cell(2, 1).font = TITLE_FONT_MAIN
+    dst.cell(3, 1).font = TITLE_FONT_SUB
 
-    for col, text in HEADERS_ROW1.items():
-        dst.cell(5, col, text)
-    for col, text in HEADERS_ROW2.items():
-        dst.cell(6, col, text)
+    write_standard_headers(dst)
 
     dst_row = 7
     in_coupon_note = False
-    row_pairs: list[tuple[int, int]] = []
     scan_cols = _row_width(layout)
 
     for src_row in range(layout.data_start, src.max_row + 1):
@@ -619,12 +679,9 @@ def convert_sheet(
                 wrote = True
 
         if wrote:
-            row_pairs.append((src_row, dst_row))
             dst_row += 1
 
     last_data_row = dst_row - 1
-    for src_r, dst_r in row_pairs:
-        copy_mapped_row_style(src_fmt, src_r, dst, dst_r, layout)
     apply_portfolio_layout(dst, src_fmt, last_data_row, layout)
     return dst_row - 7
 
