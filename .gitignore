@@ -37,3 +37,13 @@ Thumbs.db
 !/samples/.gitkeep
 !/samples/README.md
 /output/
+
+# --- Local MSPS Portfolio Manager clones (MSPS branch, reference only) ---
+# Clone here for integration work; not part of this repo. Do not commit.
+# Suggested layout:
+#   msps-frontend/   ← Portfolio__manager (MSPS)
+#   msps-backend/    ← Portfolio_manager_backend (MSPS)
+msps-frontend/
+msps-backend/
+Portfolio__manager/
+Portfolio_manager_backend/
