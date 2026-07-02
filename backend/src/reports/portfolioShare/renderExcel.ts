@@ -29,7 +29,7 @@ function buildWorkbook(report: PortfolioShareReport): ExcelJS.Workbook {
     scheduleLabel: report.scheduleLabel,
   });
 
-  writePortfolioSummaryExcel(wb, ws, headerRow, report.breakdown, report.asAtLabel);
+  writePortfolioSummaryExcel(wb, ws, headerRow, report.breakdown, report.asAtLabel, report.chartColors);
   return wb;
 }
 

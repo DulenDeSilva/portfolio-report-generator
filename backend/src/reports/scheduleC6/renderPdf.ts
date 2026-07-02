@@ -113,7 +113,7 @@ async function renderScheduleC6PdfToStream(
     if (report.rows.length > 0) {
       const chart = pieChartPng(
         report.rows.map((r) => ({ label: r.institution, value: r.amount.toNumber() })),
-        { width: 480, height: 260, title: "Debentures" },
+        { width: 480, height: 260, title: "Debentures", colors: report.chartColors },
       );
       y = ensureBlockFits(doc, y, chart.height);
       const chartX = MARGIN + (tableW - chart.width) / 2;

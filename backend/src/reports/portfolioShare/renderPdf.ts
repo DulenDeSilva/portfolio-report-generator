@@ -46,7 +46,7 @@ async function renderPortfolioSharePdfToStream(
     });
 
     const y = tableStartYAfterHeader(doc, TABLE_GAP_AFTER_HEADER);
-    drawPortfolioSummaryBlock(doc, y, report.breakdown, report.asAtLabel, tableW);
+    drawPortfolioSummaryBlock(doc, y, report.breakdown, report.asAtLabel, tableW, report.chartColors);
 
     if (report.pageNumber > 0) {
       drawPageNumber(doc, report.pageNumber, tableW);

@@ -35,9 +35,12 @@ React is a thin layer over the engine. No database — upload, generate, downloa
 
 ```bash
 npm install            # installs all workspaces
+npm run dev            # API on :4000 + UI on :5173 (opens browser)
 npm run build -w backend
 npm test -w backend
 ```
+
+`npm run dev` must be run from the **repository root** (or `frontend/` — same script starts API + UI). Running only `vite` in `frontend/` without the API causes `ECONNREFUSED` on `/api/*`.
 
 ## Data security
 

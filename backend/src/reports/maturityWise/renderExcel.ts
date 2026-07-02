@@ -136,7 +136,14 @@ function buildWorkbook(report: MaturityWiseReport): ExcelJS.Workbook {
     }
   }
 
-  rowIdx = writePortfolioSummaryExcel(wb, ws, rowIdx, report.portfolioBreakdown, report.asAtLabel);
+  rowIdx = writePortfolioSummaryExcel(
+    wb,
+    ws,
+    rowIdx,
+    report.portfolioBreakdown,
+    report.asAtLabel,
+    report.chartColors,
+  );
 
   rowIdx++;
   ws.getCell(rowIdx, TOTAL_COL).value = `Page - ${report.pageNumber}`;

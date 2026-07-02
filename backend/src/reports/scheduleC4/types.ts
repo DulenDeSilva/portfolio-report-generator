@@ -1,8 +1,10 @@
 import type { Money } from "../../core/money.js";
+import type { ChartColorMap } from "../shared/charts.js";
 
 export interface ScheduleC4Params {
   scheduleLabel?: string;
   pageNumber?: number;
+  chartColors?: ChartColorMap;
 }
 
 export interface ScheduleC4YearRow {
@@ -16,6 +18,7 @@ export interface ScheduleC4Report {
   title: string;
   scheduleLabel: string;
   pageNumber: number;
+  chartColors?: ChartColorMap;
   years: ScheduleC4YearRow[];
   /** Sum of all year maturity totals. */
   totalMaturities: Money;

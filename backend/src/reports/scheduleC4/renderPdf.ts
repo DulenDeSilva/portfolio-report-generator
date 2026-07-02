@@ -125,7 +125,7 @@ async function renderScheduleC4PdfToStream(
     if (report.years.length > 0) {
       const chart = periodWiseMaturityBarChartPng(
         report.years.map((y) => ({ year: y.year, total: y.amount.toNumber() })),
-        { width: 500, height: 300 },
+        { width: 500, height: 300, colors: report.chartColors },
       );
       y = ensureBlockFits(doc, y, chart.height);
       const chartX = MARGIN + (tableW - chart.width) / 2;

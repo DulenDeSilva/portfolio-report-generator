@@ -23,7 +23,9 @@ import {
   previewReport,
   previewReportPdf,
   formatRatingPeriodLabel,
+  defaultChartColorForSegment,
   yearFromAsAtLabel,
+  type ChartColorMap,
 } from "./api.js";
 
 type Status = { kind: "idle" | "loading" | "error" | "ready"; message?: string };
@@ -74,6 +76,8 @@ export function App() {
   const [reportId, setReportId] = useState<ReportId>("maturity-wise");
   const [pageNumber, setPageNumber] = useState(22);
   const [scheduleLabel, setScheduleLabel] = useState("");
+  const [chartSegments, setChartSegments] = useState<string[]>([]);
+  const [chartColors, setChartColors] = useState<ChartColorMap>({});
   const [maturityYear, setMaturityYear] = useState(2026);
   const [maturityMonth, setMaturityMonth] = useState(3);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -117,28 +121,28 @@ export function App() {
   );
 
   const reportGenerateOptions = useMemo((): ReportGenerateOptions | undefined => {
-    const yearPart = reportYearOptions ?? {};
-    if (!report.usesFdRatings) {
-      return Object.keys(yearPart).length > 0 ? yearPart : undefined;
+    const opts: ReportGenerateOptions = { ...(reportYearOptions ?? {}) };
+    if (report.usesChartColors && Object.keys(chartColors).length > 0) {
+      opts.chartColors = chartColors;
     }
-    const ratings = Object.fromEntries(
-      fdInstitutionRows.map((row) => [
-        row.institution,
-        {
-          period1: institutionRatings[row.institution]?.period1 ?? "",
-          period2: institutionRatings[row.institution]?.period2 ?? "",
-        },
-      ]),
-    );
-    return {
-      ...yearPart,
-      ratingPeriod1: ratingPeriod1Label,
-      ratingPeriod2: ratingPeriod2Label,
-      ratings,
-    };
+    if (report.usesFdRatings) {
+      opts.ratingPeriod1 = ratingPeriod1Label;
+      opts.ratingPeriod2 = ratingPeriod2Label;
+      opts.ratings = Object.fromEntries(
+        fdInstitutionRows.map((row) => [
+          row.institution,
+          {
+            period1: institutionRatings[row.institution]?.period1 ?? "",
+            period2: institutionRatings[row.institution]?.period2 ?? "",
+          },
+        ]),
+      );
+    }
+    return Object.keys(opts).length > 0 ? opts : undefined;
   }, [
     report,
     reportYearOptions,
+    chartColors,
     ratingPeriod1Label,
     ratingPeriod2Label,
     fdInstitutionRows,
@@ -155,7 +159,37 @@ export function App() {
     setPreview(null);
     setPreviewMeta(null);
     setStatus({ kind: "idle" });
-  }, [file, pageNumber, scheduleLabel, reportId, maturityYear, maturityMonth, ratingPeriod1Date, ratingPeriod2Date, setPreview]);
+  }, [file, pageNumber, scheduleLabel, chartColors, reportId, maturityYear, maturityMonth, ratingPeriod1Date, ratingPeriod2Date, setPreview]);
+
+  useEffect(() => {
+    if (!file || !inspectResult || !report.usesChartColors) {
+      setChartSegments([]);
+      return;
+    }
+    let cancelled = false;
+    previewReport(reportId, file, pageNumber, scheduleLabel, reportYearOptions)
+      .then((meta) => {
+        if (cancelled) return;
+        const segments =
+          meta && typeof meta === "object" && "chartSegments" in meta && Array.isArray(meta.chartSegments)
+            ? meta.chartSegments
+            : [];
+        setChartSegments(segments);
+        setChartColors((prev) => {
+          const next: ChartColorMap = {};
+          segments.forEach((label, i) => {
+            next[label] = prev[label] ?? defaultChartColorForSegment(reportId, i);
+          });
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setChartSegments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [file, inspectResult, report, reportId, pageNumber, scheduleLabel, reportYearOptions]);
 
   useEffect(() => {
     if (!file || reportId !== "schedule-c5" || !inspectResult) {
@@ -271,6 +305,8 @@ export function App() {
     setReportId(id);
     if (meta.usesPageNumber) setPageNumber(meta.defaultPage);
     if (meta.usesScheduleNumber) setScheduleLabel(meta.defaultSchedule);
+    setChartSegments([]);
+    setChartColors({});
   }, []);
 
   const runPreview = useCallback(async () => {
@@ -628,6 +664,31 @@ export function App() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </section>
+        )}
+
+        {report.usesChartColors && chartSegments.length > 0 && (
+          <section className="chart-colors-panel">
+            <h3>Chart colours</h3>
+            <p className="chart-colors-hint muted">
+              Pick a colour for each chart segment (bar or pie slice).
+            </p>
+            <div className="chart-colors-grid">
+              {chartSegments.map((segment, index) => (
+                <label key={segment} className="chart-color-row">
+                  <span className="chart-color-label" title={segment}>
+                    {segment}
+                  </span>
+                  <input
+                    type="color"
+                    value={chartColors[segment] ?? defaultChartColorForSegment(reportId, index)}
+                    onChange={(e) =>
+                      setChartColors((prev) => ({ ...prev, [segment]: e.target.value }))
+                    }
+                  />
+                </label>
+              ))}
             </div>
           </section>
         )}

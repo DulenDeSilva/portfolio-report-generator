@@ -99,6 +99,7 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
         width: 520,
         height: 300,
         title: `Fixed Deposits by Institution — ${report.asAtLabel}`,
+        colors: report.chartColors,
       },
     );
     embedChart(wb, ws, chart, firstCol - 1, rowIdx - 1);

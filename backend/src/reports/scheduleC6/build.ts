@@ -30,6 +30,7 @@ export function buildScheduleC6(
     title: `Population of Debentures by Institution wise as at ${master.asAtLabel}`,
     scheduleLabel: params.scheduleLabel ?? DEFAULT_SCHEDULE,
     pageNumber: params.pageNumber ?? DEFAULT_PAGE,
+    chartColors: params.chartColors,
     rows,
     grandTotal: breakdown.total,
   };

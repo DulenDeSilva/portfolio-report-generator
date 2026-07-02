@@ -1,5 +1,7 @@
 import type { PdfDoc } from "./layout.js";
 
+export type ChartColorMap = Record<string, string>;
+
 export interface ChartSlice {
   label: string;
   value: number;
@@ -20,14 +22,32 @@ export const CHART_COLORS = [
   "#997300",
 ];
 
+export function normalizeChartColor(color: string): string {
+  const t = color.trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(t)) return t;
+  if (/^[0-9A-Fa-f]{6}$/.test(t)) return `#${t}`;
+  return t;
+}
+
+export function colorForChartSegment(
+  index: number,
+  label: string,
+  colors?: ChartColorMap,
+): string {
+  const custom = colors?.[label];
+  if (custom) return normalizeChartColor(custom);
+  return CHART_COLORS[index % CHART_COLORS.length];
+}
+
 export function slicesFromValues(
   labels: string[],
   values: number[],
+  colors?: ChartColorMap,
 ): ChartSlice[] {
   return labels.map((label, i) => ({
     label,
     value: values[i] ?? 0,
-    color: CHART_COLORS[i % CHART_COLORS.length],
+    color: colorForChartSegment(i, label, colors),
   }));
 }
 

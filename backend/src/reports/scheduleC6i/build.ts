@@ -56,6 +56,7 @@ export function buildScheduleC6i(
     title: "Debenture Investments - Maturity Date Wise (Annually)",
     scheduleLabel: params.scheduleLabel ?? DEFAULT_SCHEDULE,
     pageNumber: params.pageNumber ?? DEFAULT_PAGE,
+    chartColors: params.chartColors,
     rows,
     years,
     grandTotal: sum(rows.map((r) => r.amount)),

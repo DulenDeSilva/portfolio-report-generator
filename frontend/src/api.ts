@@ -54,6 +54,7 @@ export interface MaturityWisePreviewResult {
   holdingsCount: number;
   title: string;
   subtitle: string;
+  chartSegments?: string[];
   rowCount: number;
   yearCount: number;
   investmentsTotal: string;
@@ -81,6 +82,7 @@ export interface MonthMaturitySummaryPreviewResult {
   year: number;
   title: string;
   scheduleLabel: string;
+  chartSegments?: string[];
   grandTotal: string;
   reconciliation: ReconciliationPreview;
   months: { month: string; total: string; types: Record<string, string> }[];
@@ -93,6 +95,7 @@ export interface ScheduleC5PreviewResult {
   holdingsCount: number;
   title: string;
   scheduleLabel: string;
+  chartSegments?: string[];
   grandTotal: string;
   ratingPeriod1Label: string;
   ratingPeriod2Label: string;
@@ -113,6 +116,7 @@ export interface ScheduleC6PreviewResult {
   holdingsCount: number;
   title: string;
   scheduleLabel: string;
+  chartSegments?: string[];
   grandTotal: string;
   reconciliation: ReconciliationPreview;
   institutions: {
@@ -142,6 +146,7 @@ export interface PortfolioSharePreviewResult {
   holdingsCount: number;
   title: string;
   totalPortfolio: string;
+  chartSegments?: string[];
   reconciliation: ReconciliationPreview;
   lines: { label: string; amount: string; share: string }[];
 }
@@ -153,6 +158,7 @@ export interface ScheduleC4PreviewResult {
   holdingsCount: number;
   title: string;
   scheduleLabel: string;
+  chartSegments?: string[];
   totalMaturities: string;
   totalPortfolio: string | null;
   reconciliation: ReconciliationPreview;
@@ -178,9 +184,39 @@ export interface ReportMeta {
   usesPageNumber: boolean;
   defaultSchedule: string;
   usesScheduleNumber: boolean;
+  usesChartColors?: boolean;
   usesYearPicker?: boolean;
   usesMaturityPeriod?: boolean;
   usesFdRatings?: boolean;
+}
+
+export type ChartColorMap = Record<string, string>;
+
+/** Default palette for pie/bar chart segments (matches backend CHART_COLORS). */
+export const CHART_COLOR_DEFAULTS = [
+  "#4472C4",
+  "#ED7D31",
+  "#A5A5A5",
+  "#FFC000",
+  "#5B9BD5",
+  "#70AD47",
+  "#264478",
+  "#9E480E",
+  "#636363",
+  "#997300",
+] as const;
+
+export function defaultChartColorForSegment(reportId: ReportId, index: number): string {
+  if (reportId === "maturity-wise" || reportId === "portfolio-share") {
+    return "#00B050";
+  }
+  return CHART_COLOR_DEFAULTS[index % CHART_COLOR_DEFAULTS.length];
+}
+
+export function buildDefaultChartColors(segments: string[], reportId: ReportId): ChartColorMap {
+  return Object.fromEntries(
+    segments.map((label, i) => [label, defaultChartColorForSegment(reportId, i)]),
+  );
 }
 
 export const MONTH_OPTIONS = [
@@ -218,6 +254,7 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: true,
     defaultSchedule: "",
     usesScheduleNumber: true,
+    usesChartColors: true,
   },
   {
     id: "investment-maturities",
@@ -240,6 +277,7 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: false,
     defaultSchedule: "Schedule B (3) i",
     usesScheduleNumber: true,
+    usesChartColors: true,
     usesYearPicker: true,
   },
   {
@@ -251,6 +289,7 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: true,
     defaultSchedule: "Schedule C(5)",
     usesScheduleNumber: true,
+    usesChartColors: true,
     usesFdRatings: true,
   },
   {
@@ -262,6 +301,7 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: true,
     defaultSchedule: "Schedule - B (6)",
     usesScheduleNumber: true,
+    usesChartColors: true,
   },
   {
     id: "schedule-c6i",
@@ -272,6 +312,7 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: true,
     defaultSchedule: "Schedule - B (6) i",
     usesScheduleNumber: true,
+    usesChartColors: true,
   },
   {
     id: "portfolio-share",
@@ -282,6 +323,7 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: false,
     defaultSchedule: "",
     usesScheduleNumber: true,
+    usesChartColors: true,
   },
   {
     id: "schedule-c4",
@@ -292,6 +334,7 @@ export const REPORTS: ReportMeta[] = [
     usesPageNumber: true,
     defaultSchedule: "Schedule - B (4)",
     usesScheduleNumber: true,
+    usesChartColors: true,
   },
 ];
 
@@ -312,7 +355,10 @@ export interface ReportFdRatingOptions {
   ratings?: Record<string, InstitutionRatingValues>;
 }
 
-export type ReportGenerateOptions = Partial<ReportYearOptions> & ReportFdRatingOptions;
+export type ReportGenerateOptions = Partial<ReportYearOptions> &
+  ReportFdRatingOptions & {
+    chartColors?: ChartColorMap;
+  };
 
 function appendScheduleLabelField(
   form: FormData,
@@ -321,6 +367,16 @@ function appendScheduleLabelField(
 ): void {
   if (!REPORTS.find((r) => r.id === reportId)?.usesScheduleNumber) return;
   form.append("scheduleLabel", scheduleLabel);
+}
+
+function appendChartColorFields(
+  form: FormData,
+  reportId: ReportId,
+  options?: ReportGenerateOptions,
+): void {
+  if (!REPORTS.find((r) => r.id === reportId)?.usesChartColors || !options?.chartColors) return;
+  if (Object.keys(options.chartColors).length === 0) return;
+  form.append("chartColors", JSON.stringify(options.chartColors));
 }
 
 function appendReportYearFields(
@@ -377,6 +433,7 @@ export async function previewReport(
   appendScheduleLabelField(form, reportId, scheduleLabel);
   appendReportYearFields(form, reportId, options);
   appendReportFdRatingFields(form, reportId, options);
+  appendChartColorFields(form, reportId, options);
 
   const res = await fetch(`/api/reports/${reportId}/preview`, {
     method: "POST",
@@ -406,6 +463,7 @@ export async function generateReport(
   appendScheduleLabelField(form, reportId, scheduleLabel);
   appendReportYearFields(form, reportId, options);
   appendReportFdRatingFields(form, reportId, options);
+  appendChartColorFields(form, reportId, options);
 
   const previewQ = preview ? "&preview=true" : "";
   const res = await fetch(`/api/reports/${reportId}?format=${format}${previewQ}`, {

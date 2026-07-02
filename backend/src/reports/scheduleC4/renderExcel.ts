@@ -103,7 +103,7 @@ function buildWorkbook(report: ScheduleC4Report): ExcelJS.Workbook {
   if (report.years.length > 0) {
     const chart = periodWiseMaturityBarChartPng(
       report.years.map((y) => ({ year: y.year, total: y.amount.toNumber() })),
-      { width: 540, height: 320 },
+      { width: 540, height: 320, colors: report.chartColors },
     );
     embedChart(wb, ws, chart, firstCol - 1, rowIdx - 1);
   }

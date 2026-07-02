@@ -92,7 +92,11 @@ async function renderMonthMaturitySummaryPdfToStream(
         monthName: m.monthName,
         total: m.total.toNumber(),
       }));
-      const chart = maturityMonthBarChartPng(chartData, report.year, { width: 500, height: 300 });
+      const chart = maturityMonthBarChartPng(chartData, report.year, {
+        width: 500,
+        height: 300,
+        colors: report.chartColors,
+      });
       const chartX = MARGIN + (tableW - chart.width) / 2;
       y = ensureBlockFits(doc, y, chart.height);
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });

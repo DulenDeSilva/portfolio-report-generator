@@ -32,6 +32,7 @@ export function buildMonthMaturitySummary(
     title: `Investments to be matured in ${year} (Month wise)`,
     scheduleLabel,
     pageNumber: params.pageNumber ?? 0,
+    chartColors: params.chartColors,
     summary,
     grandTotal: c3.grandTotal,
   };

@@ -50,7 +50,7 @@ import {
   renderPortfolioShareExcelBuffer,
   renderPortfolioSharePdfBuffer,
 } from "../reports/portfolioShare/index.js";
-import { scheduleLabelFromBody } from "./reportParams.js";
+import { chartColorsFromBody, scheduleLabelFromBody } from "./reportParams.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
 
@@ -179,6 +179,7 @@ function registerMaturityWiseRoutes(
         const report = buildMaturityWise(master, {
           pageNumber: Number(req.body.pageNumber ?? 22),
           scheduleLabel: scheduleLabelFromBody(req.body, "maturity-wise"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -190,6 +191,7 @@ function registerMaturityWiseRoutes(
           title: report.title,
           subtitle: report.subtitle,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.portfolioBreakdown.lines.map((l) => l.label),
           rowCount: report.rows.length,
           yearCount: report.years.length,
           investmentsTotal: report.investmentsTotal.toFixed(2),
@@ -228,6 +230,7 @@ function registerMaturityWiseRoutes(
         const report = buildMaturityWise(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "maturity-wise"),
+          chartColors: chartColorsFromBody(req.body),
         });
 
         if (format === "xlsx" || format === "excel") {
@@ -431,6 +434,7 @@ function registerMonthMaturitySummaryRoutes(
           year,
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "month-maturity-summary"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -442,6 +446,7 @@ function registerMonthMaturitySummaryRoutes(
           year: report.year,
           title: report.title,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.summary.months.map((m) => m.monthName),
           grandTotal: report.grandTotal.toFixed(2),
           reconciliation: {
             ok: recon.ok,
@@ -482,6 +487,7 @@ function registerMonthMaturitySummaryRoutes(
           year,
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "month-maturity-summary"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const filename = `Month-Maturity-Summary-${year}.${format === "xlsx" || format === "excel" ? "xlsx" : "pdf"}`;
 
@@ -509,12 +515,14 @@ function registerMonthMaturitySummaryRoutes(
 function parseScheduleC5Params(req: Request): {
   pageNumber: number;
   scheduleLabel: string | undefined;
+  chartColors: ReturnType<typeof chartColorsFromBody>;
   ratingPeriod1Label: string;
   ratingPeriod2Label: string;
   ratings: InstitutionRatings;
 } {
   const pageNumber = Number(req.body.pageNumber ?? 24);
   const scheduleLabel = scheduleLabelFromBody(req.body, "schedule-c5");
+  const chartColors = chartColorsFromBody(req.body);
   const ratingPeriod1Label = String(
     req.body.ratingPeriod1 ?? req.body.ratingPeriod1Label ?? "",
   ).trim();
@@ -530,7 +538,7 @@ function parseScheduleC5Params(req: Request): {
       ratings = raw as InstitutionRatings;
     }
   }
-  return { pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, ratings };
+  return { pageNumber, scheduleLabel, chartColors, ratingPeriod1Label, ratingPeriod2Label, ratings };
 }
 
 function registerScheduleC5Routes(
@@ -546,12 +554,13 @@ function registerScheduleC5Routes(
         if (!req.file) {
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
-        const { pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, ratings } =
+        const { pageNumber, scheduleLabel, chartColors, ratingPeriod1Label, ratingPeriod2Label, ratings } =
           parseScheduleC5Params(req);
         const master = await loadMaster(req.file.buffer);
         const report = buildScheduleC5(master, {
           pageNumber,
           scheduleLabel,
+          chartColors,
           ratingPeriod1Label,
           ratingPeriod2Label,
           ratings,
@@ -565,6 +574,7 @@ function registerScheduleC5Routes(
           holdingsCount: master.holdings.length,
           title: report.title,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.rows.map((r) => r.institution),
           grandTotal: report.grandTotal.toFixed(2),
           ratingPeriod1Label: report.ratingPeriod1Label,
           ratingPeriod2Label: report.ratingPeriod2Label,
@@ -598,7 +608,7 @@ function registerScheduleC5Routes(
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
         const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
-        const { pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, ratings } =
+        const { pageNumber, scheduleLabel, chartColors, ratingPeriod1Label, ratingPeriod2Label, ratings } =
           parseScheduleC5Params(req);
 
         const master = await loadMaster(req.file.buffer);
@@ -606,6 +616,7 @@ function registerScheduleC5Routes(
         const report = buildScheduleC5(master, {
           pageNumber,
           scheduleLabel,
+          chartColors,
           ratingPeriod1Label,
           ratingPeriod2Label,
           ratings,
@@ -652,6 +663,7 @@ function registerScheduleC6Routes(
         const report = buildScheduleC6(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -662,6 +674,7 @@ function registerScheduleC6Routes(
           holdingsCount: master.holdings.length,
           title: report.title,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.rows.map((r) => r.institution),
           grandTotal: report.grandTotal.toFixed(2),
           reconciliation: {
             ok: recon.ok,
@@ -698,6 +711,7 @@ function registerScheduleC6Routes(
         const report = buildScheduleC6(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Debentures-by-Institution.${ext}`;
@@ -741,6 +755,7 @@ function registerScheduleC6iRoutes(
         const report = buildScheduleC6i(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6i"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -751,6 +766,7 @@ function registerScheduleC6iRoutes(
           holdingsCount: master.holdings.length,
           title: report.title,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.years.map((y) => String(y.year)),
           rowCount: report.rows.length,
           grandTotal: report.grandTotal.toFixed(2),
           reconciliation: {
@@ -787,6 +803,7 @@ function registerScheduleC6iRoutes(
         const report = buildScheduleC6i(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6i"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Debenture-Maturities-Annually.${ext}`;
@@ -830,6 +847,7 @@ function registerPortfolioShareRoutes(
         const report = buildPortfolioShare(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "portfolio-share"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -840,6 +858,7 @@ function registerPortfolioShareRoutes(
           holdingsCount: master.holdings.length,
           title: report.title,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.breakdown.lines.map((l) => l.label),
           totalPortfolio: report.breakdown.total.toFixed(2),
           reconciliation: {
             ok: recon.ok,
@@ -876,6 +895,7 @@ function registerPortfolioShareRoutes(
         const report = buildPortfolioShare(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "portfolio-share"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Investments-Portfolio-Share.${ext}`;
@@ -919,6 +939,7 @@ function registerScheduleC4Routes(
         const report = buildScheduleC4(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -929,6 +950,7 @@ function registerScheduleC4Routes(
           holdingsCount: master.holdings.length,
           title: report.title,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.years.map((y) => String(y.year)),
           totalMaturities: report.totalMaturities.toFixed(2),
           totalPortfolio: report.totalPortfolio?.toFixed(2) ?? null,
           reconciliation: {
@@ -965,6 +987,7 @@ function registerScheduleC4Routes(
         const report = buildScheduleC4(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Total-Investments-Period-wise.${ext}`;

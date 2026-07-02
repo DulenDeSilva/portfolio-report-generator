@@ -31,6 +31,7 @@ export function buildMaturityWise(
     subtitle: "Maturity Date wise",
     scheduleLabel: params.scheduleLabel,
     pageNumber: params.pageNumber ?? 22,
+    chartColors: params.chartColors,
     rows,
     years,
     investmentsTotal,

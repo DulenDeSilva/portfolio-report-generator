@@ -85,7 +85,7 @@ function buildWorkbook(report: ScheduleC6Report): ExcelJS.Workbook {
   if (report.rows.length > 0) {
     const chart = pieChartPng(
       report.rows.map((r) => ({ label: r.institution, value: r.amount.toNumber() })),
-      { width: 520, height: 300, title: "Debentures" },
+      { width: 520, height: 300, title: "Debentures", colors: report.chartColors },
     );
     embedChart(wb, ws, chart, firstCol - 1, rowIdx - 1);
   }

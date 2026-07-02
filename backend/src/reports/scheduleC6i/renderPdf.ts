@@ -131,7 +131,7 @@ async function renderScheduleC6iPdfToStream(
     if (report.years.length > 0) {
       const chart = debentureMaturitiesBarChartPng(
         report.years.map((y) => ({ year: y.year, total: y.amount.toNumber() })),
-        { width: 540, height: 340 },
+        { width: 540, height: 340, colors: report.chartColors },
       );
       y = ensureSpace(doc, y, chart.height, redraw);
       const chartX = MARGIN + (tableW - chart.width) / 2;

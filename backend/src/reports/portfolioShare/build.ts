@@ -16,6 +16,7 @@ export function buildPortfolioShare(
     title: "Investments as a Percentage from Total Portfolio",
     scheduleLabel: params.scheduleLabel,
     pageNumber: params.pageNumber ?? 0,
+    chartColors: params.chartColors,
     breakdown: buildPortfolioBreakdown(master),
   };
 }

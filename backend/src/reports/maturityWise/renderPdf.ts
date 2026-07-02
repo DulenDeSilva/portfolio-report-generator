@@ -180,6 +180,7 @@ async function renderMaturityWisePdfToStream(
       report.portfolioBreakdown,
       report.asAtLabel,
       TABLE_W,
+      report.chartColors,
     );
 
     drawPageNumber(doc, report.pageNumber, TABLE_W);

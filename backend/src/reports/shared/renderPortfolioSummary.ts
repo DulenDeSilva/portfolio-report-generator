@@ -1,3 +1,4 @@
+import type { ChartColorMap } from "./charts.js";
 import type { PortfolioBreakdown } from "./portfolioBreakdown.js";
 import {
   formatAmountWholeRs,
@@ -49,6 +50,7 @@ export function drawPortfolioSummaryBlock(
   breakdown: PortfolioBreakdown,
   asAtLabel: string,
   pageContentW: number,
+  chartColors?: ChartColorMap,
 ): number {
   const tableX = MARGIN + (pageContentW - SUMMARY_TABLE_W) / 2;
   const blockH = SUMMARY_ROW_H * (breakdown.lines.length + 2) + 300;
@@ -99,6 +101,7 @@ export function drawPortfolioSummaryBlock(
   const chart = portfolioBarChartPng(breakdownChartData(breakdown), portfolioChartTitle(asAtLabel), {
     width: 520,
     height: 300,
+    colors: chartColors,
   });
   y = ensureBlockFits(doc, y, chart.height + 8);
   const chartX = MARGIN + (pageContentW - chart.width) / 2;
@@ -112,6 +115,7 @@ export function writePortfolioSummaryExcel(
   rowIdx: number,
   breakdown: PortfolioBreakdown,
   asAtLabel: string,
+  chartColors?: ChartColorMap,
 ): number {
   rowIdx += 2;
   const startCol = 2;
@@ -162,6 +166,7 @@ export function writePortfolioSummaryExcel(
   const chart = portfolioBarChartPng(breakdownChartData(breakdown), portfolioChartTitle(asAtLabel), {
     width: 520,
     height: 300,
+    colors: chartColors,
   });
   embedChart(wb, ws, chart, startCol - 1, rowIdx - 1);
   rowIdx += 18;

@@ -1,5 +1,5 @@
 import { createCanvas } from "@napi-rs/canvas";
-import { CHART_COLORS } from "./charts.js";
+import { CHART_COLORS, type ChartColorMap, colorForChartSegment } from "./charts.js";
 
 const PCT = new Intl.NumberFormat("en-US", {
   style: "percent",
@@ -12,6 +12,10 @@ export interface ChartDatum {
   value: number;
 }
 
+export interface ChartColorOpts {
+  colors?: ChartColorMap;
+}
+
 /** Render upscaled for a crisp embedded image. */
 const SCALE = 2;
 
@@ -21,7 +25,7 @@ const SCALE = 2;
  */
 export function pieChartPng(
   data: ChartDatum[],
-  opts: { width?: number; height?: number; title?: string } = {},
+  opts: { width?: number; height?: number; title?: string } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 420;
   const height = opts.height ?? 240;
@@ -53,7 +57,7 @@ export function pieChartPng(
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, radius, start, start + angle);
     ctx.closePath();
-    ctx.fillStyle = CHART_COLORS[i % CHART_COLORS.length];
+    ctx.fillStyle = colorForChartSegment(i, d.label, opts.colors);
     ctx.fill();
     start += angle;
   });
@@ -64,7 +68,7 @@ export function pieChartPng(
   ctx.font = "11px Arial";
   ctx.textBaseline = "middle";
   data.forEach((d, i) => {
-    ctx.fillStyle = CHART_COLORS[i % CHART_COLORS.length];
+    ctx.fillStyle = colorForChartSegment(i, d.label, opts.colors);
     ctx.fillRect(lx, ly + 2, 11, 11);
     ctx.fillStyle = "#000000";
     const share = total > 0 ? PCT.format(d.value / total) : "";
@@ -78,11 +82,11 @@ export function pieChartPng(
 /** Render a vertical bar chart to a PNG buffer (used by Schedule C6i). */
 export function barChartPng(
   data: ChartDatum[],
-  opts: { width?: number; height?: number; title?: string; color?: string } = {},
+  opts: { width?: number; height?: number; title?: string; color?: string } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 460;
   const height = opts.height ?? 240;
-  const color = opts.color ?? CHART_COLORS[0];
+  const fallbackColor = opts.color ?? CHART_COLORS[0];
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
@@ -114,7 +118,9 @@ export function barChartPng(
     const barH = (d.value / max) * plotH;
     const bx = padL + gap + i * (barW + gap);
     const by = axisY - barH;
-    ctx.fillStyle = color;
+    ctx.fillStyle = opts.colors
+      ? colorForChartSegment(i, d.label, opts.colors)
+      : fallbackColor;
     ctx.fillRect(bx, by, barW, barH);
     ctx.fillStyle = "#000000";
     ctx.textAlign = "center";
@@ -135,7 +141,7 @@ export function barChartPng(
 export function portfolioBarChartPng(
   data: ChartDatum[],
   title: string,
-  opts: { width?: number; height?: number } = {},
+  opts: { width?: number; height?: number } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 520;
   const height = opts.height ?? 300;
@@ -200,7 +206,9 @@ export function portfolioBarChartPng(
     const barH = (d.value / yMax) * plotH;
     const bx = plotX + gap + i * (barW + gap);
     const by = plotY + plotH - barH;
-    ctx.fillStyle = "#00B050";
+    ctx.fillStyle = opts.colors
+      ? colorForChartSegment(i, d.label, opts.colors)
+      : "#00B050";
     ctx.fillRect(bx, by, barW, barH);
     ctx.fillStyle = "#000000";
     ctx.font = "bold 9px Arial";
@@ -247,7 +255,7 @@ function wrapLabel(label: string, maxW: number): string[] {
 export function maturityMonthBarChartPng(
   months: { monthName: string; total: number }[],
   year: number,
-  opts: { width?: number; height?: number } = {},
+  opts: { width?: number; height?: number } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 520;
   const height = opts.height ?? 320;
@@ -314,11 +322,17 @@ export function maturityMonthBarChartPng(
     const barH = (m.total / yMax) * plotH;
     const bx = plotX + gap + i * (barW + gap);
     const by = plotY + plotH - barH;
-    const grad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
-    grad.addColorStop(0, "#E26B6B");
-    grad.addColorStop(1, "#C00000");
-    ctx.fillStyle = grad;
-    ctx.fillRect(bx, by, barW, barH);
+    const custom = opts.colors?.[m.monthName];
+    if (custom) {
+      ctx.fillStyle = colorForChartSegment(i, m.monthName, opts.colors);
+      ctx.fillRect(bx, by, barW, barH);
+    } else {
+      const grad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
+      grad.addColorStop(0, "#E26B6B");
+      grad.addColorStop(1, "#C00000");
+      ctx.fillStyle = grad;
+      ctx.fillRect(bx, by, barW, barH);
+    }
     ctx.fillStyle = "#000000";
     ctx.font = "8px Times New Roman";
     ctx.textAlign = "center";
@@ -338,7 +352,7 @@ export function maturityMonthBarChartPng(
 /** Period-wise maturity totals by year — board Schedule B(4) styling. */
 export function periodWiseMaturityBarChartPng(
   years: { year: number; total: number }[],
-  opts: { width?: number; height?: number } = {},
+  opts: { width?: number; height?: number } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 540;
   const height = opts.height ?? 320;
@@ -406,11 +420,18 @@ export function periodWiseMaturityBarChartPng(
     const barH = (y.total / yMax) * plotH;
     const bx = plotX + gap + i * (barW + gap);
     const by = plotY + plotH - barH;
-    const barGrad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
-    barGrad.addColorStop(0, "#A52A2A");
-    barGrad.addColorStop(1, "#800000");
-    ctx.fillStyle = barGrad;
-    ctx.fillRect(bx, by, barW, barH);
+    const yearKey = String(y.year);
+    const custom = opts.colors?.[yearKey];
+    if (custom) {
+      ctx.fillStyle = colorForChartSegment(i, yearKey, opts.colors);
+      ctx.fillRect(bx, by, barW, barH);
+    } else {
+      const barGrad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
+      barGrad.addColorStop(0, "#A52A2A");
+      barGrad.addColorStop(1, "#800000");
+      ctx.fillStyle = barGrad;
+      ctx.fillRect(bx, by, barW, barH);
+    }
 
     ctx.fillStyle = "#000000";
     ctx.font = "7px Times New Roman";
@@ -447,7 +468,7 @@ export function periodWiseMaturityBarChartPng(
 /** Debenture maturity totals by year — board Schedule B(6)i styling. */
 export function debentureMaturitiesBarChartPng(
   years: { year: number; total: number }[],
-  opts: { width?: number; height?: number } = {},
+  opts: { width?: number; height?: number } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 560;
   const height = opts.height ?? 340;
@@ -513,11 +534,18 @@ export function debentureMaturitiesBarChartPng(
     const barH = (y.total / yMax) * plotH;
     const bx = plotX + gap + i * (barW + gap);
     const by = plotY + plotH - barH;
-    const barGrad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
-    barGrad.addColorStop(0, "#9B3048");
-    barGrad.addColorStop(1, "#6E1F32");
-    ctx.fillStyle = barGrad;
-    ctx.fillRect(bx, by, barW, barH);
+    const label = String(y.year);
+    const custom = opts.colors?.[label];
+    if (custom) {
+      ctx.fillStyle = colorForChartSegment(i, label, opts.colors);
+      ctx.fillRect(bx, by, barW, barH);
+    } else {
+      const barGrad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
+      barGrad.addColorStop(0, "#9B3048");
+      barGrad.addColorStop(1, "#6E1F32");
+      ctx.fillStyle = barGrad;
+      ctx.fillRect(bx, by, barW, barH);
+    }
 
     const valueLabel = formatChartMoney(y.total);
     const labelY = Math.max(plotY + 10, by - 6);

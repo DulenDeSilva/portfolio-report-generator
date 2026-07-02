@@ -1,4 +1,5 @@
 import type { Money } from "../../core/money.js";
+import type { ChartColorMap } from "../shared/charts.js";
 
 /** Credit ratings keyed by canonical institution name. */
 export interface InstitutionRatings {
@@ -8,6 +9,7 @@ export interface InstitutionRatings {
 export interface ScheduleC5Params {
   scheduleLabel?: string;
   pageNumber?: number;
+  chartColors?: ChartColorMap;
   /** User-entered column header for the first rating period. */
   ratingPeriod1Label?: string;
   /** User-entered column header for the second rating period. */
@@ -32,6 +34,7 @@ export interface ScheduleC5Report {
   pageNumber: number;
   ratingPeriod1Label: string;
   ratingPeriod2Label: string;
+  chartColors?: ChartColorMap;
   rows: ScheduleC5Row[];
   grandTotal: Money;
 }

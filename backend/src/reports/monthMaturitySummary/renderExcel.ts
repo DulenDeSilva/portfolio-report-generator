@@ -116,7 +116,7 @@ function buildWorkbook(report: MonthMaturitySummaryReport): ExcelJS.Workbook {
     const chart = maturityMonthBarChartPng(
       summary.months.map((m) => ({ monthName: m.monthName, total: m.total.toNumber() })),
       report.year,
-      { width: 520, height: 320 },
+      { width: 520, height: 320, colors: report.chartColors },
     );
     embedChart(wb, ws, chart, firstCol - 1, rowIdx - 1);
   }

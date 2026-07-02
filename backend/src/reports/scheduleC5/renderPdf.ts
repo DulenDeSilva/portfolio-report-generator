@@ -121,6 +121,7 @@ async function renderScheduleC5PdfToStream(
           width: 480,
           height: 260,
           title: `Fixed Deposits by Institution — ${report.asAtLabel}`,
+          colors: report.chartColors,
         },
       );
       y = ensureBlockFits(doc, y, chart.height);

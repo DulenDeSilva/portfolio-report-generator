@@ -1,8 +1,10 @@
 import type { Money } from "../../core/money.js";
+import type { ChartColorMap } from "../shared/charts.js";
 
 export interface ScheduleC6Params {
   scheduleLabel?: string;
   pageNumber?: number;
+  chartColors?: ChartColorMap;
 }
 
 export interface ScheduleC6Row {
@@ -18,6 +20,7 @@ export interface ScheduleC6Report {
   title: string;
   scheduleLabel: string;
   pageNumber: number;
+  chartColors?: ChartColorMap;
   rows: ScheduleC6Row[];
   grandTotal: Money;
 }

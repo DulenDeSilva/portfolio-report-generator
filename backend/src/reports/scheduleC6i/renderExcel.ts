@@ -105,7 +105,7 @@ function buildWorkbook(report: ScheduleC6iReport): ExcelJS.Workbook {
   if (report.years.length > 0) {
     const chart = debentureMaturitiesBarChartPng(
       report.years.map((y) => ({ year: y.year, total: y.amount.toNumber() })),
-      { width: 560, height: 340 },
+      { width: 560, height: 340, colors: report.chartColors },
     );
     embedChart(wb, ws, chart, fileCol - 1, rowIdx - 1);
   }

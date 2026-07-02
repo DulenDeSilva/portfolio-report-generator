@@ -1,9 +1,11 @@
 import type { Money } from "../../core/money.js";
 import type { PortfolioBreakdown } from "../shared/portfolioBreakdown.js";
+import type { ChartColorMap } from "../shared/charts.js";
 
 export interface MaturityWiseParams {
   scheduleLabel?: string;
   pageNumber?: number;
+  chartColors?: ChartColorMap;
 }
 
 export interface MaturityWiseRow {
@@ -39,6 +41,7 @@ export interface MaturityWiseReport {
   subtitle: string;
   scheduleLabel?: string;
   pageNumber: number;
+  chartColors?: ChartColorMap;
   rows: MaturityWiseRow[];
   years: MaturityWiseYearGroup[];
   investmentsTotal: Money;

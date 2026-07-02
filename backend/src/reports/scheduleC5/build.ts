@@ -36,6 +36,7 @@ export function buildScheduleC5(
     pageNumber: params.pageNumber ?? DEFAULT_PAGE,
     ratingPeriod1Label: params.ratingPeriod1Label?.trim() ?? "",
     ratingPeriod2Label: params.ratingPeriod2Label?.trim() ?? "",
+    chartColors: params.chartColors,
     rows,
     grandTotal: breakdown.total,
   };

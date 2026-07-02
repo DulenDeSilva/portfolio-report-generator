@@ -1,3 +1,5 @@
+import type { ChartColorMap } from "../reports/shared/charts.js";
+
 /** Default schedule header labels per report (overridable via form field `scheduleLabel`). */
 export const SCHEDULE_LABEL_DEFAULTS = {
   "schedule-c3": "Schedule - C (3)",
@@ -11,6 +13,21 @@ export const SCHEDULE_LABEL_DEFAULTS = {
 } as const;
 
 export type ScheduleLabelReportSlug = keyof typeof SCHEDULE_LABEL_DEFAULTS;
+
+export function chartColorsFromBody(body: Record<string, unknown>): ChartColorMap | undefined {
+  const raw = body.chartColors;
+  if (raw === undefined || raw === "") return undefined;
+  let parsed: Record<string, string>;
+  if (typeof raw === "string") {
+    parsed = JSON.parse(raw) as Record<string, string>;
+  } else if (typeof raw === "object" && raw !== null) {
+    parsed = raw as Record<string, string>;
+  } else {
+    return undefined;
+  }
+  const entries = Object.entries(parsed).filter(([, v]) => String(v).trim() !== "");
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
 
 export function scheduleLabelFromBody(
   body: Record<string, unknown>,

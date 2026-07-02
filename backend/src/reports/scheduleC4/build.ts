@@ -30,6 +30,7 @@ export function buildScheduleC4(
     title: `Total Investments as at ${master.asAtLabel} - Period wise`,
     scheduleLabel: params.scheduleLabel ?? DEFAULT_SCHEDULE,
     pageNumber: params.pageNumber ?? DEFAULT_PAGE,
+    chartColors: params.chartColors,
     years,
     totalMaturities,
     savings: master.summary.savings,
