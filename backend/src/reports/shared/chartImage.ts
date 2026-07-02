@@ -334,11 +334,15 @@ export function maturityMonthBarChartPng(
       ctx.fillRect(bx, by, barW, barH);
     }
     ctx.fillStyle = "#000000";
-    ctx.font = "8px Times New Roman";
     ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(String(Math.round(m.total)), bx + barW / 2, by - 2);
+    drawFittedCenteredText(ctx, String(Math.round(m.total)), bx + barW / 2, by - 4, barW + 8, {
+      maxSize: 11,
+      minSize: 7,
+      baseline: "bottom",
+      fontFamily: "Times New Roman",
+    });
     ctx.textBaseline = "top";
+    ctx.font = "9px Times New Roman";
     ctx.fillText(m.monthName, bx + barW / 2, plotY + plotH + 4);
   });
 
@@ -606,17 +610,23 @@ function drawFittedCenteredText(
   cx: number,
   y: number,
   maxWidth: number,
-  opts: { maxSize: number; minSize: number; baseline: CanvasTextBaseline },
+  opts: {
+    maxSize: number;
+    minSize: number;
+    baseline: CanvasTextBaseline;
+    fontFamily?: string;
+  },
 ): void {
+  const family = opts.fontFamily ?? "Arial";
   let size = opts.maxSize;
   ctx.fillStyle = "#000000";
   ctx.textAlign = "center";
   ctx.textBaseline = opts.baseline;
   while (size > opts.minSize) {
-    ctx.font = `${size}px Arial`;
+    ctx.font = `${size}px ${family}`;
     if (ctx.measureText(text).width <= maxWidth) break;
     size -= 0.5;
   }
-  ctx.font = `${size}px Arial`;
+  ctx.font = `${size}px ${family}`;
   ctx.fillText(text, cx, y);
 }
