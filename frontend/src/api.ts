@@ -119,11 +119,10 @@ export interface InstitutionRatingPreviewResult {
   scheduleLabel: string;
   chartSegments?: string[];
   agreedRatingLabel: string;
-  totalPortfolio: string;
+  institutionTotal: string;
   reconciliation: ReconciliationPreview;
   rows: {
     institution: string;
-    kind: string;
     currentRating: string;
     total: string;
     share: string;
@@ -352,7 +351,7 @@ export const REPORTS: ReportMeta[] = [
     id: "institution-rating",
     label: "Institution Wise — Rating Assessment",
     description:
-      "Investments by institution and type with credit ratings, portfolio percentages, and a pie chart.",
+      "Bank investments by institution and type with credit ratings, share percentages, and a pie chart (excludes gsec and loans).",
     defaultPage: 0,
     usesPageNumber: false,
     defaultSchedule: "",

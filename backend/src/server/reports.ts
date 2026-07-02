@@ -963,7 +963,7 @@ function registerInstitutionRatingRoutes(
           scheduleLabel: report.scheduleLabel,
           chartSegments: report.rows.map((r) => r.institution),
           agreedRatingLabel: report.agreedRatingLabel,
-          totalPortfolio: report.totalPortfolio.toFixed(2),
+          institutionTotal: report.institutionTotal.toFixed(2),
           reconciliation: {
             ok: recon.ok,
             failures: recon.failures.map((f) => ({
@@ -973,7 +973,6 @@ function registerInstitutionRatingRoutes(
           },
           rows: report.rows.map((r) => ({
             institution: r.institution,
-            kind: r.kind,
             currentRating: r.currentRating ?? "",
             total: r.total.toFixed(2),
             share: r.share.toFixed(6),

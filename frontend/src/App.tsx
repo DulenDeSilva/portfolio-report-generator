@@ -64,7 +64,7 @@ function isScheduleC6iPreview(meta: ReportPreviewResult): meta is ScheduleC6iPre
 }
 
 function isInstitutionRatingPreview(meta: ReportPreviewResult): meta is InstitutionRatingPreviewResult {
-  return "agreedRatingLabel" in meta && "rows" in meta;
+  return "institutionTotal" in meta && "rows" in meta;
 }
 
 function isScheduleC6Preview(meta: ReportPreviewResult): meta is ScheduleC6PreviewResult {
@@ -106,7 +106,7 @@ export function App() {
     Record<string, string>
   >({});
   const [institutionRatingRows, setInstitutionRatingRows] = useState<
-    { institution: string; total: string; share: string; kind: string }[]
+    { institution: string; total: string; share: string }[]
   >([]);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -153,12 +153,10 @@ export function App() {
     if (report.usesInstitutionRatings) {
       opts.agreedRatingLabel = agreedRatingLabel;
       opts.ratings = Object.fromEntries(
-        institutionRatingRows
-          .filter((row) => row.kind === "bank")
-          .map((row) => [
-            row.institution,
-            { current: institutionCurrentRatings[row.institution] ?? "" },
-          ]),
+        institutionRatingRows.map((row) => [
+          row.institution,
+          { current: institutionCurrentRatings[row.institution] ?? "" },
+        ]),
       );
     }
     return Object.keys(opts).length > 0 ? opts : undefined;
@@ -232,20 +230,18 @@ export function App() {
           institution: r.institution,
           total: r.total,
           share: r.share,
-          kind: r.kind,
         }));
         setInstitutionRatingRows(rows);
         setInstitutionCurrentRatings((prev) => {
           const next = { ...prev };
           for (const row of meta.rows) {
-            if (row.kind !== "bank") continue;
             if (next[row.institution] === undefined) {
               next[row.institution] = row.currentRating;
             }
           }
-          const bankNames = meta.rows.filter((r) => r.kind === "bank").map((r) => r.institution);
+          const names = meta.rows.map((r) => r.institution);
           for (const key of Object.keys(next)) {
-            if (!bankNames.includes(key)) delete next[key];
+            if (!names.includes(key)) delete next[key];
           }
           return next;
         });
@@ -550,8 +546,8 @@ export function App() {
         </span>
       ) : isInstitutionRatingPreview(previewMeta) ? (
         <span>
-          {previewMeta.rows.length} rows · Total Portfolio Rs.{" "}
-          {Number(previewMeta.totalPortfolio).toLocaleString("en-LK", {
+          {previewMeta.rows.length} institutions · Total Rs.{" "}
+          {Number(previewMeta.institutionTotal).toLocaleString("en-LK", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}
@@ -774,33 +770,31 @@ export function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {institutionRatingRows
-                    .filter((row) => row.kind === "bank")
-                    .map((row) => (
-                      <tr key={row.institution}>
-                        <td>{row.institution}</td>
-                        <td className="num">
-                          {Number(row.total).toLocaleString("en-LK", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
-                        </td>
-                        <td>
-                          <input
-                            className="rating-input"
-                            type="text"
-                            placeholder="e.g. AA-"
-                            value={institutionCurrentRatings[row.institution] ?? ""}
-                            onChange={(e) =>
-                              setInstitutionCurrentRatings((prev) => ({
-                                ...prev,
-                                [row.institution]: e.target.value,
-                              }))
-                            }
-                          />
-                        </td>
-                      </tr>
-                    ))}
+                  {institutionRatingRows.map((row) => (
+                    <tr key={row.institution}>
+                      <td>{row.institution}</td>
+                      <td className="num">
+                        {Number(row.total).toLocaleString("en-LK", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}
+                      </td>
+                      <td>
+                        <input
+                          className="rating-input"
+                          type="text"
+                          placeholder="e.g. AA-"
+                          value={institutionCurrentRatings[row.institution] ?? ""}
+                          onChange={(e) =>
+                            setInstitutionCurrentRatings((prev) => ({
+                              ...prev,
+                              [row.institution]: e.target.value,
+                            }))
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

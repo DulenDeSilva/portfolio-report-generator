@@ -27,12 +27,12 @@ function moneyCell(value: Money): string {
 
 function buildColumns() {
   const tableW = CONTENT_W_LANDSCAPE;
-  const instW = 78;
-  const ratingW = 44;
-  const agreedW = 48;
-  const amountW = 62;
-  const pctW = 52;
-  const fixed = instW + ratingW * 2 + amountW * 7 + pctW;
+  const instW = 100;
+  const ratingW = 50;
+  const agreedW = 52;
+  const amountW = 72;
+  const pctW = 58;
+  const fixed = instW + ratingW + agreedW + amountW * 5 + pctW;
   const instExtra = Math.max(0, tableW - fixed);
   return [
     { key: "institution", label: "Institution", w: instW + instExtra, align: "left" as const },
@@ -42,9 +42,7 @@ function buildColumns() {
     { key: "fixedDeposit", label: "Fixed Deposit Rs.", w: amountW, align: "right" as const },
     { key: "debenture", label: "Debenture Rs.", w: amountW, align: "right" as const },
     { key: "repo", label: "Repo Rs.", w: amountW, align: "right" as const },
-    { key: "treasuryBond", label: "Treasury Bond Rs.", w: amountW, align: "right" as const },
     { key: "moneyMarket", label: "Money Market Rs.", w: amountW, align: "right" as const },
-    { key: "loansToMembers", label: "Loans To Members", w: amountW, align: "right" as const },
     { key: "share", label: "As a % of Investment Portfolio", w: pctW, align: "right" as const },
   ];
 }
@@ -57,9 +55,7 @@ function rowCells(row: {
   fixedDeposit: Money;
   debenture: Money;
   repo: Money;
-  treasuryBond: Money;
   moneyMarket: Money;
-  loansToMembers: Money;
   share: number;
 }) {
   return {
@@ -70,9 +66,7 @@ function rowCells(row: {
     fixedDeposit: moneyCell(row.fixedDeposit),
     debenture: moneyCell(row.debenture),
     repo: moneyCell(row.repo),
-    treasuryBond: moneyCell(row.treasuryBond),
     moneyMarket: moneyCell(row.moneyMarket),
-    loansToMembers: moneyCell(row.loansToMembers),
     share: formatPercent(row.share),
   };
 }
@@ -134,9 +128,7 @@ async function renderInstitutionRatingPdfToStream(
         fixedDeposit: formatWhole(report.columnTotals.fixedDeposit),
         debenture: formatWhole(report.columnTotals.debenture),
         repo: formatWhole(report.columnTotals.repo),
-        treasuryBond: formatWhole(report.columnTotals.treasuryBond),
         moneyMarket: formatWhole(report.columnTotals.moneyMarket),
-        loansToMembers: formatWhole(report.columnTotals.loansToMembers),
         share: formatPercent(1),
       },
       ROW_H,
@@ -155,9 +147,7 @@ async function renderInstitutionRatingPdfToStream(
         fixedDeposit: formatPortfolioShare(report.typeShares.fixedDeposit),
         debenture: formatPortfolioShare(report.typeShares.debenture),
         repo: formatPortfolioShare(report.typeShares.repo),
-        treasuryBond: formatPortfolioShare(report.typeShares.treasuryBond),
         moneyMarket: formatPortfolioShare(report.typeShares.moneyMarket),
-        loansToMembers: formatPortfolioShare(report.typeShares.loansToMembers),
         share: "",
       },
       ROW_H,
@@ -165,10 +155,9 @@ async function renderInstitutionRatingPdfToStream(
     drawDoubleTableRule(doc, y, tableW);
     y += CHART_GAP;
 
-    const chartRows = report.rows.filter((r) => r.share > 0);
-    if (chartRows.length > 0) {
+    if (report.rows.length > 0) {
       const chart = pieChartPng(
-        chartRows.map((r) => ({ label: r.institution, value: r.total.toNumber() })),
+        report.rows.map((r) => ({ label: r.institution, value: r.total.toNumber() })),
         {
           width: 520,
           height: 240,

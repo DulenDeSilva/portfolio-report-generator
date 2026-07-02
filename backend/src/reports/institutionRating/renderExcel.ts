@@ -22,10 +22,8 @@ const COL = {
   fixedDeposit: 6,
   debenture: 7,
   repo: 8,
-  treasuryBond: 9,
-  moneyMarket: 10,
-  loansToMembers: 11,
-  share: 12,
+  moneyMarket: 9,
+  share: 10,
 } as const;
 
 const LAST_COL = COL.share;
@@ -48,11 +46,11 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Institution Wise", { pageSetup: PAGE_SETUP_A4_LANDSCAPE });
 
-  ws.getColumn(COL.institution).width = 16;
-  ws.getColumn(COL.currentRating).width = 11;
-  ws.getColumn(COL.agreedRating).width = 12;
-  for (let c = COL.total; c <= COL.loansToMembers; c++) ws.getColumn(c).width = 14;
-  ws.getColumn(COL.share).width = 14;
+  ws.getColumn(COL.institution).width = 18;
+  ws.getColumn(COL.currentRating).width = 12;
+  ws.getColumn(COL.agreedRating).width = 13;
+  for (let c = COL.total; c <= COL.moneyMarket; c++) ws.getColumn(c).width = 16;
+  ws.getColumn(COL.share).width = 16;
 
   const headerRow = writeTitleBlock(ws, report.entity, report.title, LAST_COL, {
     scheduleLabel: report.scheduleLabel,
@@ -68,9 +66,7 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   h.getCell(COL.fixedDeposit).value = "Fixed Deposit Rs.";
   h.getCell(COL.debenture).value = "Debenture Rs.";
   h.getCell(COL.repo).value = "Repo Rs.";
-  h.getCell(COL.treasuryBond).value = "Treasury Bond Rs.";
   h.getCell(COL.moneyMarket).value = "Money Market Rs.";
-  h.getCell(COL.loansToMembers).value = "Loans To Members";
   h.getCell(COL.share).value = "As a % of Investment Portfolio";
   for (let c = COL.institution; c <= LAST_COL; c++) styleHeader(h.getCell(c));
   rowIdx++;
@@ -89,9 +85,7 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
     optionalMoneyCell(r.getCell(COL.fixedDeposit), row.fixedDeposit);
     optionalMoneyCell(r.getCell(COL.debenture), row.debenture);
     optionalMoneyCell(r.getCell(COL.repo), row.repo);
-    optionalMoneyCell(r.getCell(COL.treasuryBond), row.treasuryBond);
     optionalMoneyCell(r.getCell(COL.moneyMarket), row.moneyMarket);
-    optionalMoneyCell(r.getCell(COL.loansToMembers), row.loansToMembers);
     pctCell(r.getCell(COL.share), row.share);
     rowIdx++;
   }
@@ -105,9 +99,7 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   sumMoneyColumn(totalRow, COL.fixedDeposit, dataStartRow, dataEndRow);
   sumMoneyColumn(totalRow, COL.debenture, dataStartRow, dataEndRow);
   sumMoneyColumn(totalRow, COL.repo, dataStartRow, dataEndRow);
-  sumMoneyColumn(totalRow, COL.treasuryBond, dataStartRow, dataEndRow);
   sumMoneyColumn(totalRow, COL.moneyMarket, dataStartRow, dataEndRow);
-  sumMoneyColumn(totalRow, COL.loansToMembers, dataStartRow, dataEndRow);
   totalRow.getCell(COL.share).value = 1;
   totalRow.getCell(COL.share).numFmt = "0.00%";
   totalRow.getCell(COL.share).font = { bold: true };
@@ -123,16 +115,13 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   pctRow.getCell(COL.fixedDeposit).value = formatPortfolioShare(report.typeShares.fixedDeposit);
   pctRow.getCell(COL.debenture).value = formatPortfolioShare(report.typeShares.debenture);
   pctRow.getCell(COL.repo).value = formatPortfolioShare(report.typeShares.repo);
-  pctRow.getCell(COL.treasuryBond).value = formatPortfolioShare(report.typeShares.treasuryBond);
   pctRow.getCell(COL.moneyMarket).value = formatPortfolioShare(report.typeShares.moneyMarket);
-  pctRow.getCell(COL.loansToMembers).value = formatPortfolioShare(report.typeShares.loansToMembers);
   for (let c = COL.institution; c <= LAST_COL; c++) styleBody(pctRow.getCell(c), "left");
   rowIdx += 2;
 
-  const chartRows = report.rows.filter((r) => r.share > 0);
-  if (chartRows.length > 0) {
+  if (report.rows.length > 0) {
     const chart = pieChartPng(
-      chartRows.map((r) => ({ label: r.institution, value: r.total.toNumber() })),
+      report.rows.map((r) => ({ label: r.institution, value: r.total.toNumber() })),
       {
         width: 560,
         height: 280,
