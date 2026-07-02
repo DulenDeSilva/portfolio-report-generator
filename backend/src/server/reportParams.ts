@@ -9,6 +9,7 @@ export const SCHEDULE_LABEL_DEFAULTS = {
   "schedule-c6": "Schedule - B (6)",
   "schedule-c6i": "Schedule - B (6) i",
   "portfolio-share": "",
+  "institution-rating": "",
   "schedule-c4": "Schedule - B (4)",
 } as const;
 

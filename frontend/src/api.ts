@@ -8,6 +8,7 @@ export type ReportId =
   | "schedule-c6"
   | "schedule-c6i"
   | "portfolio-share"
+  | "institution-rating"
   | "schedule-c4";
 export type InvestmentMaturitiesScope = "month" | "all-months";
 
@@ -109,6 +110,26 @@ export interface ScheduleC5PreviewResult {
   }[];
 }
 
+export interface InstitutionRatingPreviewResult {
+  entity: string;
+  asAtLabel: string;
+  sheetName: string;
+  holdingsCount: number;
+  title: string;
+  scheduleLabel: string;
+  chartSegments?: string[];
+  agreedRatingLabel: string;
+  totalPortfolio: string;
+  reconciliation: ReconciliationPreview;
+  rows: {
+    institution: string;
+    kind: string;
+    currentRating: string;
+    total: string;
+    share: string;
+  }[];
+}
+
 export interface ScheduleC6PreviewResult {
   entity: string;
   asAtLabel: string;
@@ -174,6 +195,7 @@ export type ReportPreviewResult =
   | ScheduleC6PreviewResult
   | ScheduleC6iPreviewResult
   | PortfolioSharePreviewResult
+  | InstitutionRatingPreviewResult
   | ScheduleC4PreviewResult;
 
 export interface ReportMeta {
@@ -188,6 +210,7 @@ export interface ReportMeta {
   usesYearPicker?: boolean;
   usesMaturityPeriod?: boolean;
   usesFdRatings?: boolean;
+  usesInstitutionRatings?: boolean;
 }
 
 export type ChartColorMap = Record<string, string>;
@@ -326,6 +349,18 @@ export const REPORTS: ReportMeta[] = [
     usesChartColors: true,
   },
   {
+    id: "institution-rating",
+    label: "Institution Wise — Rating Assessment",
+    description:
+      "Investments by institution and type with credit ratings, portfolio percentages, and a pie chart.",
+    defaultPage: 0,
+    usesPageNumber: false,
+    defaultSchedule: "",
+    usesScheduleNumber: true,
+    usesChartColors: true,
+    usesInstitutionRatings: true,
+  },
+  {
     id: "schedule-c4",
     label: "Total Investments — Period wise",
     description:
@@ -355,8 +390,18 @@ export interface ReportFdRatingOptions {
   ratings?: Record<string, InstitutionRatingValues>;
 }
 
+export interface InstitutionCurrentRatingValues {
+  current?: string;
+}
+
+export interface ReportInstitutionRatingOptions {
+  agreedRatingLabel?: string;
+  ratings?: Record<string, InstitutionCurrentRatingValues>;
+}
+
 export type ReportGenerateOptions = Partial<ReportYearOptions> &
-  ReportFdRatingOptions & {
+  ReportFdRatingOptions &
+  ReportInstitutionRatingOptions & {
     chartColors?: ChartColorMap;
   };
 
@@ -390,6 +435,18 @@ function appendReportYearFields(
   if (reportId === "investment-maturities") {
     form.append("month", String(options.month ?? 1));
     form.append("scope", options.scope ?? "month");
+  }
+}
+
+function appendReportInstitutionRatingFields(
+  form: FormData,
+  reportId: ReportId,
+  options?: ReportGenerateOptions,
+): void {
+  if (reportId !== "institution-rating" || !options) return;
+  if (options.agreedRatingLabel) form.append("agreedRatingLabel", options.agreedRatingLabel);
+  if (options.ratings && Object.keys(options.ratings).length > 0) {
+    form.append("ratings", JSON.stringify(options.ratings));
   }
 }
 
@@ -433,6 +490,7 @@ export async function previewReport(
   appendScheduleLabelField(form, reportId, scheduleLabel);
   appendReportYearFields(form, reportId, options);
   appendReportFdRatingFields(form, reportId, options);
+  appendReportInstitutionRatingFields(form, reportId, options);
   appendChartColorFields(form, reportId, options);
 
   const res = await fetch(`/api/reports/${reportId}/preview`, {
@@ -463,6 +521,7 @@ export async function generateReport(
   appendScheduleLabelField(form, reportId, scheduleLabel);
   appendReportYearFields(form, reportId, options);
   appendReportFdRatingFields(form, reportId, options);
+  appendReportInstitutionRatingFields(form, reportId, options);
   appendChartColorFields(form, reportId, options);
 
   const previewQ = preview ? "&preview=true" : "";

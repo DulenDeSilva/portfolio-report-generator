@@ -50,6 +50,12 @@ import {
   renderPortfolioShareExcelBuffer,
   renderPortfolioSharePdfBuffer,
 } from "../reports/portfolioShare/index.js";
+import {
+  buildInstitutionRating,
+  renderInstitutionRatingExcelBuffer,
+  renderInstitutionRatingPdfBuffer,
+  type InstitutionCurrentRatings,
+} from "../reports/institutionRating/index.js";
 import { chartColorsFromBody, scheduleLabelFromBody } from "./reportParams.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
@@ -67,6 +73,7 @@ export function registerScheduleRoutes(
   registerScheduleC6Routes(app, upload, loadMaster);
   registerScheduleC6iRoutes(app, upload, loadMaster);
   registerPortfolioShareRoutes(app, upload, loadMaster);
+  registerInstitutionRatingRoutes(app, upload, loadMaster);
   registerScheduleC4Routes(app, upload, loadMaster);
 }
 
@@ -263,6 +270,7 @@ export const REPORT_SLUGS = [
   "schedule-c6",
   "schedule-c6i",
   "portfolio-share",
+  "institution-rating",
   "schedule-c4",
 ];
 
@@ -919,6 +927,130 @@ function registerPortfolioShareRoutes(
       }
     },
   );
+}
+
+function registerInstitutionRatingRoutes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/institution-rating/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const { pageNumber, scheduleLabel, chartColors, agreedRatingLabel, ratings } =
+          parseInstitutionRatingParams(req);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildInstitutionRating(master, {
+          pageNumber,
+          scheduleLabel,
+          chartColors,
+          agreedRatingLabel,
+          ratings,
+        });
+        const recon = reconcileMaster(master);
+
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          title: report.title,
+          scheduleLabel: report.scheduleLabel,
+          chartSegments: report.rows.map((r) => r.institution),
+          agreedRatingLabel: report.agreedRatingLabel,
+          totalPortfolio: report.totalPortfolio.toFixed(2),
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          rows: report.rows.map((r) => ({
+            institution: r.institution,
+            kind: r.kind,
+            currentRating: r.currentRating ?? "",
+            total: r.total.toFixed(2),
+            share: r.share.toFixed(6),
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/institution-rating",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const { pageNumber, scheduleLabel, chartColors, agreedRatingLabel, ratings } =
+          parseInstitutionRatingParams(req);
+
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildInstitutionRating(master, {
+          pageNumber,
+          scheduleLabel,
+          chartColors,
+          agreedRatingLabel,
+          ratings,
+        });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Institution-Wise-Rating-Assessment.${ext}`;
+
+        if (ext === "xlsx") {
+          const buf = await renderInstitutionRatingExcelBuffer(report);
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+
+        const buf = await renderInstitutionRatingPdfBuffer(report);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function parseInstitutionRatingParams(req: Request): {
+  pageNumber: number;
+  scheduleLabel: string | undefined;
+  chartColors: ReturnType<typeof chartColorsFromBody>;
+  agreedRatingLabel: string;
+  ratings: InstitutionCurrentRatings;
+} {
+  const pageNumber = Number(req.body.pageNumber ?? 0);
+  const scheduleLabel = scheduleLabelFromBody(req.body, "institution-rating");
+  const chartColors = chartColorsFromBody(req.body);
+  const agreedRatingLabel = String(req.body.agreedRatingLabel ?? req.body.agreedRating ?? "").trim();
+  const raw = req.body.ratings;
+  let ratings: InstitutionCurrentRatings = {};
+  if (raw !== undefined && raw !== "") {
+    if (typeof raw === "string") {
+      ratings = JSON.parse(raw) as InstitutionCurrentRatings;
+    } else if (typeof raw === "object") {
+      ratings = raw as InstitutionCurrentRatings;
+    }
+  }
+  return { pageNumber, scheduleLabel, chartColors, agreedRatingLabel, ratings };
 }
 
 function registerScheduleC4Routes(

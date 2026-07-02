@@ -17,6 +17,7 @@ import {
   type ScheduleC6PreviewResult,
   type ScheduleC6iPreviewResult,
   type PortfolioSharePreviewResult,
+  type InstitutionRatingPreviewResult,
   downloadBlob,
   generateReport,
   inspectMaster,
@@ -62,6 +63,10 @@ function isScheduleC6iPreview(meta: ReportPreviewResult): meta is ScheduleC6iPre
   return "years" in meta && "rowCount" in meta && "grandTotal" in meta && !("totalMaturities" in meta);
 }
 
+function isInstitutionRatingPreview(meta: ReportPreviewResult): meta is InstitutionRatingPreviewResult {
+  return "agreedRatingLabel" in meta && "rows" in meta;
+}
+
 function isScheduleC6Preview(meta: ReportPreviewResult): meta is ScheduleC6PreviewResult {
   return "institutions" in meta && !("ratingPeriod1Label" in meta);
 }
@@ -95,6 +100,13 @@ export function App() {
   >({});
   const [fdInstitutionRows, setFdInstitutionRows] = useState<
     { institution: string; amount: string; share: string }[]
+  >([]);
+  const [agreedRatingLabel, setAgreedRatingLabel] = useState("A & above");
+  const [institutionCurrentRatings, setInstitutionCurrentRatings] = useState<
+    Record<string, string>
+  >({});
+  const [institutionRatingRows, setInstitutionRatingRows] = useState<
+    { institution: string; total: string; share: string; kind: string }[]
   >([]);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -138,6 +150,17 @@ export function App() {
         ]),
       );
     }
+    if (report.usesInstitutionRatings) {
+      opts.agreedRatingLabel = agreedRatingLabel;
+      opts.ratings = Object.fromEntries(
+        institutionRatingRows
+          .filter((row) => row.kind === "bank")
+          .map((row) => [
+            row.institution,
+            { current: institutionCurrentRatings[row.institution] ?? "" },
+          ]),
+      );
+    }
     return Object.keys(opts).length > 0 ? opts : undefined;
   }, [
     report,
@@ -147,6 +170,9 @@ export function App() {
     ratingPeriod2Label,
     fdInstitutionRows,
     institutionRatings,
+    agreedRatingLabel,
+    institutionRatingRows,
+    institutionCurrentRatings,
   ]);
 
   const setPreview = useCallback((url: string | null) => {
@@ -190,6 +216,47 @@ export function App() {
       cancelled = true;
     };
   }, [file, inspectResult, report, reportId, pageNumber, scheduleLabel, reportYearOptions]);
+
+  useEffect(() => {
+    if (!file || reportId !== "institution-rating" || !inspectResult) {
+      setInstitutionRatingRows([]);
+      return;
+    }
+    let cancelled = false;
+    previewReport("institution-rating", file, pageNumber, scheduleLabel, {
+      agreedRatingLabel,
+    })
+      .then((meta) => {
+        if (cancelled || !isInstitutionRatingPreview(meta)) return;
+        const rows = meta.rows.map((r) => ({
+          institution: r.institution,
+          total: r.total,
+          share: r.share,
+          kind: r.kind,
+        }));
+        setInstitutionRatingRows(rows);
+        setInstitutionCurrentRatings((prev) => {
+          const next = { ...prev };
+          for (const row of meta.rows) {
+            if (row.kind !== "bank") continue;
+            if (next[row.institution] === undefined) {
+              next[row.institution] = row.currentRating;
+            }
+          }
+          const bankNames = meta.rows.filter((r) => r.kind === "bank").map((r) => r.institution);
+          for (const key of Object.keys(next)) {
+            if (!bankNames.includes(key)) delete next[key];
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setInstitutionRatingRows([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [file, reportId, inspectResult, pageNumber, scheduleLabel, agreedRatingLabel]);
 
   useEffect(() => {
     if (!file || reportId !== "schedule-c5" || !inspectResult) {
@@ -240,6 +307,11 @@ export function App() {
       setRatingPeriod2Date("");
       setInstitutionRatings({});
       setFdInstitutionRows([]);
+    }
+    if (reportId !== "institution-rating") {
+      setAgreedRatingLabel("A & above");
+      setInstitutionCurrentRatings({});
+      setInstitutionRatingRows([]);
     }
   }, [reportId, file]);
 
@@ -476,6 +548,14 @@ export function App() {
             maximumFractionDigits: 2,
           })}
         </span>
+      ) : isInstitutionRatingPreview(previewMeta) ? (
+        <span>
+          {previewMeta.rows.length} rows · Total Portfolio Rs.{" "}
+          {Number(previewMeta.totalPortfolio).toLocaleString("en-LK", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}
+        </span>
       ) : isMaturityWisePreview(previewMeta) ? (
         <span>
           {previewMeta.yearCount} years · {previewMeta.rowCount} holdings · Total Rs.{" "}
@@ -662,6 +742,65 @@ export function App() {
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {report.usesInstitutionRatings && institutionRatingRows.length > 0 && (
+          <section className="ratings-panel">
+            <h3>Credit ratings</h3>
+            <p className="muted ratings-hint">
+              Enter each bank&apos;s current rating. Ratings are optional and apply only to this
+              generation.
+            </p>
+            <label className="field">
+              <span>Agreed rating (target)</span>
+              <input
+                type="text"
+                value={agreedRatingLabel}
+                onChange={(e) => setAgreedRatingLabel(e.target.value)}
+                placeholder="A & above"
+              />
+            </label>
+            <div className="ratings-table-wrap">
+              <table className="grid ratings-table">
+                <thead>
+                  <tr>
+                    <th>Institution</th>
+                    <th className="num">Total (Rs.)</th>
+                    <th>Current rating</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {institutionRatingRows
+                    .filter((row) => row.kind === "bank")
+                    .map((row) => (
+                      <tr key={row.institution}>
+                        <td>{row.institution}</td>
+                        <td className="num">
+                          {Number(row.total).toLocaleString("en-LK", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </td>
+                        <td>
+                          <input
+                            className="rating-input"
+                            type="text"
+                            placeholder="e.g. AA-"
+                            value={institutionCurrentRatings[row.institution] ?? ""}
+                            onChange={(e) =>
+                              setInstitutionCurrentRatings((prev) => ({
+                                ...prev,
+                                [row.institution]: e.target.value,
+                              }))
+                            }
+                          />
+                        </td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>

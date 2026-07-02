@@ -335,12 +335,23 @@ export function maturityMonthBarChartPng(
     }
     ctx.fillStyle = "#000000";
     ctx.textAlign = "center";
-    drawFittedCenteredText(ctx, String(Math.round(m.total)), bx + barW / 2, by - 4, barW + 8, {
-      maxSize: 11,
-      minSize: 7,
-      baseline: "bottom",
-      fontFamily: "Times New Roman",
-    });
+    const valueLabel = String(Math.round(m.total));
+    const labelMaxWidth = barW + 8;
+    const labelRoomAbove = by - plotY;
+    const placeInsideBar = labelRoomAbove < 14;
+    drawFittedCenteredText(
+      ctx,
+      valueLabel,
+      bx + barW / 2,
+      placeInsideBar ? Math.max(plotY + 8, by + 6) : by - 4,
+      labelMaxWidth,
+      {
+        maxSize: 11,
+        minSize: 7,
+        baseline: placeInsideBar ? "top" : "bottom",
+        fontFamily: "Times New Roman",
+      },
+    );
     ctx.textBaseline = "top";
     ctx.font = "9px Times New Roman";
     ctx.fillText(m.monthName, bx + barW / 2, plotY + plotH + 4);
