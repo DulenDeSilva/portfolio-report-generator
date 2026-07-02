@@ -542,16 +542,32 @@ def extract_title_lines(
     """Collect title lines above the header band (entity name, as-at label)."""
     lines: list[object] = []
     for r in range(1, header_row_1):
-        for c in range(1, 13):
-            val = src.cell(r, c).value
-            if val is not None and str(val).strip():
-                lines.append(val)
-                break
+        val = src.cell(r, 1).value
+        if val is None or not str(val).strip():
+            continue
+        text = str(val).strip()
+        if re.match(r"schedule\s*[-–]?\s*[a-z]\s*$", text, re.I):
+            continue
+        lines.append(val)
     if not lines:
         return src.cell(2, 1).value, src.cell(3, 1).value
-    if len(lines) == 1:
-        return lines[0], None
-    return lines[0], lines[1]
+    entity_line: object | None = None
+    as_at_line: object | None = None
+    for val in lines:
+        text = str(val)
+        if entity_line is None and re.search(r"society|provident", text, re.I):
+            entity_line = val
+        elif as_at_line is None and (
+            re.search(r"investment\s+portfolio", text, re.I)
+            or re.search(r"\b\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]+\s+\d{4}\b", text)
+            or re.search(r"\b\d{1,2}[.\-/]\d{1,2}[.\-/]\d{4}\b", text)
+        ):
+            as_at_line = val
+    if entity_line is None and lines:
+        entity_line = lines[0]
+    if as_at_line is None and len(lines) >= 2:
+        as_at_line = lines[1] if lines[1] is not entity_line else (lines[2] if len(lines) > 2 else None)
+    return entity_line, as_at_line
 
 
 def is_header_repeat(row_vals: list, layout: SourceLayout) -> bool:
@@ -622,6 +638,24 @@ def map_holding_row(
     }
 
 
+def _subtotal_value(
+    src: openpyxl.worksheet.worksheet.Worksheet,
+    src_row: int,
+    layout: SourceLayout,
+) -> object | None:
+    """Pick institution subtotal; colour masters may duplicate block vs running totals in E/F."""
+    block_col = layout.amount + 1
+    block_val = _cell(src, src_row, block_col)
+    total_val = _cell(src, src_row, layout.total)
+    if isinstance(block_val, (int, float)) and isinstance(total_val, (int, float)):
+        if abs(total_val - block_val) > 0.01 and total_val > block_val:
+            return block_val
+        return block_val
+    if isinstance(total_val, (int, float)):
+        return total_val
+    return block_val
+
+
 def map_subtotal_row(
     src: openpyxl.worksheet.worksheet.Worksheet,
     src_row: int,
@@ -632,7 +666,7 @@ def map_subtotal_row(
         NEW["institution"]: None,
         NEW["type"]: None,
         NEW["amount"]: None,
-        NEW["total"]: _cell(src, src_row, layout.total),
+        NEW["total"]: _subtotal_value(src, src_row, layout),
         NEW["int_rate"]: None,
         NEW["period"]: None,
         NEW["coupon_rate"]: None,
@@ -689,6 +723,100 @@ def write_row(ws: openpyxl.worksheet.worksheet.Worksheet, dst_row: int, values: 
             cell.number_format = "#,##0.00"
         elif isinstance(val, (int, float)) and col in (NEW["int_rate"], NEW["coupon_rate"]):
             cell.number_format = "0.00"
+
+
+def _is_holding_row(ws: openpyxl.worksheet.worksheet.Worksheet, row: int) -> bool:
+    a = ws.cell(row, NEW["file_no"]).value
+    c = ws.cell(row, NEW["type"]).value
+    amt = ws.cell(row, NEW["amount"]).value
+    return (
+        a is not None
+        and str(a).strip() != ""
+        and c is not None
+        and str(c).strip() != ""
+        and isinstance(amt, (int, float))
+    )
+
+
+def align_section_declared_totals(
+    ws: openpyxl.worksheet.worksheet.Worksheet,
+    *,
+    first_data_row: int = 7,
+) -> None:
+    """
+    Set each section total to the sum of its holdings and ripple footer totals.
+    Colour masters sometimes declare section totals that include inflated subtotals.
+    """
+    section_totals: list[float] = []
+    block_sum = 0.0
+    last_row = ws.max_row
+
+    for row in range(first_data_row, last_row + 1):
+        a, b, c = _row_label(ws, row)
+        label = f"{a} {b}".strip()
+        b_only = str(ws.cell(row, NEW["institution"]).value or "")
+
+        if is_section_total(label) or is_section_total(b_only):
+            declared = ws.cell(row, NEW["total"]).value
+            if not isinstance(declared, (int, float)):
+                declared = ws.cell(row, NEW["amount"]).value
+            if abs(block_sum - (declared or 0)) > 0.01:
+                ws.cell(row, NEW["total"]).value = block_sum
+                ws.cell(row, NEW["amount"]).value = None
+            section_totals.append(block_sum)
+            block_sum = 0.0
+            continue
+
+        if _is_holding_row(ws, row):
+            block_sum += float(ws.cell(row, NEW["amount"]).value)
+            continue
+
+        if (
+            ws.cell(row, NEW["total"]).value is not None
+            and (ws.cell(row, NEW["file_no"]).value in (None, ""))
+            and (ws.cell(row, NEW["type"]).value in (None, ""))
+        ):
+            pending: list[float] = []
+            scan = row - 1
+            while scan >= first_data_row:
+                if _is_holding_row(ws, scan):
+                    pending.append(float(ws.cell(scan, NEW["amount"]).value))
+                    scan -= 1
+                    continue
+                break
+            if pending:
+                computed = sum(pending)
+                declared = ws.cell(row, NEW["total"]).value
+                if isinstance(declared, (int, float)) and abs(declared - computed) > 0.01:
+                    ws.cell(row, NEW["total"]).value = computed
+
+    if not section_totals:
+        return
+
+    total_investments = sum(section_totals)
+    savings = 0.0
+    loans = 0.0
+
+    for row in range(first_data_row, last_row + 1):
+        a, b, _ = _row_label(ws, row)
+        label = f"{a} {b}".strip()
+        if re.search(r"total\s+investments", label, re.I):
+            ws.cell(row, NEW["total"]).value = total_investments
+            ws.cell(row, NEW["amount"]).value = None
+        elif re.search(r"savings\s+a/c", label, re.I):
+            val = ws.cell(row, NEW["total"]).value
+            if isinstance(val, (int, float)):
+                savings = float(val)
+        elif re.search(r"loans\s+to\s+members", label, re.I):
+            val = ws.cell(row, NEW["total"]).value
+            if isinstance(val, (int, float)):
+                loans = float(val)
+        elif re.search(r"sub\s*total", label, re.I):
+            ws.cell(row, NEW["total"]).value = total_investments + savings
+            ws.cell(row, NEW["amount"]).value = None
+        elif re.search(r"total\s+portfolio", label, re.I):
+            ws.cell(row, NEW["total"]).value = total_investments + savings + loans
+            ws.cell(row, NEW["amount"]).value = None
 
 
 def _normalize_footer_values(ws: openpyxl.worksheet.worksheet.Worksheet, row: int) -> None:
@@ -866,6 +994,7 @@ def convert_sheet(
             dst_row += 1
 
     last_data_row = dst_row - 1
+    align_section_declared_totals(dst, first_data_row=7)
     apply_portfolio_layout(dst, src_fmt, last_data_row, layout)
     return dst_row - 7
 

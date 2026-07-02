@@ -176,6 +176,8 @@ export interface ReportMeta {
   description: string;
   defaultPage: number;
   usesPageNumber: boolean;
+  defaultSchedule: string;
+  usesScheduleNumber: boolean;
   usesYearPicker?: boolean;
   usesMaturityPeriod?: boolean;
   usesFdRatings?: boolean;
@@ -204,6 +206,8 @@ export const REPORTS: ReportMeta[] = [
       "Investments maturing in the portfolio year, sorted by maturity date with monthly subtotals.",
     defaultPage: 22,
     usesPageNumber: true,
+    defaultSchedule: "Schedule - C (3)",
+    usesScheduleNumber: true,
   },
   {
     id: "maturity-wise",
@@ -212,6 +216,8 @@ export const REPORTS: ReportMeta[] = [
       "All investments sorted by maturity date, grouped by year with annual subtotals.",
     defaultPage: 22,
     usesPageNumber: true,
+    defaultSchedule: "",
+    usesScheduleNumber: true,
   },
   {
     id: "investment-maturities",
@@ -220,6 +226,8 @@ export const REPORTS: ReportMeta[] = [
       "Principal maturities due in a selected month, or all months with maturities stacked in one file.",
     defaultPage: 0,
     usesPageNumber: false,
+    defaultSchedule: "",
+    usesScheduleNumber: false,
     usesYearPicker: true,
     usesMaturityPeriod: true,
   },
@@ -230,6 +238,8 @@ export const REPORTS: ReportMeta[] = [
       "Maturities in the selected year by month and investment type, with a summary bar chart.",
     defaultPage: 0,
     usesPageNumber: false,
+    defaultSchedule: "Schedule B (3) i",
+    usesScheduleNumber: true,
     usesYearPicker: true,
   },
   {
@@ -239,6 +249,8 @@ export const REPORTS: ReportMeta[] = [
       "All fixed deposits grouped by bank, with credit ratings and a share pie chart.",
     defaultPage: 24,
     usesPageNumber: true,
+    defaultSchedule: "Schedule C(5)",
+    usesScheduleNumber: true,
     usesFdRatings: true,
   },
   {
@@ -248,6 +260,8 @@ export const REPORTS: ReportMeta[] = [
       "All debentures grouped by bank with share percentages and a pie chart.",
     defaultPage: 25,
     usesPageNumber: true,
+    defaultSchedule: "Schedule - B (6)",
+    usesScheduleNumber: true,
   },
   {
     id: "schedule-c6i",
@@ -256,6 +270,8 @@ export const REPORTS: ReportMeta[] = [
       "Debentures sorted by maturity date with annual subtotals and a bar chart.",
     defaultPage: 26,
     usesPageNumber: true,
+    defaultSchedule: "Schedule - B (6) i",
+    usesScheduleNumber: true,
   },
   {
     id: "portfolio-share",
@@ -264,6 +280,8 @@ export const REPORTS: ReportMeta[] = [
       "Portfolio composition by investment type with share percentages and a bar chart.",
     defaultPage: 0,
     usesPageNumber: false,
+    defaultSchedule: "",
+    usesScheduleNumber: true,
   },
   {
     id: "schedule-c4",
@@ -272,6 +290,8 @@ export const REPORTS: ReportMeta[] = [
       "Maturity totals by year with savings, loans, and portfolio footer, plus a bar chart.",
     defaultPage: 23,
     usesPageNumber: true,
+    defaultSchedule: "Schedule - B (4)",
+    usesScheduleNumber: true,
   },
 ];
 
@@ -293,6 +313,15 @@ export interface ReportFdRatingOptions {
 }
 
 export type ReportGenerateOptions = Partial<ReportYearOptions> & ReportFdRatingOptions;
+
+function appendScheduleLabelField(
+  form: FormData,
+  reportId: ReportId,
+  scheduleLabel: string,
+): void {
+  if (!REPORTS.find((r) => r.id === reportId)?.usesScheduleNumber) return;
+  form.append("scheduleLabel", scheduleLabel);
+}
 
 function appendReportYearFields(
   form: FormData,
@@ -337,6 +366,7 @@ export async function previewReport(
   reportId: ReportId,
   file: File,
   pageNumber: number,
+  scheduleLabel: string,
   options?: ReportGenerateOptions,
 ): Promise<ReportPreviewResult> {
   const form = new FormData();
@@ -344,6 +374,7 @@ export async function previewReport(
   if (REPORTS.find((r) => r.id === reportId)?.usesPageNumber) {
     form.append("pageNumber", String(pageNumber));
   }
+  appendScheduleLabelField(form, reportId, scheduleLabel);
   appendReportYearFields(form, reportId, options);
   appendReportFdRatingFields(form, reportId, options);
 
@@ -362,6 +393,7 @@ export async function generateReport(
   reportId: ReportId,
   file: File,
   pageNumber: number,
+  scheduleLabel: string,
   format: ReportFormat,
   options?: ReportGenerateOptions,
   preview = false,
@@ -371,6 +403,7 @@ export async function generateReport(
   if (REPORTS.find((r) => r.id === reportId)?.usesPageNumber) {
     form.append("pageNumber", String(pageNumber));
   }
+  appendScheduleLabelField(form, reportId, scheduleLabel);
   appendReportYearFields(form, reportId, options);
   appendReportFdRatingFields(form, reportId, options);
 
@@ -399,9 +432,10 @@ export async function previewReportPdf(
   reportId: ReportId,
   file: File,
   pageNumber: number,
+  scheduleLabel: string,
   options?: ReportGenerateOptions,
 ): Promise<string> {
-  const { blob } = await generateReport(reportId, file, pageNumber, "pdf", options, true);
+  const { blob } = await generateReport(reportId, file, pageNumber, scheduleLabel, "pdf", options, true);
   return URL.createObjectURL(blob);
 }
 

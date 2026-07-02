@@ -73,6 +73,7 @@ export function App() {
   const [file, setFile] = useState<File | null>(null);
   const [reportId, setReportId] = useState<ReportId>("maturity-wise");
   const [pageNumber, setPageNumber] = useState(22);
+  const [scheduleLabel, setScheduleLabel] = useState("");
   const [maturityYear, setMaturityYear] = useState(2026);
   const [maturityMonth, setMaturityMonth] = useState(3);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -154,7 +155,7 @@ export function App() {
     setPreview(null);
     setPreviewMeta(null);
     setStatus({ kind: "idle" });
-  }, [file, pageNumber, reportId, maturityYear, maturityMonth, ratingPeriod1Date, ratingPeriod2Date, setPreview]);
+  }, [file, pageNumber, scheduleLabel, reportId, maturityYear, maturityMonth, ratingPeriod1Date, ratingPeriod2Date, setPreview]);
 
   useEffect(() => {
     if (!file || reportId !== "schedule-c5" || !inspectResult) {
@@ -162,7 +163,7 @@ export function App() {
       return;
     }
     let cancelled = false;
-    previewReport("schedule-c5", file, pageNumber, {
+    previewReport("schedule-c5", file, pageNumber, scheduleLabel, {
       ratingPeriod1: ratingPeriod1Label,
       ratingPeriod2: ratingPeriod2Label,
     })
@@ -197,7 +198,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [file, reportId, inspectResult, pageNumber, ratingPeriod1Label, ratingPeriod2Label]);
+  }, [file, reportId, inspectResult, pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label]);
 
   useEffect(() => {
     if (reportId !== "schedule-c5") {
@@ -269,6 +270,7 @@ export function App() {
     const meta = REPORTS.find((r) => r.id === id)!;
     setReportId(id);
     if (meta.usesPageNumber) setPageNumber(meta.defaultPage);
+    if (meta.usesScheduleNumber) setScheduleLabel(meta.defaultSchedule);
   }, []);
 
   const runPreview = useCallback(async () => {
@@ -278,8 +280,8 @@ export function App() {
     try {
       const opts = reportGenerateOptions;
       const [meta, url] = await Promise.all([
-        previewReport(reportId, file, pageNumber, opts),
-        previewReportPdf(reportId, file, pageNumber, opts),
+        previewReport(reportId, file, pageNumber, scheduleLabel, opts),
+        previewReportPdf(reportId, file, pageNumber, scheduleLabel, opts),
       ]);
       setPreviewMeta(meta);
       setPreview(url);
@@ -291,7 +293,7 @@ export function App() {
     } finally {
       setPreviewing(false);
     }
-  }, [file, pageNumber, reportId, reportGenerateOptions, setPreview]);
+  }, [file, pageNumber, scheduleLabel, reportId, reportGenerateOptions, setPreview]);
 
   const runDownload = useCallback(
     async (format: ReportFormat) => {
@@ -300,7 +302,14 @@ export function App() {
       setStatus({ kind: "loading", message: `Generating ${format.toUpperCase()}…` });
       try {
         const opts = reportGenerateOptions;
-        const { blob, filename } = await generateReport(reportId, file, pageNumber, format, opts);
+        const { blob, filename } = await generateReport(
+          reportId,
+          file,
+          pageNumber,
+          scheduleLabel,
+          format,
+          opts,
+        );
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
       } catch (err) {
@@ -309,7 +318,7 @@ export function App() {
         setBusyFormat(null);
       }
     },
-    [file, pageNumber, reportId, reportGenerateOptions],
+    [file, pageNumber, scheduleLabel, reportId, reportGenerateOptions],
   );
 
   const runDownloadAllMonths = useCallback(
@@ -318,11 +327,18 @@ export function App() {
       setBusyAllMonths(format);
       setStatus({ kind: "loading", message: `Generating all months (${format.toUpperCase()})…` });
       try {
-        const { blob, filename } = await generateReport(reportId, file, pageNumber, format, {
-          year: maturityYear,
-          month: maturityMonth,
-          scope: "all-months",
-        });
+        const { blob, filename } = await generateReport(
+          reportId,
+          file,
+          pageNumber,
+          scheduleLabel,
+          format,
+          {
+            year: maturityYear,
+            month: maturityMonth,
+            scope: "all-months",
+          },
+        );
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
       } catch (err) {
@@ -331,7 +347,7 @@ export function App() {
         setBusyAllMonths(null);
       }
     },
-    [file, maturityMonth, maturityYear, pageNumber, reportId],
+    [file, maturityMonth, maturityYear, pageNumber, scheduleLabel, reportId],
   );
 
   const canGenerate = Boolean(file && inspectResult && !inspecting);
@@ -642,6 +658,18 @@ export function App() {
                   </option>
                 ))}
               </select>
+            </label>
+          )}
+
+          {report.usesScheduleNumber && (
+            <label className="field">
+              <span>Schedule number</span>
+              <input
+                type="text"
+                value={scheduleLabel}
+                onChange={(e) => setScheduleLabel(e.target.value)}
+                placeholder={report.defaultSchedule || "e.g. Schedule - C (3)"}
+              />
             </label>
           )}
 

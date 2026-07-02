@@ -50,6 +50,7 @@ import {
   renderPortfolioShareExcelBuffer,
   renderPortfolioSharePdfBuffer,
 } from "../reports/portfolioShare/index.js";
+import { scheduleLabelFromBody } from "./reportParams.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
 
@@ -86,6 +87,7 @@ function registerScheduleC3Routes(
         const year = resolvePortfolioYear(master);
         const report = buildScheduleC3(master, {
           pageNumber: Number(req.body.pageNumber ?? 22),
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c3"),
         });
         const recon = reconcileMaster(master);
 
@@ -96,6 +98,7 @@ function registerScheduleC3Routes(
           holdingsCount: master.holdings.length,
           maturityYear: year,
           title: report.title,
+          scheduleLabel: report.scheduleLabel,
           rowCount: report.rows.length,
           grandTotal: report.grandTotal.toFixed(2),
           summaryTypes: report.summary.types.map((t) => t.label),
@@ -133,7 +136,10 @@ function registerScheduleC3Routes(
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildScheduleC3(master, { pageNumber });
+        const report = buildScheduleC3(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c3"),
+        });
 
         if (format === "xlsx" || format === "excel") {
           const buf = await renderScheduleC3ExcelBuffer(report);
@@ -172,6 +178,7 @@ function registerMaturityWiseRoutes(
         const master = await loadMaster(req.file.buffer);
         const report = buildMaturityWise(master, {
           pageNumber: Number(req.body.pageNumber ?? 22),
+          scheduleLabel: scheduleLabelFromBody(req.body, "maturity-wise"),
         });
         const recon = reconcileMaster(master);
 
@@ -182,6 +189,7 @@ function registerMaturityWiseRoutes(
           holdingsCount: master.holdings.length,
           title: report.title,
           subtitle: report.subtitle,
+          scheduleLabel: report.scheduleLabel,
           rowCount: report.rows.length,
           yearCount: report.years.length,
           investmentsTotal: report.investmentsTotal.toFixed(2),
@@ -217,7 +225,10 @@ function registerMaturityWiseRoutes(
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildMaturityWise(master, { pageNumber });
+        const report = buildMaturityWise(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "maturity-wise"),
+        });
 
         if (format === "xlsx" || format === "excel") {
           const buf = await renderMaturityWiseExcelBuffer(report);
@@ -416,7 +427,11 @@ function registerMonthMaturitySummaryRoutes(
         const year = parseYearParam(req);
         const pageNumber = Number(req.body.pageNumber ?? 0);
         const master = await loadMaster(req.file.buffer);
-        const report = buildMonthMaturitySummary(master, { year, pageNumber });
+        const report = buildMonthMaturitySummary(master, {
+          year,
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "month-maturity-summary"),
+        });
         const recon = reconcileMaster(master);
 
         res.json({
@@ -463,7 +478,11 @@ function registerMonthMaturitySummaryRoutes(
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildMonthMaturitySummary(master, { year, pageNumber });
+        const report = buildMonthMaturitySummary(master, {
+          year,
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "month-maturity-summary"),
+        });
         const filename = `Month-Maturity-Summary-${year}.${format === "xlsx" || format === "excel" ? "xlsx" : "pdf"}`;
 
         if (format === "xlsx" || format === "excel") {
@@ -489,11 +508,13 @@ function registerMonthMaturitySummaryRoutes(
 
 function parseScheduleC5Params(req: Request): {
   pageNumber: number;
+  scheduleLabel: string | undefined;
   ratingPeriod1Label: string;
   ratingPeriod2Label: string;
   ratings: InstitutionRatings;
 } {
   const pageNumber = Number(req.body.pageNumber ?? 24);
+  const scheduleLabel = scheduleLabelFromBody(req.body, "schedule-c5");
   const ratingPeriod1Label = String(
     req.body.ratingPeriod1 ?? req.body.ratingPeriod1Label ?? "",
   ).trim();
@@ -509,7 +530,7 @@ function parseScheduleC5Params(req: Request): {
       ratings = raw as InstitutionRatings;
     }
   }
-  return { pageNumber, ratingPeriod1Label, ratingPeriod2Label, ratings };
+  return { pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, ratings };
 }
 
 function registerScheduleC5Routes(
@@ -525,11 +546,12 @@ function registerScheduleC5Routes(
         if (!req.file) {
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
-        const { pageNumber, ratingPeriod1Label, ratingPeriod2Label, ratings } =
+        const { pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, ratings } =
           parseScheduleC5Params(req);
         const master = await loadMaster(req.file.buffer);
         const report = buildScheduleC5(master, {
           pageNumber,
+          scheduleLabel,
           ratingPeriod1Label,
           ratingPeriod2Label,
           ratings,
@@ -576,13 +598,14 @@ function registerScheduleC5Routes(
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
         const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
-        const { pageNumber, ratingPeriod1Label, ratingPeriod2Label, ratings } =
+        const { pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, ratings } =
           parseScheduleC5Params(req);
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
         const report = buildScheduleC5(master, {
           pageNumber,
+          scheduleLabel,
           ratingPeriod1Label,
           ratingPeriod2Label,
           ratings,
@@ -626,7 +649,10 @@ function registerScheduleC6Routes(
         }
         const pageNumber = Number(req.body.pageNumber ?? 25);
         const master = await loadMaster(req.file.buffer);
-        const report = buildScheduleC6(master, { pageNumber });
+        const report = buildScheduleC6(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6"),
+        });
         const recon = reconcileMaster(master);
 
         res.json({
@@ -669,7 +695,10 @@ function registerScheduleC6Routes(
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildScheduleC6(master, { pageNumber });
+        const report = buildScheduleC6(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6"),
+        });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Debentures-by-Institution.${ext}`;
 
@@ -709,7 +738,10 @@ function registerScheduleC6iRoutes(
         }
         const pageNumber = Number(req.body.pageNumber ?? 26);
         const master = await loadMaster(req.file.buffer);
-        const report = buildScheduleC6i(master, { pageNumber });
+        const report = buildScheduleC6i(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6i"),
+        });
         const recon = reconcileMaster(master);
 
         res.json({
@@ -752,7 +784,10 @@ function registerScheduleC6iRoutes(
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildScheduleC6i(master, { pageNumber });
+        const report = buildScheduleC6i(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6i"),
+        });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Debenture-Maturities-Annually.${ext}`;
 
@@ -792,7 +827,10 @@ function registerPortfolioShareRoutes(
         }
         const pageNumber = Number(req.body.pageNumber ?? 0);
         const master = await loadMaster(req.file.buffer);
-        const report = buildPortfolioShare(master, { pageNumber });
+        const report = buildPortfolioShare(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "portfolio-share"),
+        });
         const recon = reconcileMaster(master);
 
         res.json({
@@ -801,6 +839,7 @@ function registerPortfolioShareRoutes(
           sheetName: master.sheetName,
           holdingsCount: master.holdings.length,
           title: report.title,
+          scheduleLabel: report.scheduleLabel,
           totalPortfolio: report.breakdown.total.toFixed(2),
           reconciliation: {
             ok: recon.ok,
@@ -834,7 +873,10 @@ function registerPortfolioShareRoutes(
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildPortfolioShare(master, { pageNumber });
+        const report = buildPortfolioShare(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "portfolio-share"),
+        });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Investments-Portfolio-Share.${ext}`;
 
@@ -874,7 +916,10 @@ function registerScheduleC4Routes(
         }
         const pageNumber = Number(req.body.pageNumber ?? 23);
         const master = await loadMaster(req.file.buffer);
-        const report = buildScheduleC4(master, { pageNumber });
+        const report = buildScheduleC4(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
+        });
         const recon = reconcileMaster(master);
 
         res.json({
@@ -917,7 +962,10 @@ function registerScheduleC4Routes(
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildScheduleC4(master, { pageNumber });
+        const report = buildScheduleC4(master, {
+          pageNumber,
+          scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
+        });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Total-Investments-Period-wise.${ext}`;
 
