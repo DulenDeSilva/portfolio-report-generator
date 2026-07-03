@@ -17,9 +17,11 @@ import {
 } from "../shared/layout.js";
 import type { ScheduleC5Report } from "./types.js";
 
-const ROW_H = 14;
-const HEADER_H = 28;
-const CHART_GAP = 16;
+const ROW_H = 22;
+const HEADER_H = 40;
+const TABLE_HEADER_FONT = 12;
+const TABLE_DATA_FONT = 11;
+const CHART_GAP = 72;
 
 function buildColumns(report: ScheduleC5Report) {
   const rating1 = report.ratingPeriod1Label || "Rating (1)";
@@ -78,7 +80,7 @@ async function renderScheduleC5PdfToStream(
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
-      fontSize: 7,
+      fontSize: TABLE_HEADER_FONT,
     });
 
     for (const row of report.rows) {
@@ -94,6 +96,8 @@ async function renderScheduleC5PdfToStream(
           rating2: row.ratingPeriod2 ?? "",
         },
         ROW_H,
+        false,
+        TABLE_DATA_FONT,
       );
     }
 
@@ -110,6 +114,7 @@ async function renderScheduleC5PdfToStream(
       },
       ROW_H,
       true,
+      TABLE_DATA_FONT,
     );
     drawDoubleTableRule(doc, y, tableW);
     y += CHART_GAP;

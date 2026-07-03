@@ -26,6 +26,9 @@ export async function renderScheduleC5Excel(
   await buildWorkbook(report).xlsx.writeFile(outputPath);
 }
 
+const TABLE_BODY_FONT = 12;
+const CHART_ROW_GAP = 5;
+
 function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("FD by Institution", { pageSetup: PAGE_SETUP });
@@ -49,7 +52,7 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
 
   let rowIdx = headerRow;
   const h = ws.getRow(rowIdx);
-  h.height = 22;
+  h.height = 30;
   h.getCell(firstCol).value = "Name of Institution";
   h.getCell(amountCol).value = "Amount (Rs.)";
   h.getCell(pctCol).value = "% of Total";
@@ -64,10 +67,13 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
 
   for (const row of report.rows) {
     const r = ws.getRow(rowIdx);
+    r.height = 24;
     r.getCell(firstCol).value = row.institution;
     styleBody(r.getCell(firstCol), "left");
     moneyCell(r.getCell(amountCol), row.amount.toNumber());
+    r.getCell(amountCol).font = { size: TABLE_BODY_FONT };
     pctCell(r.getCell(pctCol), row.share);
+    r.getCell(pctCol).font = { size: TABLE_BODY_FONT };
     r.getCell(rating1Col).value = row.ratingPeriod1 ?? "";
     r.getCell(rating2Col).value = row.ratingPeriod2 ?? "";
     styleBody(r.getCell(rating1Col), "center");
@@ -76,21 +82,22 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
   }
 
   const totalRow = ws.getRow(rowIdx);
+  totalRow.height = 24;
   totalRow.getCell(firstCol).value = "Total";
-  totalRow.getCell(firstCol).font = { bold: true };
   styleBody(totalRow.getCell(firstCol), "left");
+  totalRow.getCell(firstCol).font = { bold: true, size: TABLE_BODY_FONT };
   totalRow.getCell(amountCol).value = {
     formula: `SUM(${amountLetter}${dataStartRow}:${amountLetter}${totalRowNum - 1})`,
   };
   totalRow.getCell(amountCol).numFmt = "#,##0.00";
-  totalRow.getCell(amountCol).font = { bold: true };
+  totalRow.getCell(amountCol).font = { bold: true, size: TABLE_BODY_FONT };
   totalRow.getCell(pctCol).value = 1;
   totalRow.getCell(pctCol).numFmt = "0.00%";
-  totalRow.getCell(pctCol).font = { bold: true };
+  totalRow.getCell(pctCol).font = { bold: true, size: TABLE_BODY_FONT };
   for (let c = firstCol; c <= lastCol; c++) {
     totalRow.getCell(c).border = { ...TABLE_BORDER, ...DOUBLE_BOTTOM };
   }
-  rowIdx += 2;
+  rowIdx += CHART_ROW_GAP;
 
   if (report.rows.length > 0) {
     const chart = pieChartPng(
@@ -109,12 +116,13 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
 }
 
 function styleHeader(cell: ExcelJS.Cell): void {
-  cell.font = { bold: true, size: 9 };
+  cell.font = { bold: true, size: 12 };
   cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
   cell.border = TABLE_BORDER;
 }
 
 function styleBody(cell: ExcelJS.Cell, align: "left" | "right" | "center"): void {
+  cell.font = { size: TABLE_BODY_FONT };
   cell.alignment = { horizontal: align, vertical: "middle" };
   cell.border = TABLE_BORDER;
 }

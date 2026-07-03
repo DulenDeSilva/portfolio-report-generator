@@ -345,6 +345,7 @@ export function drawBorderedDataRow(
   cells: Record<string, string>,
   rowH: number,
   bold = false,
+  fontSize: number = FONT.tableData,
 ): number {
   const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
@@ -356,7 +357,7 @@ export function drawBorderedDataRow(
     cols.map((c) => c.w),
     rowH,
   );
-  drawTableDataCells(doc, y, cols, cells, rowH, bold);
+  drawTableDataCells(doc, y, cols, cells, rowH, bold, fontSize);
   return y + rowH;
 }
 
@@ -392,9 +393,10 @@ export function drawTableDataCells(
   cells: Record<string, string>,
   rowH: number,
   bold = false,
+  fontSize: number = FONT.tableData,
 ): void {
   const pad = 3;
-  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData).fillColor("black");
+  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(fontSize).fillColor("black");
   let x = MARGIN;
   for (const col of cols) {
     const v = cells[col.key] ?? "";
