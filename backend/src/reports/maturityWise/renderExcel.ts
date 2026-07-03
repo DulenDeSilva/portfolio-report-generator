@@ -35,15 +35,15 @@ function buildWorkbook(report: MaturityWiseReport): ExcelJS.Workbook {
   const ws = wb.addWorksheet("Maturity Date wise", { pageSetup: PAGE_SETUP });
 
   ws.getColumn(2).width = 8;
-  ws.getColumn(3).width = 22;
-  ws.getColumn(4).width = 14;
-  ws.getColumn(5).width = 16;
+  ws.getColumn(3).width = 24;
+  ws.getColumn(4).width = 18;
+  ws.getColumn(5).width = 17;
   ws.getColumn(6).width = 11;
   ws.getColumn(7).width = 10;
   ws.getColumn(8).width = 12;
   ws.getColumn(9).width = 12;
-  ws.getColumn(10).width = 8;
-  ws.getColumn(11).width = 16;
+  ws.getColumn(10).width = 7;
+  ws.getColumn(11).width = 18;
 
   const headerRow = writeTitleBlock(ws, report.entity, report.title, TOTAL_COL, {
     subtitle: report.subtitle,
@@ -82,9 +82,9 @@ function buildWorkbook(report: MaturityWiseReport): ExcelJS.Workbook {
       r.getCell(2).value = Number(row.fileNo) || row.fileNo;
       styleBody(r.getCell(2), "center", border);
       r.getCell(3).value = row.institution;
-      styleBody(r.getCell(3), "left", border);
+      styleBody(r.getCell(3), "left", border, true);
       r.getCell(4).value = row.type;
-      styleBody(r.getCell(4), "left", border);
+      styleBody(r.getCell(4), "left", border, true);
       moneyCell(r.getCell(5), row.amount.toNumber());
       styleBody(r.getCell(5), "right", border);
       if (row.interestRate !== undefined) rateCell(r.getCell(6), row.interestRate);
@@ -160,8 +160,9 @@ function styleBody(
   cell: ExcelJS.Cell,
   align: "left" | "right" | "center",
   border: Partial<ExcelJS.Borders>,
+  wrap = false,
 ): void {
-  cell.alignment = { horizontal: align, vertical: "middle" };
+  cell.alignment = { horizontal: align, vertical: "middle", wrapText: wrap };
   cell.border = border;
 }
 

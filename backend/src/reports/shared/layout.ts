@@ -360,6 +360,30 @@ export function drawBorderedDataRow(
   return y + rowH;
 }
 
+/** Minimum row height from wrapped cell text. */
+export function measureTableRowHeight(
+  doc: PdfDoc,
+  cols: PdfColumn[],
+  cells: Record<string, string>,
+  minRowH: number,
+  bold = false,
+): number {
+  const pad = 3;
+  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData);
+  let maxH = minRowH;
+  for (const col of cols) {
+    const v = cells[col.key] ?? "";
+    if (!v) continue;
+    const h = doc.heightOfString(v, {
+      width: col.w - pad * 2,
+      align: col.align ?? "left",
+      lineBreak: true,
+    });
+    maxH = Math.max(maxH, Math.ceil(h) + pad * 2);
+  }
+  return maxH;
+}
+
 /** Draw cell text only (no borders). */
 export function drawTableDataCells(
   doc: PdfDoc,
@@ -369,16 +393,23 @@ export function drawTableDataCells(
   rowH: number,
   bold = false,
 ): void {
+  const pad = 3;
   doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData).fillColor("black");
   let x = MARGIN;
-  const pad = 3;
   for (const col of cols) {
     const v = cells[col.key] ?? "";
     if (v) {
-      doc.text(v, x + pad, y + 3, {
-        width: col.w - pad * 2,
+      const textW = col.w - pad * 2;
+      const textH = doc.heightOfString(v, {
+        width: textW,
         align: col.align ?? "left",
-        lineBreak: false,
+        lineBreak: true,
+      });
+      const ty = y + Math.max(pad, (rowH - textH) / 2);
+      doc.text(v, x + pad, ty, {
+        width: textW,
+        align: col.align ?? "left",
+        lineBreak: true,
       });
     }
     x += col.w;
@@ -427,7 +458,7 @@ export function drawYearGroupedBlock(
   y: number,
   dataCols: PdfColumn[],
   rowCells: Record<string, string>[],
-  rowH: number,
+  minRowH: number,
   year: number,
   yearTotal: string,
   yearColW: number,
@@ -438,7 +469,25 @@ export function drawYearGroupedBlock(
   const dataW = dataCols.reduce((s, c) => s + c.w, 0);
   const annexW = yearColW + totalColW;
   const tableW = dataW + annexW;
-  const blockH = rowCells.length * rowH;
+  const rowHeights = rowCells.map((cells) =>
+    measureTableRowHeight(doc, dataCols, cells, minRowH),
+  );
+  let blockH = rowHeights.reduce((s, h) => s + h, 0);
+
+  const yearX = left + dataW;
+  const annexPad = 3;
+  doc.font("Helvetica-Bold").fontSize(FONT.tableData);
+  const yearTextH = doc.heightOfString(String(year), {
+    width: yearColW - annexPad * 2,
+    align: "center",
+    lineBreak: false,
+  });
+  const totalTextH = doc.heightOfString(yearTotal, {
+    width: totalColW - annexPad * 2,
+    align: "right",
+    lineBreak: true,
+  });
+  blockH = Math.max(blockH, Math.ceil(Math.max(yearTextH, totalTextH)) + annexPad * 2);
 
   strokeRect(doc, left, y, tableW, blockH);
   strokeColumnDividers(
@@ -450,27 +499,68 @@ export function drawYearGroupedBlock(
   );
 
   let rowY = y;
-  for (const cells of rowCells) {
-    drawTableDataCells(doc, rowY, dataCols, cells, rowH);
-    rowY += rowH;
+  for (let i = 0; i < rowCells.length; i++) {
+    drawTableDataCells(doc, rowY, dataCols, rowCells[i], rowHeights[i]);
+    rowY += rowHeights[i];
   }
 
-  const yearX = left + dataW;
-  const midY = y + blockH / 2 - 4;
+  const annexTextH = Math.max(yearTextH, totalTextH);
+  const annexY = y + Math.max(annexPad, (blockH - annexTextH) / 2);
   doc.font("Helvetica-Bold").fontSize(FONT.tableData).fillColor("black");
-  doc.text(String(year), yearX + 2, midY, {
-    width: yearColW - 4,
+  doc.text(String(year), yearX + annexPad, annexY, {
+    width: yearColW - annexPad * 2,
     align: "center",
     lineBreak: false,
   });
-  doc.text(yearTotal, yearX + yearColW + 2, midY, {
-    width: totalColW - 4,
-    align: "center",
-    lineBreak: false,
+  doc.text(yearTotal, yearX + yearColW + annexPad, annexY, {
+    width: totalColW - annexPad * 2,
+    align: "right",
+    lineBreak: true,
   });
   doc.font("Helvetica");
 
   return y + blockH;
+}
+
+/**
+ * Footer row aligned to a year-grouped table: label right-aligned through the year
+ * column, amount in the year-total column.
+ */
+export function drawYearGroupedFooterRow(
+  doc: PdfDoc,
+  y: number,
+  dataCols: PdfColumn[],
+  yearColW: number,
+  totalColW: number,
+  label: string,
+  value: string,
+  rowH: number,
+  bold = false,
+): number {
+  const left = MARGIN;
+  const dataW = dataCols.reduce((s, c) => s + c.w, 0);
+  const labelW = dataW + yearColW;
+  const tableW = labelW + totalColW;
+  const pad = 3;
+
+  strokeRect(doc, left, y, tableW, rowH);
+  doc.save();
+  doc.lineWidth(TABLE_LINE).strokeColor("black");
+  doc.moveTo(left + labelW, y).lineTo(left + labelW, y + rowH).stroke();
+  doc.restore();
+
+  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData).fillColor("black");
+  doc.text(label, left + pad, y + pad, {
+    width: labelW - pad * 2,
+    align: "right",
+    lineBreak: false,
+  });
+  doc.text(value, left + labelW + pad, y + pad, {
+    width: totalColW - pad * 2,
+    align: "right",
+    lineBreak: false,
+  });
+  return y + rowH;
 }
 
 /** Draw a single-row column header band; returns y below the rule. */
