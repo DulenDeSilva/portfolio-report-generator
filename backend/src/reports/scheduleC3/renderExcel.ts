@@ -1,9 +1,11 @@
 import ExcelJS from "exceljs";
 import { formatMoney } from "../../core/money.js";
+import { maturityMonthBarChartPng } from "../shared/chartImage.js";
 import { formatDate, monthOf } from "../shared/dates.js";
 import {
   PAGE_SETUP,
   THIN,
+  embedChart,
   moneyCell,
   rateCell,
   wholeCell,
@@ -114,6 +116,16 @@ function buildScheduleC3Workbook(report: ScheduleC3Report): ExcelJS.Workbook {
   moneyCell(ws.getCell(`I${rowIdx}`), report.grandTotal.toNumber(), true);
   styleBodyCell(ws.getCell(`I${rowIdx}`), "right");
   rowIdx = writeSummaryBlock(ws, report, rowIdx + 2);
+
+  if (report.summary.months.length > 0) {
+    const chart = maturityMonthBarChartPng(
+      report.summary.months.map((m) => ({ monthName: m.monthName, total: m.total.toNumber() })),
+      report.year,
+      { width: 520, height: 320, colors: report.chartColors },
+    );
+    embedChart(wb, ws, chart, 1, rowIdx - 1);
+    rowIdx += 18;
+  }
 
   ws.getCell(rowIdx, MAIN_LAST_COL).value = `Page - ${report.pageNumber}`;
   return wb;

@@ -52,6 +52,7 @@ export function buildScheduleC3(
     rows,
     grandTotal,
     summary,
+    chartColors: params.chartColors,
   };
 }
 

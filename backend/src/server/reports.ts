@@ -95,6 +95,7 @@ function registerScheduleC3Routes(
         const report = buildScheduleC3(master, {
           pageNumber: Number(req.body.pageNumber ?? 22),
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c3"),
+          chartColors: chartColorsFromBody(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -106,6 +107,7 @@ function registerScheduleC3Routes(
           maturityYear: year,
           title: report.title,
           scheduleLabel: report.scheduleLabel,
+          chartSegments: report.summary.months.map((m) => m.monthName),
           rowCount: report.rows.length,
           grandTotal: report.grandTotal.toFixed(2),
           summaryTypes: report.summary.types.map((t) => t.label),
@@ -146,6 +148,7 @@ function registerScheduleC3Routes(
         const report = buildScheduleC3(master, {
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c3"),
+          chartColors: chartColorsFromBody(req.body),
         });
 
         if (format === "xlsx" || format === "excel") {

@@ -1,6 +1,7 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
+import { maturityMonthBarChartPng } from "../shared/chartImage.js";
 import { formatDate, monthOf } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
 import {
@@ -13,6 +14,7 @@ import {
   drawPageNumber,
   drawReportHeader,
   drawTableHeadersBelowReportHeader,
+  ensureBlockFits,
   ensureSpace,
   type PdfColumn,
   type PdfDoc,
@@ -23,6 +25,7 @@ import { drawScheduleC3Summary } from "./renderSummary.js";
 const ROW_H = 14;
 const HEADER_ROW_H = 24;
 const HEADER_FONT = 6.5;
+const CHART_GAP = 16;
 
 /** Eight columns spanning full A4 content width. */
 const COLS: PdfColumn[] = [
@@ -148,7 +151,23 @@ async function renderScheduleC3PdfToStream(
       "left",
     );
 
-    drawScheduleC3Summary(doc, report, y);
+    y = drawScheduleC3Summary(doc, report, y);
+
+    if (report.summary.months.length > 0) {
+      const chartData = report.summary.months.map((m) => ({
+        monthName: m.monthName,
+        total: m.total.toNumber(),
+      }));
+      const chart = maturityMonthBarChartPng(chartData, report.year, {
+        width: 500,
+        height: 300,
+        colors: report.chartColors,
+      });
+      y += CHART_GAP;
+      y = ensureBlockFits(doc, y, chart.height);
+      const chartX = MARGIN + (TABLE_W - chart.width) / 2;
+      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+    }
 
     drawPageNumber(doc, report.pageNumber, TABLE_W);
     doc.end();

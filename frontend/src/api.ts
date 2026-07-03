@@ -42,6 +42,8 @@ export interface ScheduleC3PreviewResult {
   holdingsCount: number;
   maturityYear: number;
   title: string;
+  scheduleLabel?: string;
+  chartSegments?: string[];
   rowCount: number;
   grandTotal: string;
   reconciliation: ReconciliationPreview;
@@ -261,11 +263,12 @@ export const REPORTS: ReportMeta[] = [
     id: "schedule-c3",
     label: "Schedule C3 — Maturities this year",
     description:
-      "Investments maturing in the portfolio year, sorted by maturity date with monthly subtotals.",
+      "Investments maturing in the portfolio year, sorted by maturity date with monthly subtotals and a bar chart.",
     defaultPage: 22,
     usesPageNumber: true,
     defaultSchedule: "Schedule - C (3)",
     usesScheduleNumber: true,
+    usesChartColors: true,
   },
   {
     id: "maturity-wise",

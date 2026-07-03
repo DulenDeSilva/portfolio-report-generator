@@ -1,4 +1,5 @@
 import type { Money } from "../../core/money.js";
+import type { ChartColorMap } from "../shared/charts.js";
 
 export interface ScheduleC3Params {
   /** Defaults to the year on the portfolio header (as-at date). */
@@ -9,6 +10,7 @@ export interface ScheduleC3Params {
   pageNumber?: number;
   /** Override the as-at date label from the master. */
   asAtLabel?: string;
+  chartColors?: ChartColorMap;
 }
 
 export interface ScheduleC3Row {
@@ -58,4 +60,5 @@ export interface ScheduleC3Report {
   rows: ScheduleC3Row[];
   grandTotal: Money;
   summary: ScheduleC3Summary;
+  chartColors?: ChartColorMap;
 }
