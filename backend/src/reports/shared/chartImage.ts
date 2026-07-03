@@ -19,8 +19,11 @@ export interface ChartColorOpts {
 /** Render upscaled for a crisp embedded image. */
 const SCALE = 2;
 
+/** Thin stroke between pie slices so segments read clearly when colours are adjacent. */
+const PIE_SLICE_STROKE = "#000000";
+const PIE_SLICE_STROKE_WIDTH = 0.25;
+
 /**
- * Render a pie chart (with legend) to a PNG buffer for embedding in Excel.
  * Returns the buffer plus the logical (unscaled) width/height.
  */
 export function pieChartPng(
@@ -59,6 +62,9 @@ export function pieChartPng(
     ctx.closePath();
     ctx.fillStyle = colorForChartSegment(i, d.label, opts.colors);
     ctx.fill();
+    ctx.strokeStyle = PIE_SLICE_STROKE;
+    ctx.lineWidth = PIE_SLICE_STROKE_WIDTH;
+    ctx.stroke();
     start += angle;
   });
 
