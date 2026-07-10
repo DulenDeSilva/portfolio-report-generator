@@ -20,8 +20,11 @@ import {
   type InstitutionRatingPreviewResult,
   downloadBlob,
   generateReport,
+  generateScheduleC5FromItms,
+  inspectItmsPortfolio,
   inspectMaster,
   previewReport,
+  previewScheduleC5FromItms,
   previewReportPdf,
   formatRatingPeriodLabel,
   defaultChartColorForSegment,
@@ -109,6 +112,8 @@ export function App() {
     { institution: string; total: string; share: string }[]
   >([]);
   const [dragging, setDragging] = useState(false);
+  const [dataSource, setDataSource] = useState<"excel" | "itms">("excel");
+  const [itmsAsAtDate, setItmsAsAtDate] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
 
@@ -255,8 +260,8 @@ export function App() {
   }, [file, reportId, inspectResult, pageNumber, scheduleLabel, agreedRatingLabel]);
 
   useEffect(() => {
-    if (!file || reportId !== "schedule-c5" || !inspectResult) {
-      setFdInstitutionRows([]);
+    if (!file || reportId !== "schedule-c5" || !inspectResult || dataSource !== "excel") {
+      if (dataSource === "excel") setFdInstitutionRows([]);
       return;
     }
     let cancelled = false;
@@ -295,10 +300,64 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [file, reportId, inspectResult, pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label]);
+  }, [file, reportId, inspectResult, pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, dataSource]);
+
+  useEffect(() => {
+    if (reportId !== "schedule-c5" || !inspectResult || dataSource !== "itms" || !itmsAsAtDate) {
+      if (dataSource === "itms") setFdInstitutionRows([]);
+      return;
+    }
+    let cancelled = false;
+    previewScheduleC5FromItms(itmsAsAtDate, pageNumber, scheduleLabel, {
+      ratingPeriod1: ratingPeriod1Label,
+      ratingPeriod2: ratingPeriod2Label,
+    })
+      .then((meta) => {
+        if (cancelled) return;
+        const rows = meta.institutions.map((r) => ({
+          institution: r.institution,
+          amount: r.amount,
+          share: r.share,
+        }));
+        setFdInstitutionRows(rows);
+        const names = rows.map((r) => r.institution);
+        setInstitutionRatings((prev) => {
+          const next = { ...prev };
+          for (const row of meta.institutions) {
+            if (!next[row.institution]) {
+              next[row.institution] = {
+                period1: row.ratingPeriod1,
+                period2: row.ratingPeriod2,
+              };
+            }
+          }
+          for (const key of Object.keys(next)) {
+            if (!names.includes(key)) delete next[key];
+          }
+          return next;
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setFdInstitutionRows([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    reportId,
+    inspectResult,
+    dataSource,
+    itmsAsAtDate,
+    pageNumber,
+    scheduleLabel,
+    ratingPeriod1Label,
+    ratingPeriod2Label,
+  ]);
 
   useEffect(() => {
     if (reportId !== "schedule-c5") {
+      setDataSource("excel");
+      setItmsAsAtDate("");
       setRatingPeriod1Date("");
       setRatingPeriod2Date("");
       setInstitutionRatings({});
@@ -312,6 +371,9 @@ export function App() {
   }, [reportId, file]);
 
   useEffect(() => {
+    if (dataSource !== "excel") {
+      return;
+    }
     if (!file) {
       setInspectResult(null);
       return;
@@ -349,7 +411,31 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [file]);
+  }, [file, dataSource]);
+
+  const loadFromItms = useCallback(async () => {
+    if (!itmsAsAtDate) {
+      setStatus({ kind: "error", message: "Choose an as-at date before loading from ITMS." });
+      return;
+    }
+    setInspecting(true);
+    setStatus({ kind: "loading", message: "Loading approved fixed deposits from ITMS…" });
+    try {
+      const result = await inspectItmsPortfolio(itmsAsAtDate);
+      setInspectResult(result);
+      const y = yearFromAsAtLabel(result.asAtLabel);
+      if (y) setMaturityYear(y);
+      setStatus({ kind: "ready" });
+    } catch (err) {
+      setInspectResult(null);
+      setStatus({
+        kind: "error",
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setInspecting(false);
+    }
+  }, [itmsAsAtDate]);
 
   useEffect(
     () => () => {
@@ -378,17 +464,39 @@ export function App() {
   }, []);
 
   const runPreview = useCallback(async () => {
-    if (!file) return;
+    const portfolioReady =
+      dataSource === "excel" ? Boolean(file && inspectResult) : Boolean(itmsAsAtDate && inspectResult);
+    if (!portfolioReady) return;
     setPreviewing(true);
     setStatus({ kind: "loading", message: "Generating preview…" });
     try {
       const opts = reportGenerateOptions;
-      const [meta, url] = await Promise.all([
-        previewReport(reportId, file, pageNumber, scheduleLabel, opts),
-        previewReportPdf(reportId, file, pageNumber, scheduleLabel, opts),
-      ]);
-      setPreviewMeta(meta);
-      setPreview(url);
+      if (dataSource === "itms" && reportId === "schedule-c5") {
+        const meta = await previewScheduleC5FromItms(
+          itmsAsAtDate,
+          pageNumber,
+          scheduleLabel,
+          opts,
+        );
+        const { blob } = await generateScheduleC5FromItms(
+          itmsAsAtDate,
+          pageNumber,
+          scheduleLabel,
+          "pdf",
+          opts,
+          true,
+        );
+        const url = URL.createObjectURL(blob);
+        setPreviewMeta(meta);
+        setPreview(url);
+      } else if (file) {
+        const [meta, url] = await Promise.all([
+          previewReport(reportId, file, pageNumber, scheduleLabel, opts),
+          previewReportPdf(reportId, file, pageNumber, scheduleLabel, opts),
+        ]);
+        setPreviewMeta(meta);
+        setPreview(url);
+      }
       setStatus({ kind: "ready" });
     } catch (err) {
       setPreview(null);
@@ -397,23 +505,37 @@ export function App() {
     } finally {
       setPreviewing(false);
     }
-  }, [file, pageNumber, scheduleLabel, reportId, reportGenerateOptions, setPreview]);
+  }, [
+    file,
+    pageNumber,
+    scheduleLabel,
+    reportId,
+    reportGenerateOptions,
+    setPreview,
+    dataSource,
+    itmsAsAtDate,
+    inspectResult,
+  ]);
 
   const runDownload = useCallback(
     async (format: ReportFormat) => {
-      if (!file) return;
+      const portfolioReady =
+        dataSource === "excel" ? Boolean(file) : Boolean(itmsAsAtDate && inspectResult);
+      if (!portfolioReady) return;
       setBusyFormat(format);
       setStatus({ kind: "loading", message: `Generating ${format.toUpperCase()}…` });
       try {
         const opts = reportGenerateOptions;
-        const { blob, filename } = await generateReport(
-          reportId,
-          file,
-          pageNumber,
-          scheduleLabel,
-          format,
-          opts,
-        );
+        const { blob, filename } =
+          dataSource === "itms" && reportId === "schedule-c5"
+            ? await generateScheduleC5FromItms(
+                itmsAsAtDate,
+                pageNumber,
+                scheduleLabel,
+                format,
+                opts,
+              )
+            : await generateReport(reportId, file!, pageNumber, scheduleLabel, format, opts);
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
       } catch (err) {
@@ -422,7 +544,16 @@ export function App() {
         setBusyFormat(null);
       }
     },
-    [file, pageNumber, scheduleLabel, reportId, reportGenerateOptions],
+    [
+      file,
+      pageNumber,
+      scheduleLabel,
+      reportId,
+      reportGenerateOptions,
+      dataSource,
+      itmsAsAtDate,
+      inspectResult,
+    ],
   );
 
   const runDownloadAllMonths = useCallback(
@@ -454,7 +585,10 @@ export function App() {
     [file, maturityMonth, maturityYear, pageNumber, scheduleLabel, reportId],
   );
 
-  const canGenerate = Boolean(file && inspectResult && !inspecting);
+  const canGenerate =
+    dataSource === "excel"
+      ? Boolean(file && inspectResult && !inspecting)
+      : Boolean(itmsAsAtDate && inspectResult && !inspecting);
   const canDownload = canGenerate && inspectResult?.reconciliation.ok;
 
   const inspectSummary = inspectResult ? (
@@ -612,6 +746,65 @@ export function App() {
           </select>
         </label>
 
+        {reportId === "schedule-c5" && (
+          <div className="field data-source-panel">
+            <span>Data source</span>
+            <div className="data-source-options">
+              <label className="radio-inline">
+                <input
+                  type="radio"
+                  name="dataSource"
+                  checked={dataSource === "excel"}
+                  onChange={() => {
+                    setDataSource("excel");
+                    setInspectResult(null);
+                  }}
+                />
+                Master Excel file
+              </label>
+              <label className="radio-inline">
+                <input
+                  type="radio"
+                  name="dataSource"
+                  checked={dataSource === "itms"}
+                  onChange={() => {
+                    setDataSource("itms");
+                    setFile(null);
+                    setInspectResult(null);
+                  }}
+                />
+                ITMS (approved fixed deposits)
+              </label>
+            </div>
+          </div>
+        )}
+
+        {reportId === "schedule-c5" && dataSource === "itms" ? (
+          <div className="itms-load-panel">
+            <label className="field">
+              <span>Portfolio as-at date</span>
+              <input
+                type="date"
+                value={itmsAsAtDate}
+                onChange={(e) => {
+                  setItmsAsAtDate(e.target.value);
+                  setInspectResult(null);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void loadFromItms()}
+              disabled={!itmsAsAtDate || inspecting}
+            >
+              {inspecting ? "Loading…" : "Load from ITMS"}
+            </button>
+            <p className="muted">
+              Requires ITMS_Backend running and credentials in <code>backend/.env</code>.
+            </p>
+          </div>
+        ) : (
         <div
           className={`dropzone${dragging ? " dragging" : ""}${file ? " has-file" : ""}`}
           onDragOver={(e) => {
@@ -647,6 +840,7 @@ export function App() {
             </div>
           )}
         </div>
+        )}
 
         {inspectSummary}
 

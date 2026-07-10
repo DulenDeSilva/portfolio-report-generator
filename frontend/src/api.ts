@@ -33,6 +33,7 @@ export interface MasterInspectResult {
     selected: boolean;
   }[];
   reconciliation: ReconciliationPreview;
+  source?: "itms";
 }
 
 export interface ScheduleC3PreviewResult {
@@ -475,6 +476,113 @@ export async function inspectMaster(file: File): Promise<MasterInspectResult> {
     throw new Error(body.error ?? `Request failed (${res.status})`);
   }
   return res.json();
+}
+
+export interface ItmsHealthResult {
+  reportGenerator: string;
+  itmsBaseUrl: string;
+  itms: { ok: boolean; message: string };
+}
+
+export async function checkItmsHealth(): Promise<ItmsHealthResult> {
+  const res = await fetch("/api/itms/health");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function inspectItmsPortfolio(asAtDate: string): Promise<MasterInspectResult> {
+  const res = await fetch("/api/portfolio/itms/inspect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ asAtDate }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+async function postScheduleC5Itms(
+  path: string,
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  options?: ReportGenerateOptions,
+  format?: ReportFormat,
+): Promise<Response> {
+  const body: Record<string, unknown> = {
+    asAtDate,
+    pageNumber,
+    scheduleLabel,
+  };
+  if (options?.ratingPeriod1) body.ratingPeriod1 = options.ratingPeriod1;
+  if (options?.ratingPeriod2) body.ratingPeriod2 = options.ratingPeriod2;
+  if (options?.ratings && Object.keys(options.ratings).length > 0) {
+    body.ratings = options.ratings;
+  }
+  if (options?.chartColors && Object.keys(options.chartColors).length > 0) {
+    body.chartColors = options.chartColors;
+  }
+
+  const url = format ? `${path}?format=${format}` : path;
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function previewScheduleC5FromItms(
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  options?: ReportGenerateOptions,
+): Promise<ScheduleC5PreviewResult> {
+  const res = await postScheduleC5Itms(
+    "/api/reports/schedule-c5/itms/preview",
+    asAtDate,
+    pageNumber,
+    scheduleLabel,
+    options,
+  );
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function generateScheduleC5FromItms(
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  format: ReportFormat,
+  options?: ReportGenerateOptions,
+  preview = false,
+): Promise<{ blob: Blob; filename: string }> {
+  const previewQ = preview ? "&preview=true" : "";
+  const res = await postScheduleC5Itms(
+    `/api/reports/schedule-c5/itms${previewQ}`,
+    asAtDate,
+    pageNumber,
+    scheduleLabel,
+    options,
+    format,
+  );
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition");
+  const fromHeader = disposition?.match(/filename="([^"]+)"/)?.[1];
+  const ext = format === "xlsx" ? "xlsx" : "pdf";
+  return { blob, filename: fromHeader ?? `Fixed-Deposits-by-Institution.${ext}` };
 }
 
 export async function previewReport(

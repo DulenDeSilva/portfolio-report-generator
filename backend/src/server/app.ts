@@ -5,6 +5,7 @@ import ExcelJS from "exceljs";
 import { inspectWorkbook, parseMasterWorkbook } from "../core/index.js";
 import { registerScheduleRoutes } from "./reports.js";
 import { registerConvertRoutes } from "./convertPortfolio.js";
+import { registerItmsPortfolioRoutes } from "./itmsPortfolio.js";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -22,6 +23,7 @@ async function loadMaster(buffer: Uint8Array) {
 export function createServer() {
   const app = express();
   app.use(cors());
+  app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", service: "portfolio-report-generator" });
@@ -42,6 +44,7 @@ export function createServer() {
 
   registerScheduleRoutes(app, upload, loadMaster);
   registerConvertRoutes(app, upload);
+  registerItmsPortfolioRoutes(app);
 
   return app;
 }
