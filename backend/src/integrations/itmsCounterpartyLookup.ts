@@ -20,18 +20,11 @@ export function buildCounterpartyLookup(catalog: ItmsCounterparty[]): Map<string
     const unique = String(cp.unique_id).toLowerCase();
 
     map.set(unique, name);
-    map.set(id, name);
     map.set(`id:${id}`.toLowerCase(), name);
 
-    if (cp.type === "corporate" || unique.startsWith("c")) {
-      map.set(`c${id}`, name);
-    }
-    if (cp.type === "individual" || unique.startsWith("i")) {
-      map.set(`i${id}`, name);
-    }
-    if (cp.type === "joint" || unique.startsWith("j")) {
-      map.set(`j${id}`, name);
-    }
+    if (unique.startsWith("c")) map.set(`c${id}`, name);
+    else if (unique.startsWith("i")) map.set(`i${id}`, name);
+    else if (unique.startsWith("j")) map.set(`j${id}`, name);
   }
 
   return map;
@@ -39,6 +32,33 @@ export function buildCounterpartyLookup(catalog: ItmsCounterparty[]): Map<string
 
 function lookupName(lookup: Map<string, string>, key: string): string | undefined {
   return lookup.get(key.toLowerCase());
+}
+
+/** True when the label is an id token, not a real institution name. */
+function isIdLikeLabel(value: string): boolean {
+  const v = value.trim();
+  if (!v) return false;
+  if (/^ID:\s*.+$/i.test(v)) return true;
+  if (/^[cij]\d+$/i.test(v)) return true;
+  if (/^\d+$/.test(v)) return true;
+  return false;
+}
+
+function lookupCandidates(id: string): string[] {
+  const trimmed = id.trim();
+  if (!trimmed) return [];
+  const bare = trimmed.replace(/^ID:\s*/i, "");
+  if (/^[cij]\d+$/i.test(bare)) return [bare];
+  // FD banks are usually corporate — try c-prefix first for bare numeric ids.
+  return [`c${bare}`, bare, `i${bare}`, `j${bare}`];
+}
+
+function lookupFirst(lookup: Map<string, string>, candidates: string[]): string | undefined {
+  for (const key of candidates) {
+    const hit = lookupName(lookup, key);
+    if (hit) return hit;
+  }
+  return undefined;
 }
 
 /** Resolve a display name for a fixed-deposit row using counterparty_id and catalog. */
@@ -52,33 +72,18 @@ export function resolveCounterpartyDisplayName(
   const longName = row.counterparty_long_name?.trim();
   const rawName = row.counterparty_name?.trim();
 
-  if (rawName && !/^ID:/i.test(rawName)) {
+  if (rawName && !isIdLikeLabel(rawName)) {
     return rawName;
   }
 
-  const id = row.counterparty_id;
-  if (id != null && String(id).trim() !== "") {
-    const idStr = String(id).trim();
-    const candidates = [
-      idStr,
-      idStr.toLowerCase(),
-      `c${idStr}`,
-      `i${idStr}`,
-      `j${idStr}`,
-    ];
-    for (const key of candidates) {
-      const hit = lookupName(lookup, key);
-      if (hit) return hit;
-    }
+  if (row.counterparty_id != null && String(row.counterparty_id).trim() !== "") {
+    const hit = lookupFirst(lookup, lookupCandidates(String(row.counterparty_id)));
+    if (hit) return hit;
   }
 
-  const idFromLabel = rawName?.match(/^ID:\s*(.+)$/i)?.[1]?.trim();
-  if (idFromLabel) {
-    const candidates = [idFromLabel, `c${idFromLabel}`, `i${idFromLabel}`, `j${idFromLabel}`];
-    for (const key of candidates) {
-      const hit = lookupName(lookup, key);
-      if (hit) return hit;
-    }
+  if (rawName) {
+    const hit = lookupFirst(lookup, lookupCandidates(rawName));
+    if (hit) return hit;
   }
 
   return longName || undefined;

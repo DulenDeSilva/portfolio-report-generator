@@ -34,10 +34,19 @@ describe("ITMS counterparty lookup", () => {
     ).toBe("People's Bank");
   });
 
-  it("resolves prefixed counterparty_id", () => {
+  it("resolves bare numeric counterparty_name labels", () => {
     expect(
       resolveCounterpartyDisplayName(
-        { counterparty_id: "c3", counterparty_name: "ID:3", counterparty_long_name: null },
+        { counterparty_id: 12, counterparty_name: "12", counterparty_long_name: null },
+        lookup,
+      ),
+    ).toBe("People's Bank");
+  });
+
+  it("resolves prefixed counterparty_name labels", () => {
+    expect(
+      resolveCounterpartyDisplayName(
+        { counterparty_id: "c3", counterparty_name: "c3", counterparty_long_name: null },
         lookup,
       ),
     ).toBe("BOC");
