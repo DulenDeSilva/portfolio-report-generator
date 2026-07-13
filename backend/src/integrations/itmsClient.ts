@@ -1,8 +1,15 @@
 import { loadItmsConfig, type ItmsConfig } from "./itmsConfig.js";
 
+import {
+  buildCounterpartyLookup,
+  enrichFixedDepositCounterpartyNames,
+  type ItmsCounterparty,
+} from "./itmsCounterpartyLookup.js";
+
 export interface ItmsFixedDepositRow {
   file_number?: string | null;
   request_no?: string | null;
+  counterparty_id?: string | number | null;
   counterparty_name?: string | null;
   counterparty_long_name?: string | null;
   portfolio?: string | null;
@@ -104,6 +111,18 @@ async function fetchApprovedRequests(
   return Array.isArray(rows) ? rows : [];
 }
 
+async function fetchCounterpartyCatalog(
+  config: ItmsConfig,
+  token: string,
+): Promise<ItmsCounterparty[]> {
+  const res = await fetch(`${config.baseUrl}/counterparties`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = await readJson<{ data?: ItmsCounterparty[] } | ItmsCounterparty[]>(res);
+  if (Array.isArray(body)) return body;
+  return body.data ?? [];
+}
+
 /** Ping ITMS API reachability. */
 export async function pingItms(config: ItmsConfig = loadItmsConfig()): Promise<{ ok: boolean; message: string }> {
   try {
@@ -126,6 +145,11 @@ export async function fetchApprovedFixedDeposits(
   config: ItmsConfig = loadItmsConfig(),
 ): Promise<ItmsFixedDepositRow[]> {
   const token = await login(config);
-  const rows = await fetchApprovedRequests(config, token);
-  return filterLiveApprovedFixedDeposits(rows, asAtDate);
+  const [rows, catalog] = await Promise.all([
+    fetchApprovedRequests(config, token),
+    fetchCounterpartyCatalog(config, token),
+  ]);
+  const lookup = buildCounterpartyLookup(catalog);
+  const enriched = enrichFixedDepositCounterpartyNames(rows, lookup);
+  return filterLiveApprovedFixedDeposits(enriched, asAtDate);
 }
