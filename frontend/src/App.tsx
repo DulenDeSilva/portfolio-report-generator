@@ -830,101 +830,108 @@ export function App() {
           />
         ) : (
           <>
-        <h2>{report.label}</h2>
-        <p className="muted">{report.description}</p>
-
-        <label className="field report-picker">
-          <span>Report</span>
-          <select value={reportId} onChange={(e) => onReportChange(e.target.value as ReportId)}>
-            {REPORTS.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <section className="workflow-section">
+          <h3 className="section-title">1. Choose report</h3>
+          <label className="field report-picker grow">
+            <span>Report type</span>
+            <select value={reportId} onChange={(e) => onReportChange(e.target.value as ReportId)}>
+              {REPORTS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="lede muted report-desc">{report.description}</p>
+        </section>
 
         {reportId === "schedule-c5" && (
-          <div className="field data-source-panel">
-            <span>Data source</span>
-            <div className="data-source-options">
-              <label className="radio-inline">
-                <input
-                  type="radio"
-                  name="dataSource"
-                  checked={dataSource === "excel"}
-                  onChange={() => {
-                    setDataSource("excel");
-                    setInspectResult(null);
-                    setChartSegments([]);
-                    setChartColors({});
-                    setPreview(null);
-                    setPreviewMeta(null);
-                  }}
-                />
-                Master Excel file
-              </label>
-              <label className="radio-inline">
-                <input
-                  type="radio"
-                  name="dataSource"
-                  checked={dataSource === "itms"}
-                  onChange={() => {
-                    setDataSource("itms");
-                    setFile(null);
-                    setInspectResult(null);
-                    setChartSegments([]);
-                    setChartColors({});
-                    setFdInstitutionRows([]);
-                    setPreview(null);
-                    setPreviewMeta(null);
-                  }}
-                />
-                ITMS (approved fixed deposits)
-              </label>
+          <section className="workflow-section">
+            <h3 className="section-title">2. Choose data source</h3>
+            <div className="source-cards" role="radiogroup" aria-label="Data source">
+              <button
+                type="button"
+                className={`source-card${dataSource === "excel" ? " selected" : ""}`}
+                onClick={() => {
+                  setDataSource("excel");
+                  setInspectResult(null);
+                  setChartSegments([]);
+                  setChartColors({});
+                  setPreview(null);
+                  setPreviewMeta(null);
+                }}
+              >
+                <span className="source-card-title">Master Excel</span>
+                <span className="source-card-desc muted">
+                  Upload the Schedule B Inv Portfolio file (all report types).
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`source-card${dataSource === "itms" ? " selected" : ""}`}
+                onClick={() => {
+                  setDataSource("itms");
+                  setFile(null);
+                  setInspectResult(null);
+                  setChartSegments([]);
+                  setChartColors({});
+                  setFdInstitutionRows([]);
+                  setPreview(null);
+                  setPreviewMeta(null);
+                }}
+              >
+                <span className="source-card-title">ITMS live data</span>
+                <span className="source-card-desc muted">
+                  Load approved fixed deposits from ITMS for this report.
+                </span>
+              </button>
             </div>
-          </div>
+          </section>
         )}
 
         {reportId === "schedule-c5" && dataSource === "itms" ? (
-          <div className="itms-load-panel">
-            <div className="itms-login-block">
-              {itmsSignedIn ? (
-                <p className="muted">
-                  Signed in to ITMS
-                  {getStoredItmsUsername() ? (
-                    <>
-                      {" "}
-                      as <strong>{getStoredItmsUsername()}</strong>
-                    </>
-                  ) : null}
-                  .{" "}
-                  <button type="button" className="linkish" onClick={signOutItms}>
-                    Sign out
-                  </button>
-                </p>
-              ) : (
-                <>
-                  <p className="muted">
-                    Sign in with your ITMS account. Password is not stored — only a session token is kept until you close the tab.
-                  </p>
-                  <div className="itms-login-fields">
-                    <label className="field">
-                      <span>ITMS username</span>
+          <section className="workflow-section itms-panel">
+            <h3 className="section-title">3. Connect to ITMS &amp; load holdings</h3>
+
+            <ol className="itms-steps">
+              <li className={`itms-step${itmsSignedIn ? " done" : " active"}`}>
+                <div className="itms-step-head">
+                  <span className="itms-step-num">1</span>
+                  <div>
+                    <strong>Sign in</strong>
+                    <p className="muted step-hint">Use the same username and password as the ITMS application. Password is not saved.</p>
+                  </div>
+                </div>
+                {itmsSignedIn ? (
+                  <div className="itms-session">
+                    <span className="session-badge">Connected</span>
+                    <span>
+                      Signed in as <strong>{getStoredItmsUsername() ?? "ITMS user"}</strong>
+                    </span>
+                    <button type="button" className="btn ghost small" onClick={signOutItms}>
+                      Sign out
+                    </button>
+                  </div>
+                ) : (
+                  <div className="itms-login-grid">
+                    <label className="field grow">
+                      <span>Username</span>
                       <input
                         type="text"
                         autoComplete="username"
                         value={itmsUsername}
                         onChange={(e) => setItmsUsername(e.target.value)}
+                        placeholder="ITMS username"
                       />
                     </label>
-                    <label className="field">
-                      <span>ITMS password</span>
+                    <label className="field grow">
+                      <span>Password</span>
                       <input
                         type="password"
                         autoComplete="current-password"
                         value={itmsPassword}
                         onChange={(e) => setItmsPassword(e.target.value)}
+                        placeholder="ITMS password"
                         onKeyDown={(e) => {
                           if (e.key === "Enter") void signInToItms();
                         }}
@@ -932,41 +939,71 @@ export function App() {
                     </label>
                     <button
                       type="button"
-                      className="primary"
+                      className="btn"
                       onClick={() => void signInToItms()}
                       disabled={itmsSigningIn}
                     >
-                      {itmsSigningIn ? "Signing in…" : "Sign in to ITMS"}
+                      {itmsSigningIn ? "Signing in…" : "Sign in"}
                     </button>
                   </div>
-                </>
-              )}
-            </div>
-            <label className="field">
-              <span>Portfolio as-at date</span>
-              <input
-                type="date"
-                value={itmsAsAtDate}
-                onChange={(e) => {
-                  setItmsAsAtDate(e.target.value);
-                  setInspectResult(null);
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => void loadFromItms()}
-              disabled={!itmsAsAtDate || !itmsSignedIn || inspecting}
-            >
-              {inspecting ? "Loading…" : "Load from ITMS"}
-            </button>
-            <p className="muted">
-              Requires ITMS_Backend running. Only <code>ITMS_BASE_URL</code> is needed in{" "}
-              <code>backend/.env</code> — use Sign in above instead of hard-coded passwords.
-            </p>
-          </div>
+                )}
+              </li>
+
+              <li className={`itms-step${itmsSignedIn && !inspectResult ? " active" : ""}${inspectResult ? " done" : ""}${!itmsSignedIn ? " locked" : ""}`}>
+                <div className="itms-step-head">
+                  <span className="itms-step-num">2</span>
+                  <div>
+                    <strong>As-at date &amp; load</strong>
+                    <p className="muted step-hint">
+                      Holdings that were live on this date (started on or before, not yet matured).
+                    </p>
+                  </div>
+                </div>
+                <div className="itms-load-row">
+                  <label className="field">
+                    <span>Portfolio as-at date</span>
+                    <input
+                      type="date"
+                      value={itmsAsAtDate}
+                      disabled={!itmsSignedIn}
+                      onChange={(e) => {
+                        setItmsAsAtDate(e.target.value);
+                        setInspectResult(null);
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void loadFromItms()}
+                    disabled={!itmsAsAtDate || !itmsSignedIn || inspecting}
+                  >
+                    {inspecting ? "Loading…" : "Load holdings"}
+                  </button>
+                </div>
+              </li>
+
+              <li className={`itms-step${inspectResult ? " done active" : " locked"}`}>
+                <div className="itms-step-head">
+                  <span className="itms-step-num">3</span>
+                  <div>
+                    <strong>Review &amp; generate</strong>
+                    <p className="muted step-hint">
+                      Optional ratings and chart colours below, then Preview or Download.
+                    </p>
+                  </div>
+                </div>
+              </li>
+            </ol>
+          </section>
         ) : (
+          <section className="workflow-section">
+            {reportId !== "schedule-c5" && (
+              <h3 className="section-title">2. Upload master file</h3>
+            )}
+            {reportId === "schedule-c5" && dataSource === "excel" && (
+              <h3 className="section-title">3. Upload master file</h3>
+            )}
         <div
           className={`dropzone${dragging ? " dragging" : ""}${file ? " has-file" : ""}`}
           onDragOver={(e) => {
@@ -1002,6 +1039,7 @@ export function App() {
             </div>
           )}
         </div>
+          </section>
         )}
 
         {inspectSummary}
@@ -1182,6 +1220,17 @@ export function App() {
           </section>
         )}
 
+        <section className="workflow-section generate-section">
+          <h3 className="section-title">
+            {reportId === "schedule-c5" ? "4. Generate" : "3. Generate"}
+          </h3>
+          <p className="muted section-hint">
+            {!canGenerate
+              ? dataSource === "itms" && reportId === "schedule-c5"
+                ? "Sign in and load holdings before preview or download."
+                : "Upload a master Excel file before preview or download."
+              : "Optional ratings and colours above apply only to this run."}
+          </p>
         <div className="controls">
           {report.usesYearPicker && (
             <label className="field">
@@ -1277,11 +1326,15 @@ export function App() {
             </div>
           )}
         </div>
+        </section>
 
         {previewSummary}
 
         {status.kind === "error" && <div className="banner error">{status.message}</div>}
         {status.kind === "loading" && <div className="banner info">{status.message}</div>}
+        {status.kind === "ready" && status.message && (
+          <div className="banner ok">{status.message}</div>
+        )}
 
         {previewUrl && (
           <section className="pdf-preview">
