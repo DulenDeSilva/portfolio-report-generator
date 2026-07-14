@@ -118,7 +118,7 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [dataSource, setDataSource] = useState<"excel" | "itms">("excel");
   const [itmsAsAtDate, setItmsAsAtDate] = useState("");
-  const [itmsUsername, setItmsUsername] = useState(() => getStoredItmsUsername() ?? "");
+  const [itmsUsername, setItmsUsername] = useState("");
   const [itmsPassword, setItmsPassword] = useState("");
   const [itmsSignedIn, setItmsSignedIn] = useState(() => Boolean(getStoredItmsToken()));
   const [itmsSigningIn, setItmsSigningIn] = useState(false);
@@ -528,6 +528,7 @@ export function App() {
   const signOutItms = useCallback(() => {
     clearStoredItmsSession();
     setItmsSignedIn(false);
+    setItmsUsername("");
     setItmsPassword("");
     setInspectResult(null);
     setFdInstitutionRows([]);
@@ -956,39 +957,47 @@ export function App() {
                           </button>
                         </div>
                       ) : (
-                        <div className="itms-login-grid">
+                        <form
+                          className="itms-login-grid"
+                          autoComplete="off"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void signInToItms();
+                          }}
+                        >
                           <label className="field grow">
                             <span>Username</span>
                             <input
                               type="text"
-                              autoComplete="username"
+                              name="itms-username"
+                              autoComplete="off"
+                              autoCorrect="off"
+                              autoCapitalize="none"
+                              spellCheck={false}
                               value={itmsUsername}
                               onChange={(e) => setItmsUsername(e.target.value)}
-                              placeholder="ITMS username"
+                              placeholder="Enter your ITMS username"
                             />
                           </label>
                           <label className="field grow">
                             <span>Password</span>
                             <input
                               type="password"
-                              autoComplete="current-password"
+                              name="itms-password"
+                              autoComplete="new-password"
                               value={itmsPassword}
                               onChange={(e) => setItmsPassword(e.target.value)}
-                              placeholder="ITMS password"
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") void signInToItms();
-                              }}
+                              placeholder="Enter your ITMS password"
                             />
                           </label>
                           <button
-                            type="button"
+                            type="submit"
                             className="btn"
-                            onClick={() => void signInToItms()}
                             disabled={itmsSigningIn}
                           >
                             {itmsSigningIn ? "Signing in…" : "Sign in"}
                           </button>
-                        </div>
+                        </form>
                       )}
                     </li>
 
