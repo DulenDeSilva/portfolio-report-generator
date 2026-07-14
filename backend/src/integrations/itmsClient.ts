@@ -24,6 +24,11 @@ export interface ItmsFixedDepositRow {
   current_approval_level?: string | null;
 }
 
+export interface ItmsLoginResult {
+  token: string;
+  user?: { id?: number; username?: string; role?: string };
+}
+
 export class ItmsClientError extends Error {
   constructor(
     message: string,
@@ -43,24 +48,55 @@ async function readJson<T>(res: Response): Promise<T> {
   return body;
 }
 
-async function login(config: ItmsConfig): Promise<string> {
-  if (!config.username || !config.password) {
-    throw new ItmsClientError(
-      "ITMS_USERNAME and ITMS_PASSWORD are required in backend/.env to load fixed deposits with institution names.",
-    );
+/** Login to ITMS with user-supplied credentials (preferred — not stored on disk). */
+export async function loginItmsWithCredentials(
+  username: string,
+  password: string,
+  config: ItmsConfig = loadItmsConfig(),
+): Promise<ItmsLoginResult> {
+  const user = username.trim();
+  if (!user || !password) {
+    throw new ItmsClientError("ITMS username and password are required.");
   }
 
   const res = await fetch(`${config.baseUrl}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: config.username, password: config.password }),
+    body: JSON.stringify({ username: user, password }),
   });
 
-  const body = await readJson<{ token?: string }>(res);
+  const body = await readJson<{
+    token?: string;
+    user?: { id?: number; username?: string; role?: string };
+    success?: boolean;
+  }>(res);
+
   if (!body.token) {
     throw new ItmsClientError("ITMS login succeeded but no token was returned.");
   }
-  return body.token;
+
+  return { token: body.token, user: body.user };
+}
+
+/** Optional env-credential fallback for automation only — prefer user login. */
+async function loginFromEnv(config: ItmsConfig): Promise<string> {
+  if (!config.username || !config.password) {
+    throw new ItmsClientError(
+      "Sign in to ITMS from the report UI, or set ITMS_USERNAME / ITMS_PASSWORD in backend/.env as a fallback.",
+    );
+  }
+
+  const result = await loginItmsWithCredentials(config.username, config.password, config);
+  return result.token;
+}
+
+export async function resolveItmsToken(
+  providedToken: string | undefined,
+  config: ItmsConfig = loadItmsConfig(),
+): Promise<string> {
+  const token = providedToken?.trim();
+  if (token) return token;
+  return loginFromEnv(config);
 }
 
 function parseIsoDate(value: string | Date | null | undefined): Date | undefined {
@@ -163,8 +199,9 @@ export async function pingItms(config: ItmsConfig = loadItmsConfig()): Promise<{
 export async function fetchApprovedFixedDeposits(
   asAtDate: string,
   config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
 ): Promise<ItmsFixedDepositRow[]> {
-  const token = await login(config);
+  const token = await resolveItmsToken(accessToken, config);
 
   // Prefer FD report API (same Portfolio labels as ITMS Fixed Deposit Report screen).
   let rows = await fetchFixedDepositReport(config, token, asAtDate);

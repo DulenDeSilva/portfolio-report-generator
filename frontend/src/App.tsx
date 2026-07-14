@@ -23,6 +23,10 @@ import {
   generateScheduleC5FromItms,
   inspectItmsPortfolio,
   inspectMaster,
+  loginToItms,
+  clearStoredItmsSession,
+  getStoredItmsToken,
+  getStoredItmsUsername,
   previewReport,
   previewScheduleC5FromItms,
   previewReportPdf,
@@ -114,6 +118,10 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const [dataSource, setDataSource] = useState<"excel" | "itms">("excel");
   const [itmsAsAtDate, setItmsAsAtDate] = useState("");
+  const [itmsUsername, setItmsUsername] = useState(() => getStoredItmsUsername() ?? "");
+  const [itmsPassword, setItmsPassword] = useState("");
+  const [itmsSignedIn, setItmsSignedIn] = useState(() => Boolean(getStoredItmsToken()));
+  const [itmsSigningIn, setItmsSigningIn] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
 
@@ -457,6 +465,14 @@ export function App() {
       setStatus({ kind: "error", message: "Choose an as-at date before loading from ITMS." });
       return;
     }
+    if (!getStoredItmsToken()) {
+      setStatus({
+        kind: "error",
+        message: "Sign in to ITMS first (same username and password as the ITMS application).",
+      });
+      setItmsSignedIn(false);
+      return;
+    }
     setInspecting(true);
     setStatus({ kind: "loading", message: "Loading approved fixed deposits from ITMS…" });
     try {
@@ -467,14 +483,57 @@ export function App() {
       setStatus({ kind: "ready" });
     } catch (err) {
       setInspectResult(null);
+      const message = err instanceof Error ? err.message : String(err);
+      if (/401|invalid token|sign in|login/i.test(message)) {
+        clearStoredItmsSession();
+        setItmsSignedIn(false);
+        setStatus({
+          kind: "error",
+          message: "ITMS session expired. Sign in again, then Load from ITMS.",
+        });
+      } else {
+        setStatus({ kind: "error", message });
+      }
+    } finally {
+      setInspecting(false);
+    }
+  }, [itmsAsAtDate]);
+
+  const signInToItms = useCallback(async () => {
+    if (!itmsUsername.trim() || !itmsPassword) {
+      setStatus({ kind: "error", message: "Enter your ITMS username and password." });
+      return;
+    }
+    setItmsSigningIn(true);
+    setStatus({ kind: "loading", message: "Signing in to ITMS…" });
+    try {
+      const result = await loginToItms(itmsUsername, itmsPassword);
+      setItmsPassword("");
+      setItmsSignedIn(true);
+      setStatus({
+        kind: "ready",
+        message: `Signed in to ITMS as ${result.user?.username ?? itmsUsername.trim()}.`,
+      });
+    } catch (err) {
+      setItmsSignedIn(false);
       setStatus({
         kind: "error",
         message: err instanceof Error ? err.message : String(err),
       });
     } finally {
-      setInspecting(false);
+      setItmsSigningIn(false);
     }
-  }, [itmsAsAtDate]);
+  }, [itmsUsername, itmsPassword]);
+
+  const signOutItms = useCallback(() => {
+    clearStoredItmsSession();
+    setItmsSignedIn(false);
+    setItmsPassword("");
+    setInspectResult(null);
+    setFdInstitutionRows([]);
+    setChartSegments([]);
+    setStatus({ kind: "idle", message: "Signed out of ITMS." });
+  }, []);
 
   useEffect(
     () => () => {
@@ -829,6 +888,60 @@ export function App() {
 
         {reportId === "schedule-c5" && dataSource === "itms" ? (
           <div className="itms-load-panel">
+            <div className="itms-login-block">
+              {itmsSignedIn ? (
+                <p className="muted">
+                  Signed in to ITMS
+                  {getStoredItmsUsername() ? (
+                    <>
+                      {" "}
+                      as <strong>{getStoredItmsUsername()}</strong>
+                    </>
+                  ) : null}
+                  .{" "}
+                  <button type="button" className="linkish" onClick={signOutItms}>
+                    Sign out
+                  </button>
+                </p>
+              ) : (
+                <>
+                  <p className="muted">
+                    Sign in with your ITMS account. Password is not stored — only a session token is kept until you close the tab.
+                  </p>
+                  <div className="itms-login-fields">
+                    <label className="field">
+                      <span>ITMS username</span>
+                      <input
+                        type="text"
+                        autoComplete="username"
+                        value={itmsUsername}
+                        onChange={(e) => setItmsUsername(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>ITMS password</span>
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        value={itmsPassword}
+                        onChange={(e) => setItmsPassword(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void signInToItms();
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() => void signInToItms()}
+                      disabled={itmsSigningIn}
+                    >
+                      {itmsSigningIn ? "Signing in…" : "Sign in to ITMS"}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
             <label className="field">
               <span>Portfolio as-at date</span>
               <input
@@ -844,12 +957,13 @@ export function App() {
               type="button"
               className="primary"
               onClick={() => void loadFromItms()}
-              disabled={!itmsAsAtDate || inspecting}
+              disabled={!itmsAsAtDate || !itmsSignedIn || inspecting}
             >
               {inspecting ? "Loading…" : "Load from ITMS"}
             </button>
             <p className="muted">
-              Requires ITMS_Backend running and credentials in <code>backend/.env</code>.
+              Requires ITMS_Backend running. Only <code>ITMS_BASE_URL</code> is needed in{" "}
+              <code>backend/.env</code> — use Sign in above instead of hard-coded passwords.
             </p>
           </div>
         ) : (

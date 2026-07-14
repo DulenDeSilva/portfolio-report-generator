@@ -561,3 +561,24 @@ body {
 .itms-load-panel .field {
   margin: 0;
 }
+
+.itms-login-block {
+  flex: 1 1 100%;
+}
+
+.itms-login-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+button.linkish {
+  border: none;
+  background: none;
+  color: var(--accent, #0b6e4f);
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}

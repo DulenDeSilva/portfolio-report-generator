@@ -29,6 +29,7 @@ app.listen(PORT, HOST, () => {
   console.log(`  Inspect:  POST /api/portfolio/convert/inspect`);
   console.log(`  Convert:  POST /api/portfolio/convert`);
   console.log(`  ITMS:     GET  /api/itms/health`);
+  console.log(`  ITMS:     POST /api/itms/login`);
   console.log(`  ITMS:     POST /api/portfolio/itms/inspect`);
   console.log(`  ITMS C5:  POST /api/reports/schedule-c5/itms/preview`);
   console.log(`  ITMS C5:  POST /api/reports/schedule-c5/itms?format=pdf|xlsx`);

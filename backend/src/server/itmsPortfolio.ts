@@ -1,6 +1,11 @@
 import type { Express, Request, Response } from "express";
 import { reconcileMaster } from "../core/index.js";
-import { fetchApprovedFixedDeposits, pingItms, ItmsClientError } from "../integrations/itmsClient.js";
+import {
+  fetchApprovedFixedDeposits,
+  loginItmsWithCredentials,
+  pingItms,
+  ItmsClientError,
+} from "../integrations/itmsClient.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { buildMasterFromItmsFixedDeposits } from "../integrations/itmsToMaster.js";
 import {
@@ -23,6 +28,18 @@ function parseAsAtDate(body: Record<string, unknown>): string {
     throw new ItmsClientError('asAtDate is required in YYYY-MM-DD format (e.g. "2026-02-28").');
   }
   return raw;
+}
+
+/** Prefer Authorization: Bearer token from the UI session; optional body.itmsToken. */
+function extractItmsToken(req: Request): string | undefined {
+  const header = req.headers.authorization;
+  if (typeof header === "string" && header.toLowerCase().startsWith("bearer ")) {
+    const token = header.slice(7).trim();
+    if (token) return token;
+  }
+  const fromBody = req.body?.itmsToken;
+  if (typeof fromBody === "string" && fromBody.trim()) return fromBody.trim();
+  return undefined;
 }
 
 function parseScheduleC5Body(req: Request): {
@@ -54,9 +71,9 @@ function parseScheduleC5Body(req: Request): {
   return { pageNumber, scheduleLabel, chartColors, ratingPeriod1Label, ratingPeriod2Label, ratings };
 }
 
-async function loadMasterFromItms(asAtDate: string) {
+async function loadMasterFromItms(asAtDate: string, itmsToken?: string) {
   const config = loadItmsConfig();
-  const rows = await fetchApprovedFixedDeposits(asAtDate, config);
+  const rows = await fetchApprovedFixedDeposits(asAtDate, config, itmsToken);
   return buildMasterFromItmsFixedDeposits(rows, {
     asAtDate,
     entityName: config.entityName,
@@ -138,10 +155,27 @@ export function registerItmsPortfolioRoutes(app: Express): void {
     }
   });
 
+  /** Proxy ITMS login — password is not stored; JWT returned to the browser for this session. */
+  app.post("/api/itms/login", async (req: Request, res: Response) => {
+    try {
+      const username = String(req.body?.username ?? "").trim();
+      const password = String(req.body?.password ?? "");
+      const result = await loginItmsWithCredentials(username, password);
+      res.json({
+        success: true,
+        token: result.token,
+        user: result.user ?? { username },
+      });
+    } catch (err) {
+      const status = err instanceof ItmsClientError && err.status === 401 ? 401 : 422;
+      res.status(status).json({ error: errorMessage(err) });
+    }
+  });
+
   app.post("/api/portfolio/itms/inspect", async (req: Request, res: Response) => {
     try {
       const asAtDate = parseAsAtDate(req.body ?? {});
-      const master = await loadMasterFromItms(asAtDate);
+      const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
       res.json(inspectPayload(master));
     } catch (err) {
       res.status(422).json({ error: errorMessage(err) });
@@ -152,7 +186,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
     try {
       const asAtDate = parseAsAtDate(req.body ?? {});
       const params = parseScheduleC5Body(req);
-      const master = await loadMasterFromItms(asAtDate);
+      const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
       res.json(scheduleC5PreviewPayload(master, params));
     } catch (err) {
       res.status(422).json({ error: errorMessage(err) });
@@ -164,7 +198,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
       const asAtDate = parseAsAtDate(req.body ?? {});
       const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
       const params = parseScheduleC5Body(req);
-      const master = await loadMasterFromItms(asAtDate);
+      const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
       const report = buildScheduleC5(master, params);
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
       const filename = `Fixed-Deposits-by-Institution.${ext}`;

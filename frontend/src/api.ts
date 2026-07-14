@@ -484,6 +484,55 @@ export interface ItmsHealthResult {
   itms: { ok: boolean; message: string };
 }
 
+export interface ItmsLoginResult {
+  success: boolean;
+  token: string;
+  user?: { id?: number; username?: string; role?: string };
+}
+
+const ITMS_TOKEN_KEY = "prg.itms.token";
+const ITMS_USER_KEY = "prg.itms.username";
+
+export function getStoredItmsToken(): string | null {
+  try {
+    return sessionStorage.getItem(ITMS_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredItmsUsername(): string | null {
+  try {
+    return sessionStorage.getItem(ITMS_USER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearStoredItmsSession(): void {
+  try {
+    sessionStorage.removeItem(ITMS_TOKEN_KEY);
+    sessionStorage.removeItem(ITMS_USER_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function storeItmsSession(token: string, username: string): void {
+  sessionStorage.setItem(ITMS_TOKEN_KEY, token);
+  sessionStorage.setItem(ITMS_USER_KEY, username);
+}
+
+function itmsAuthHeaders(extra?: HeadersInit): HeadersInit {
+  const token = getStoredItmsToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(extra as Record<string, string> | undefined),
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
 export async function checkItmsHealth(): Promise<ItmsHealthResult> {
   const res = await fetch("/api/itms/health");
   if (!res.ok) {
@@ -493,10 +542,27 @@ export async function checkItmsHealth(): Promise<ItmsHealthResult> {
   return res.json();
 }
 
+/** Sign in to ITMS; password is sent once and not stored — only the JWT is kept in sessionStorage. */
+export async function loginToItms(username: string, password: string): Promise<ItmsLoginResult> {
+  const res = await fetch("/api/itms/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error ?? `Login failed (${res.status})`);
+  }
+  const data = (await res.json()) as ItmsLoginResult;
+  if (!data.token) throw new Error("ITMS login returned no token.");
+  storeItmsSession(data.token, username.trim());
+  return data;
+}
+
 export async function inspectItmsPortfolio(asAtDate: string): Promise<MasterInspectResult> {
   const res = await fetch("/api/portfolio/itms/inspect", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: itmsAuthHeaders(),
     body: JSON.stringify({ asAtDate }),
   });
   if (!res.ok) {
@@ -536,7 +602,7 @@ async function postScheduleC5Itms(
 
   return fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: itmsAuthHeaders(),
     body: JSON.stringify(body),
   });
 }
