@@ -40,12 +40,28 @@ function formatPeriod(days: number | null | undefined, start?: Date, end?: Date)
   return undefined;
 }
 
+/**
+ * Institution for Schedule C5 comes from ITMS Portfolio column
+ * (e.g. "National Development Bank FD" → "National Development Bank").
+ * Counterparty is only a fallback when portfolio is missing.
+ */
+export function institutionFromPortfolioLabel(portfolio: string): string {
+  return portfolio
+    .replace(/\s+FD\s*$/i, "")
+    .replace(/\s+Fixed\s+Deposit\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function rowInstitution(row: ItmsFixedDepositRow): string {
+  const portfolio = row.portfolio_name?.trim() || row.portfolio?.trim() || "";
+  if (portfolio) {
+    return institutionName(institutionFromPortfolioLabel(portfolio));
+  }
+
   const raw =
     row.counterparty_name?.trim() ||
     row.counterparty_long_name?.trim() ||
-    row.portfolio_name?.trim() ||
-    row.portfolio?.trim() ||
     "Unknown";
   return institutionName(raw);
 }

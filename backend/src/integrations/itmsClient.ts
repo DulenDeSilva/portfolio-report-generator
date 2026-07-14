@@ -100,6 +100,26 @@ export function filterLiveApprovedFixedDeposits(
   });
 }
 
+/**
+ * Same data source as ITMS Fixed Deposit Report UI:
+ * Portfolio column already contains the institution label (e.g. "National Development Bank FD").
+ */
+async function fetchFixedDepositReport(
+  config: ItmsConfig,
+  token: string,
+  asAtDate: string,
+): Promise<ItmsFixedDepositRow[]> {
+  const url = new URL(`${config.baseUrl}/reports/fixed-deposit`);
+  url.searchParams.set("status", "Approved");
+  url.searchParams.set("asAtDate", asAtDate);
+
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = await readJson<{ data?: ItmsFixedDepositRow[] }>(res);
+  return Array.isArray(body.data) ? body.data : [];
+}
+
 async function fetchApprovedRequests(
   config: ItmsConfig,
   token: string,
@@ -145,11 +165,18 @@ export async function fetchApprovedFixedDeposits(
   config: ItmsConfig = loadItmsConfig(),
 ): Promise<ItmsFixedDepositRow[]> {
   const token = await login(config);
-  const [rows, catalog] = await Promise.all([
-    fetchApprovedRequests(config, token),
-    fetchCounterpartyCatalog(config, token),
-  ]);
-  const lookup = buildCounterpartyLookup(catalog);
-  const enriched = enrichFixedDepositCounterpartyNames(rows, lookup);
-  return filterLiveApprovedFixedDeposits(enriched, asAtDate);
+
+  // Prefer FD report API (same Portfolio labels as ITMS Fixed Deposit Report screen).
+  let rows = await fetchFixedDepositReport(config, token, asAtDate);
+
+  // Fallback if report endpoint is empty/unavailable: requests + counterparty enrich.
+  if (rows.length === 0) {
+    const [requestRows, catalog] = await Promise.all([
+      fetchApprovedRequests(config, token),
+      fetchCounterpartyCatalog(config, token),
+    ]);
+    rows = enrichFixedDepositCounterpartyNames(requestRows, buildCounterpartyLookup(catalog));
+  }
+
+  return filterLiveApprovedFixedDeposits(rows, asAtDate);
 }
