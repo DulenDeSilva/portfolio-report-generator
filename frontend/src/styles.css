@@ -16,42 +16,67 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
   margin: 0;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--ink);
   background: linear-gradient(160deg, #0f172a 0%, #1e293b 45%, #334155 100%);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .page {
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 32px 20px 48px;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 16px 20px 12px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
 }
 
 .masthead {
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  text-align: left;
   color: #fff;
-  margin-bottom: 24px;
+  margin-bottom: 12px;
+  flex: 0 0 auto;
 }
 
 .masthead h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: 22px;
   letter-spacing: 0.2px;
 }
 
 .masthead p {
-  margin: 6px 0 0;
+  margin: 0;
   color: #cbd5e1;
+  font-size: 14px;
 }
 
 .card {
   background: var(--card);
-  border-radius: 16px;
-  padding: 28px;
+  border-radius: 14px;
+  padding: 24px 28px;
   box-shadow: 0 20px 45px rgba(2, 6, 23, 0.35);
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
 }
 
 .card h2 {
@@ -271,6 +296,10 @@ body {
   margin-top: 24px;
   border-top: 1px solid var(--line);
   padding-top: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .preview-bar {
@@ -293,7 +322,10 @@ body {
 
 .preview-frame {
   width: 100%;
-  height: 75vh;
+  flex: 1 1 auto;
+  min-height: calc(100vh - 220px);
+  min-height: calc(100dvh - 220px);
+  height: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #f1f5f9;
@@ -352,8 +384,9 @@ body {
 .foot {
   text-align: center;
   color: #cbd5e1;
-  margin-top: 22px;
+  margin-top: 10px;
   font-size: 13px;
+  flex: 0 0 auto;
 }
 
 .c2i-pages {
@@ -748,8 +781,27 @@ body {
 }
 
 @media (max-width: 640px) {
+  .page {
+    padding: 10px 10px 8px;
+  }
+
+  .masthead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .masthead h1 {
+    font-size: 18px;
+  }
+
   .card {
-    padding: 20px 16px;
+    padding: 16px 14px;
+    border-radius: 10px;
+  }
+
+  .preview-frame {
+    min-height: 55vh;
   }
 
   .itms-login-grid .btn,
@@ -763,6 +815,24 @@ body {
 
   .actions .btn {
     flex: 1 1 auto;
+  }
+}
+
+@media (min-width: 1200px) {
+  .page {
+    padding: 18px 28px 12px;
+  }
+
+  .card {
+    padding: 28px 36px;
+  }
+
+  .source-cards {
+    grid-template-columns: repeat(2, minmax(0, 480px));
+  }
+
+  .report-picker {
+    max-width: 640px;
   }
 }
 
