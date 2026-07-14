@@ -796,14 +796,31 @@ export function App() {
     </div>
   ) : null;
 
+  const usingItms = reportId === "schedule-c5" && dataSource === "itms";
+  const dataReady = Boolean(inspectResult);
+  const uploadStepDone = usingItms ? dataReady : Boolean(file);
+  const readinessItems = [
+    { label: "Report selected", done: true },
+    {
+      label: usingItms ? "ITMS holdings loaded" : "Master file uploaded",
+      done: dataReady,
+    },
+    {
+      label: "Ready to generate",
+      done: Boolean(canGenerate && canDownload),
+    },
+  ];
+
   return (
-    <div className="page">
-      <header className="masthead">
-        <h1>Portfolio Report Generator</h1>
-        <p>The Mercantile Service Provident Society</p>
+    <div className="page app-shell">
+      <header className="app-header">
+        <div className="app-brand">
+          <h1>Portfolio Report Generator</h1>
+          <p>The Mercantile Service Provident Society</p>
+        </div>
       </header>
 
-      <main className="card">
+      <main className="app-body">
         <nav className="mode-tabs" aria-label="Application mode">
           <button
             type="button"
@@ -822,541 +839,603 @@ export function App() {
         </nav>
 
         {mode === "convert" ? (
-          <ConvertPortfolio
-            onUseForReports={(converted) => {
-              setFile(converted);
-              setMode("reports");
-            }}
-          />
+          <div className="convert-pane panel">
+            <ConvertPortfolio
+              onUseForReports={(converted) => {
+                setFile(converted);
+                setMode("reports");
+              }}
+            />
+          </div>
         ) : (
-          <>
-        <section className="workflow-section">
-          <h3 className="section-title">1. Choose report</h3>
-          <label className="field report-picker grow">
-            <span>Report type</span>
-            <select value={reportId} onChange={(e) => onReportChange(e.target.value as ReportId)}>
-              {REPORTS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="lede muted report-desc">{report.description}</p>
-        </section>
+          <div className="workspace">
+            <div className="setup-pane">
+              <ol className="progress-track" aria-label="Report steps">
+                <li className="progress-item done">
+                  <span className="progress-dot">1</span>
+                  <span>Choose report</span>
+                </li>
+                <li className={`progress-item${uploadStepDone ? " done" : " current"}`}>
+                  <span className="progress-dot">2</span>
+                  <span>{usingItms ? "Load data" : "Upload file"}</span>
+                </li>
+                <li className={`progress-item${canGenerate ? " done" : dataReady ? " current" : ""}`}>
+                  <span className="progress-dot">3</span>
+                  <span>Generate</span>
+                </li>
+              </ol>
 
-        {reportId === "schedule-c5" && (
-          <section className="workflow-section">
-            <h3 className="section-title">2. Choose data source</h3>
-            <div className="source-cards" role="radiogroup" aria-label="Data source">
-              <button
-                type="button"
-                className={`source-card${dataSource === "excel" ? " selected" : ""}`}
-                onClick={() => {
-                  setDataSource("excel");
-                  setInspectResult(null);
-                  setChartSegments([]);
-                  setChartColors({});
-                  setPreview(null);
-                  setPreviewMeta(null);
-                }}
-              >
-                <span className="source-card-title">Master Excel</span>
-                <span className="source-card-desc muted">
-                  Upload the Schedule B Inv Portfolio file (all report types).
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`source-card${dataSource === "itms" ? " selected" : ""}`}
-                onClick={() => {
-                  setDataSource("itms");
-                  setFile(null);
-                  setInspectResult(null);
-                  setChartSegments([]);
-                  setChartColors({});
-                  setFdInstitutionRows([]);
-                  setPreview(null);
-                  setPreviewMeta(null);
-                }}
-              >
-                <span className="source-card-title">ITMS live data</span>
-                <span className="source-card-desc muted">
-                  Load approved fixed deposits from ITMS for this report.
-                </span>
-              </button>
-            </div>
-          </section>
-        )}
-
-        {reportId === "schedule-c5" && dataSource === "itms" ? (
-          <section className="workflow-section itms-panel">
-            <h3 className="section-title">3. Connect to ITMS &amp; load holdings</h3>
-
-            <ol className="itms-steps">
-              <li className={`itms-step${itmsSignedIn ? " done" : " active"}`}>
-                <div className="itms-step-head">
-                  <span className="itms-step-num">1</span>
-                  <div>
-                    <strong>Sign in</strong>
-                    <p className="muted step-hint">Use the same username and password as the ITMS application. Password is not saved.</p>
-                  </div>
+              <section className="panel">
+                <div className="panel-head">
+                  <h3>Report</h3>
                 </div>
-                {itmsSignedIn ? (
-                  <div className="itms-session">
-                    <span className="session-badge">Connected</span>
-                    <span>
-                      Signed in as <strong>{getStoredItmsUsername() ?? "ITMS user"}</strong>
-                    </span>
-                    <button type="button" className="btn ghost small" onClick={signOutItms}>
-                      Sign out
-                    </button>
+                <label className="field grow">
+                  <span>Report type</span>
+                  <select value={reportId} onChange={(e) => onReportChange(e.target.value as ReportId)}>
+                    {REPORTS.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="panel-note muted">{report.description}</p>
+              </section>
+
+              {reportId === "schedule-c5" && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h3>Data source</h3>
                   </div>
-                ) : (
-                  <div className="itms-login-grid">
-                    <label className="field grow">
-                      <span>Username</span>
-                      <input
-                        type="text"
-                        autoComplete="username"
-                        value={itmsUsername}
-                        onChange={(e) => setItmsUsername(e.target.value)}
-                        placeholder="ITMS username"
-                      />
-                    </label>
-                    <label className="field grow">
-                      <span>Password</span>
-                      <input
-                        type="password"
-                        autoComplete="current-password"
-                        value={itmsPassword}
-                        onChange={(e) => setItmsPassword(e.target.value)}
-                        placeholder="ITMS password"
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") void signInToItms();
-                        }}
-                      />
-                    </label>
+                  <div className="source-cards" role="radiogroup" aria-label="Data source">
                     <button
                       type="button"
-                      className="btn"
-                      onClick={() => void signInToItms()}
-                      disabled={itmsSigningIn}
+                      className={`source-card${dataSource === "excel" ? " selected" : ""}`}
+                      onClick={() => {
+                        setDataSource("excel");
+                        setInspectResult(null);
+                        setChartSegments([]);
+                        setChartColors({});
+                        setPreview(null);
+                        setPreviewMeta(null);
+                      }}
                     >
-                      {itmsSigningIn ? "Signing in…" : "Sign in"}
+                      <span className="source-card-title">Master Excel</span>
+                      <span className="source-card-desc muted">
+                        Upload the Schedule B Inv Portfolio file.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`source-card${dataSource === "itms" ? " selected" : ""}`}
+                      onClick={() => {
+                        setDataSource("itms");
+                        setFile(null);
+                        setInspectResult(null);
+                        setChartSegments([]);
+                        setChartColors({});
+                        setFdInstitutionRows([]);
+                        setPreview(null);
+                        setPreviewMeta(null);
+                      }}
+                    >
+                      <span className="source-card-title">ITMS live data</span>
+                      <span className="source-card-desc muted">
+                        Load approved fixed deposits from ITMS.
+                      </span>
                     </button>
                   </div>
-                )}
-              </li>
+                </section>
+              )}
 
-              <li className={`itms-step${itmsSignedIn && !inspectResult ? " active" : ""}${inspectResult ? " done" : ""}${!itmsSignedIn ? " locked" : ""}`}>
-                <div className="itms-step-head">
-                  <span className="itms-step-num">2</span>
-                  <div>
-                    <strong>As-at date &amp; load</strong>
-                    <p className="muted step-hint">
-                      Holdings that were live on this date (started on or before, not yet matured).
-                    </p>
+              {usingItms ? (
+                <section className="panel itms-panel">
+                  <div className="panel-head">
+                    <h3>ITMS connection</h3>
                   </div>
-                </div>
-                <div className="itms-load-row">
-                  <label className="field">
-                    <span>Portfolio as-at date</span>
+
+                  <ol className="itms-steps">
+                    <li className={`itms-step${itmsSignedIn ? " done" : " active"}`}>
+                      <div className="itms-step-head">
+                        <span className="itms-step-num">A</span>
+                        <div>
+                          <strong>Sign in</strong>
+                          <p className="muted step-hint">
+                            Same username and password as ITMS. Password is not saved.
+                          </p>
+                        </div>
+                      </div>
+                      {itmsSignedIn ? (
+                        <div className="itms-session">
+                          <span className="session-badge">Connected</span>
+                          <span>
+                            Signed in as <strong>{getStoredItmsUsername() ?? "ITMS user"}</strong>
+                          </span>
+                          <button type="button" className="btn ghost small" onClick={signOutItms}>
+                            Sign out
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="itms-login-grid">
+                          <label className="field grow">
+                            <span>Username</span>
+                            <input
+                              type="text"
+                              autoComplete="username"
+                              value={itmsUsername}
+                              onChange={(e) => setItmsUsername(e.target.value)}
+                              placeholder="ITMS username"
+                            />
+                          </label>
+                          <label className="field grow">
+                            <span>Password</span>
+                            <input
+                              type="password"
+                              autoComplete="current-password"
+                              value={itmsPassword}
+                              onChange={(e) => setItmsPassword(e.target.value)}
+                              placeholder="ITMS password"
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") void signInToItms();
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => void signInToItms()}
+                            disabled={itmsSigningIn}
+                          >
+                            {itmsSigningIn ? "Signing in…" : "Sign in"}
+                          </button>
+                        </div>
+                      )}
+                    </li>
+
+                    <li
+                      className={`itms-step${itmsSignedIn && !inspectResult ? " active" : ""}${inspectResult ? " done" : ""}${!itmsSignedIn ? " locked" : ""}`}
+                    >
+                      <div className="itms-step-head">
+                        <span className="itms-step-num">B</span>
+                        <div>
+                          <strong>As-at date &amp; load</strong>
+                          <p className="muted step-hint">
+                            Holdings live on this date (started on or before, not yet matured).
+                          </p>
+                        </div>
+                      </div>
+                      <div className="itms-load-row">
+                        <label className="field grow">
+                          <span>Portfolio as-at date</span>
+                          <input
+                            type="date"
+                            value={itmsAsAtDate}
+                            disabled={!itmsSignedIn}
+                            onChange={(e) => {
+                              setItmsAsAtDate(e.target.value);
+                              setInspectResult(null);
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => void loadFromItms()}
+                          disabled={!itmsAsAtDate || !itmsSignedIn || inspecting}
+                        >
+                          {inspecting ? "Loading…" : "Load holdings"}
+                        </button>
+                      </div>
+                    </li>
+                  </ol>
+                </section>
+              ) : (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h3>Master file</h3>
+                    {file ? <span className="chip ok-chip">Ready</span> : <span className="chip">Required</span>}
+                  </div>
+                  <div
+                    className={`dropzone${dragging ? " dragging" : ""}${file ? " has-file" : ""}`}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragging(true);
+                    }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragging(false);
+                      handleFiles(e.dataTransfer.files);
+                    }}
+                    onClick={() => inputRef.current?.click()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        inputRef.current?.click();
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                  >
                     <input
-                      type="date"
-                      value={itmsAsAtDate}
-                      disabled={!itmsSignedIn}
-                      onChange={(e) => {
-                        setItmsAsAtDate(e.target.value);
-                        setInspectResult(null);
-                      }}
+                      ref={inputRef}
+                      type="file"
+                      accept=".xlsx"
+                      hidden
+                      onChange={(e) => handleFiles(e.target.files)}
+                    />
+                    {file ? (
+                      <div className="file-info">
+                        <span className="dz-icon" aria-hidden>
+                          ✓
+                        </span>
+                        <span className="file-name">{file.name}</span>
+                        <span className="muted">
+                          {(file.size / 1024).toFixed(0)} KB — click to replace
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="dz-hint">
+                        <span className="dz-icon" aria-hidden>
+                          ↑
+                        </span>
+                        <strong>Drop master .xlsx here</strong>
+                        <span className="muted">or click to browse your computer</span>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {inspectSummary}
+
+              {report.usesFdRatings && fdInstitutionRows.length > 0 && (
+                <section className="panel ratings-panel">
+                  <div className="panel-head">
+                    <h3>Credit ratings</h3>
+                    <span className="chip">Optional</span>
+                  </div>
+                  <p className="muted ratings-hint">
+                    Pick rating dates and enter each bank&apos;s rating. Not stored — this run only.
+                  </p>
+                  <div className="ratings-periods">
+                    <label className="field">
+                      <span>Rating period 1</span>
+                      <input
+                        type="date"
+                        value={ratingPeriod1Date}
+                        onChange={(e) => setRatingPeriod1Date(e.target.value)}
+                      />
+                      {ratingPeriod1Label ? (
+                        <span className="muted period-preview">Column: {ratingPeriod1Label}</span>
+                      ) : null}
+                    </label>
+                    <label className="field">
+                      <span>Rating period 2</span>
+                      <input
+                        type="date"
+                        value={ratingPeriod2Date}
+                        onChange={(e) => setRatingPeriod2Date(e.target.value)}
+                      />
+                      {ratingPeriod2Label ? (
+                        <span className="muted period-preview">Column: {ratingPeriod2Label}</span>
+                      ) : null}
+                    </label>
+                  </div>
+                  <div className="ratings-table-wrap">
+                    <table className="grid ratings-table">
+                      <thead>
+                        <tr>
+                          <th>Institution</th>
+                          <th className="num">Amount (Rs.)</th>
+                          <th>{ratingPeriod1Label || "Period 1"}</th>
+                          <th>{ratingPeriod2Label || "Period 2"}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {fdInstitutionRows.map((row) => (
+                          <tr key={row.institution}>
+                            <td>{row.institution}</td>
+                            <td className="num">
+                              {Number(row.amount).toLocaleString("en-LK", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                            <td>
+                              <input
+                                className="rating-input"
+                                type="text"
+                                placeholder="e.g. A+"
+                                value={institutionRatings[row.institution]?.period1 ?? ""}
+                                onChange={(e) =>
+                                  setInstitutionRatings((prev) => ({
+                                    ...prev,
+                                    [row.institution]: {
+                                      ...prev[row.institution],
+                                      period1: e.target.value,
+                                      period2: prev[row.institution]?.period2 ?? "",
+                                    },
+                                  }))
+                                }
+                              />
+                            </td>
+                            <td>
+                              <input
+                                className="rating-input"
+                                type="text"
+                                placeholder="e.g. AA-"
+                                value={institutionRatings[row.institution]?.period2 ?? ""}
+                                onChange={(e) =>
+                                  setInstitutionRatings((prev) => ({
+                                    ...prev,
+                                    [row.institution]: {
+                                      period1: prev[row.institution]?.period1 ?? "",
+                                      period2: e.target.value,
+                                    },
+                                  }))
+                                }
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {report.usesInstitutionRatings && institutionRatingRows.length > 0 && (
+                <section className="panel ratings-panel">
+                  <div className="panel-head">
+                    <h3>Credit ratings</h3>
+                    <span className="chip">Optional</span>
+                  </div>
+                  <p className="muted ratings-hint">
+                    Enter each bank&apos;s current rating. Optional — this run only.
+                  </p>
+                  <label className="field">
+                    <span>Agreed rating (target)</span>
+                    <input
+                      type="text"
+                      value={agreedRatingLabel}
+                      onChange={(e) => setAgreedRatingLabel(e.target.value)}
+                      placeholder="A & above"
                     />
                   </label>
+                  <div className="ratings-table-wrap">
+                    <table className="grid ratings-table">
+                      <thead>
+                        <tr>
+                          <th>Institution</th>
+                          <th className="num">Total (Rs.)</th>
+                          <th>Current rating</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {institutionRatingRows.map((row) => (
+                          <tr key={row.institution}>
+                            <td>{row.institution}</td>
+                            <td className="num">
+                              {Number(row.total).toLocaleString("en-LK", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                            <td>
+                              <input
+                                className="rating-input"
+                                type="text"
+                                placeholder="e.g. AA-"
+                                value={institutionCurrentRatings[row.institution] ?? ""}
+                                onChange={(e) =>
+                                  setInstitutionCurrentRatings((prev) => ({
+                                    ...prev,
+                                    [row.institution]: e.target.value,
+                                  }))
+                                }
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {report.usesChartColors && chartSegments.length > 0 && (
+                <section className="panel chart-colors-panel">
+                  <div className="panel-head">
+                    <h3>Chart colours</h3>
+                    <span className="chip">Optional</span>
+                  </div>
+                  <p className="chart-colors-hint muted">
+                    Pick a colour for each chart segment (bar or pie slice).
+                  </p>
+                  <div className="chart-colors-grid">
+                    {chartSegments.map((segment, index) => (
+                      <label key={segment} className="chart-color-row">
+                        <span className="chart-color-label" title={segment}>
+                          {segment}
+                        </span>
+                        <input
+                          type="color"
+                          value={chartColors[segment] ?? defaultChartColorForSegment(reportId, index)}
+                          onChange={(e) =>
+                            setChartColors((prev) => ({ ...prev, [segment]: e.target.value }))
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {status.kind === "error" && <div className="banner error">{status.message}</div>}
+              {status.kind === "loading" && <div className="banner info">{status.message}</div>}
+              {status.kind === "ready" && status.message && (
+                <div className="banner ok">{status.message}</div>
+              )}
+
+              {previewSummary}
+
+              {previewUrl && (
+                <section className="pdf-preview panel">
+                  <div className="preview-bar">
+                    <span className="muted">Preview — {report.label}</span>
+                    <div className="preview-actions">
+                      <button className="btn ghost small" onClick={() => runDownload("pdf")}>
+                        Download PDF
+                      </button>
+                      <button className="btn ghost small" onClick={() => runDownload("xlsx")}>
+                        Download Excel
+                      </button>
+                    </div>
+                  </div>
+                  <iframe className="preview-frame" title="Report preview" src={previewUrl} />
+                </section>
+              )}
+            </div>
+
+            <aside className="action-pane">
+              <div className="action-card">
+                <h3>Generate</h3>
+                <p className="muted action-lede">
+                  {!canGenerate
+                    ? usingItms
+                      ? "Sign in and load holdings to unlock preview and download."
+                      : "Upload a master Excel file to unlock preview and download."
+                    : canDownload
+                      ? "Portfolio looks good. Preview or download below."
+                      : "File loaded, but totals do not reconcile — fix before download."}
+                </p>
+
+                <ul className="ready-list">
+                  {readinessItems.map((item) => (
+                    <li key={item.label} className={item.done ? "ready-done" : ""}>
+                      <span className="ready-mark" aria-hidden>
+                        {item.done ? "✓" : "○"}
+                      </span>
+                      {item.label}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="action-fields">
+                  {report.usesYearPicker && (
+                    <label className="field grow">
+                      <span>Year</span>
+                      <input
+                        type="number"
+                        min={2000}
+                        max={2100}
+                        value={maturityYear}
+                        onChange={(e) => setMaturityYear(Number(e.target.value) || 2026)}
+                      />
+                    </label>
+                  )}
+                  {report.usesMaturityPeriod && (
+                    <label className="field grow">
+                      <span>Month</span>
+                      <select
+                        value={maturityMonth}
+                        onChange={(e) => setMaturityMonth(Number(e.target.value))}
+                      >
+                        {MONTH_OPTIONS.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {report.usesScheduleNumber && (
+                    <label className="field grow">
+                      <span>Schedule number</span>
+                      <input
+                        type="text"
+                        value={scheduleLabel}
+                        onChange={(e) => setScheduleLabel(e.target.value)}
+                        placeholder={report.defaultSchedule || "e.g. Schedule - C (3)"}
+                      />
+                    </label>
+                  )}
+                  {report.usesPageNumber && (
+                    <label className="field grow">
+                      <span>Page number</span>
+                      <input
+                        type="number"
+                        min={1}
+                        value={pageNumber}
+                        onChange={(e) => setPageNumber(Number(e.target.value) || 1)}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <div className="action-buttons">
                   <button
-                    type="button"
-                    className="btn"
-                    onClick={() => void loadFromItms()}
-                    disabled={!itmsAsAtDate || !itmsSignedIn || inspecting}
+                    className="btn btn-block"
+                    disabled={!canGenerate || previewing}
+                    onClick={runPreview}
                   >
-                    {inspecting ? "Loading…" : "Load holdings"}
+                    {previewing ? "Generating…" : "Preview report"}
+                  </button>
+                  <button
+                    className="btn ghost btn-block"
+                    disabled={!canDownload || busyFormat !== null}
+                    onClick={() => runDownload("pdf")}
+                    title={
+                      !canDownload
+                        ? "Fix portfolio parsing/reconciliation before download"
+                        : undefined
+                    }
+                  >
+                    {busyFormat === "pdf" ? "Generating…" : "Download PDF"}
+                  </button>
+                  <button
+                    className="btn ghost btn-block"
+                    disabled={!canDownload || busyFormat !== null}
+                    onClick={() => runDownload("xlsx")}
+                    title={
+                      !canDownload
+                        ? "Fix portfolio parsing/reconciliation before download"
+                        : undefined
+                    }
+                  >
+                    {busyFormat === "xlsx" ? "Generating…" : "Download Excel"}
                   </button>
                 </div>
-              </li>
 
-              <li className={`itms-step${inspectResult ? " done active" : " locked"}`}>
-                <div className="itms-step-head">
-                  <span className="itms-step-num">3</span>
-                  <div>
-                    <strong>Review &amp; generate</strong>
-                    <p className="muted step-hint">
-                      Optional ratings and chart colours below, then Preview or Download.
-                    </p>
+                {report.usesMaturityPeriod && (
+                  <div className="action-extra">
+                    <span className="muted action-hint">All months in {maturityYear}</span>
+                    <div className="action-buttons tight">
+                      <button
+                        className="btn ghost small"
+                        disabled={!canDownload || busyAllMonths !== null}
+                        onClick={() => runDownloadAllMonths("pdf")}
+                      >
+                        {busyAllMonths === "pdf" ? "Generating…" : "All months PDF"}
+                      </button>
+                      <button
+                        className="btn ghost small"
+                        disabled={!canDownload || busyAllMonths !== null}
+                        onClick={() => runDownloadAllMonths("xlsx")}
+                      >
+                        {busyAllMonths === "xlsx" ? "Generating…" : "All months Excel"}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </li>
-            </ol>
-          </section>
-        ) : (
-          <section className="workflow-section">
-            {reportId !== "schedule-c5" && (
-              <h3 className="section-title">2. Upload master file</h3>
-            )}
-            {reportId === "schedule-c5" && dataSource === "excel" && (
-              <h3 className="section-title">3. Upload master file</h3>
-            )}
-        <div
-          className={`dropzone${dragging ? " dragging" : ""}${file ? " has-file" : ""}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            handleFiles(e.dataTransfer.files);
-          }}
-          onClick={() => inputRef.current?.click()}
-          role="button"
-          tabIndex={0}
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".xlsx"
-            hidden
-            onChange={(e) => handleFiles(e.target.files)}
-          />
-          {file ? (
-            <div className="file-info">
-              <span className="file-name">{file.name}</span>
-              <span className="muted">{(file.size / 1024).toFixed(0)} KB — click to replace</span>
-            </div>
-          ) : (
-            <div className="dz-hint">
-              <strong>Drop the master .xlsx here</strong>
-              <span className="muted">or click to browse</span>
-            </div>
-          )}
-        </div>
-          </section>
-        )}
-
-        {inspectSummary}
-
-        {report.usesFdRatings && fdInstitutionRows.length > 0 && (
-          <section className="ratings-panel">
-            <h3>Credit ratings</h3>
-            <p className="muted ratings-hint">
-              Pick the rating as-at dates and enter each bank&apos;s rating. Ratings are optional
-              and are not stored — they apply only to this generation.
-            </p>
-            <div className="ratings-periods">
-              <label className="field">
-                <span>Rating period 1</span>
-                <input
-                  type="date"
-                  value={ratingPeriod1Date}
-                  onChange={(e) => setRatingPeriod1Date(e.target.value)}
-                />
-                {ratingPeriod1Label ? (
-                  <span className="muted period-preview">Column: {ratingPeriod1Label}</span>
-                ) : null}
-              </label>
-              <label className="field">
-                <span>Rating period 2</span>
-                <input
-                  type="date"
-                  value={ratingPeriod2Date}
-                  onChange={(e) => setRatingPeriod2Date(e.target.value)}
-                />
-                {ratingPeriod2Label ? (
-                  <span className="muted period-preview">Column: {ratingPeriod2Label}</span>
-                ) : null}
-              </label>
-            </div>
-            <div className="ratings-table-wrap">
-              <table className="grid ratings-table">
-                <thead>
-                  <tr>
-                    <th>Institution</th>
-                    <th className="num">Amount (Rs.)</th>
-                    <th>{ratingPeriod1Label || "Period 1"}</th>
-                    <th>{ratingPeriod2Label || "Period 2"}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fdInstitutionRows.map((row) => (
-                    <tr key={row.institution}>
-                      <td>{row.institution}</td>
-                      <td className="num">
-                        {Number(row.amount).toLocaleString("en-LK", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </td>
-                      <td>
-                        <input
-                          className="rating-input"
-                          type="text"
-                          placeholder="e.g. A+"
-                          value={institutionRatings[row.institution]?.period1 ?? ""}
-                          onChange={(e) =>
-                            setInstitutionRatings((prev) => ({
-                              ...prev,
-                              [row.institution]: {
-                                ...prev[row.institution],
-                                period1: e.target.value,
-                                period2: prev[row.institution]?.period2 ?? "",
-                              },
-                            }))
-                          }
-                        />
-                      </td>
-                      <td>
-                        <input
-                          className="rating-input"
-                          type="text"
-                          placeholder="e.g. AA-"
-                          value={institutionRatings[row.institution]?.period2 ?? ""}
-                          onChange={(e) =>
-                            setInstitutionRatings((prev) => ({
-                              ...prev,
-                              [row.institution]: {
-                                period1: prev[row.institution]?.period1 ?? "",
-                                period2: e.target.value,
-                              },
-                            }))
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {report.usesInstitutionRatings && institutionRatingRows.length > 0 && (
-          <section className="ratings-panel">
-            <h3>Credit ratings</h3>
-            <p className="muted ratings-hint">
-              Enter each bank&apos;s current rating. Ratings are optional and apply only to this
-              generation.
-            </p>
-            <label className="field">
-              <span>Agreed rating (target)</span>
-              <input
-                type="text"
-                value={agreedRatingLabel}
-                onChange={(e) => setAgreedRatingLabel(e.target.value)}
-                placeholder="A & above"
-              />
-            </label>
-            <div className="ratings-table-wrap">
-              <table className="grid ratings-table">
-                <thead>
-                  <tr>
-                    <th>Institution</th>
-                    <th className="num">Total (Rs.)</th>
-                    <th>Current rating</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {institutionRatingRows.map((row) => (
-                    <tr key={row.institution}>
-                      <td>{row.institution}</td>
-                      <td className="num">
-                        {Number(row.total).toLocaleString("en-LK", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </td>
-                      <td>
-                        <input
-                          className="rating-input"
-                          type="text"
-                          placeholder="e.g. AA-"
-                          value={institutionCurrentRatings[row.institution] ?? ""}
-                          onChange={(e) =>
-                            setInstitutionCurrentRatings((prev) => ({
-                              ...prev,
-                              [row.institution]: e.target.value,
-                            }))
-                          }
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
-
-        {report.usesChartColors && chartSegments.length > 0 && (
-          <section className="chart-colors-panel">
-            <h3>Chart colours</h3>
-            <p className="chart-colors-hint muted">
-              Pick a colour for each chart segment (bar or pie slice).
-            </p>
-            <div className="chart-colors-grid">
-              {chartSegments.map((segment, index) => (
-                <label key={segment} className="chart-color-row">
-                  <span className="chart-color-label" title={segment}>
-                    {segment}
-                  </span>
-                  <input
-                    type="color"
-                    value={chartColors[segment] ?? defaultChartColorForSegment(reportId, index)}
-                    onChange={(e) =>
-                      setChartColors((prev) => ({ ...prev, [segment]: e.target.value }))
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section className="workflow-section generate-section">
-          <h3 className="section-title">
-            {reportId === "schedule-c5" ? "4. Generate" : "3. Generate"}
-          </h3>
-          <p className="muted section-hint">
-            {!canGenerate
-              ? dataSource === "itms" && reportId === "schedule-c5"
-                ? "Sign in and load holdings before preview or download."
-                : "Upload a master Excel file before preview or download."
-              : "Optional ratings and colours above apply only to this run."}
-          </p>
-        <div className="controls">
-          {report.usesYearPicker && (
-            <label className="field">
-              <span>Year</span>
-              <input
-                type="number"
-                min={2000}
-                max={2100}
-                value={maturityYear}
-                onChange={(e) => setMaturityYear(Number(e.target.value) || 2026)}
-              />
-            </label>
-          )}
-          {report.usesMaturityPeriod && (
-            <label className="field">
-              <span>Month</span>
-              <select
-                value={maturityMonth}
-                onChange={(e) => setMaturityMonth(Number(e.target.value))}
-              >
-                {MONTH_OPTIONS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {report.usesScheduleNumber && (
-            <label className="field">
-              <span>Schedule number</span>
-              <input
-                type="text"
-                value={scheduleLabel}
-                onChange={(e) => setScheduleLabel(e.target.value)}
-                placeholder={report.defaultSchedule || "e.g. Schedule - C (3)"}
-              />
-            </label>
-          )}
-
-          {report.usesPageNumber && (
-            <label className="field">
-              <span>Page number</span>
-              <input
-                type="number"
-                min={1}
-                value={pageNumber}
-                onChange={(e) => setPageNumber(Number(e.target.value) || 1)}
-              />
-            </label>
-          )}
-
-          <div className="actions">
-            <button className="btn ghost" disabled={!canGenerate || previewing} onClick={runPreview}>
-              {previewing ? "Generating…" : "Preview"}
-            </button>
-            <button
-              className="btn"
-              disabled={!canDownload || busyFormat !== null}
-              onClick={() => runDownload("pdf")}
-              title={!canDownload ? "Fix portfolio parsing/reconciliation before download" : undefined}
-            >
-              {busyFormat === "pdf" ? "Generating…" : "Download PDF"}
-            </button>
-            <button
-              className="btn"
-              disabled={!canDownload || busyFormat !== null}
-              onClick={() => runDownload("xlsx")}
-              title={!canDownload ? "Fix portfolio parsing/reconciliation before download" : undefined}
-            >
-              {busyFormat === "xlsx" ? "Generating…" : "Download Excel"}
-            </button>
-          </div>
-
-          {report.usesMaturityPeriod && (
-            <div className="actions secondary-actions">
-              <span className="muted action-hint">All months in {maturityYear}:</span>
-              <button
-                className="btn ghost"
-                disabled={!canDownload || busyAllMonths !== null}
-                onClick={() => runDownloadAllMonths("pdf")}
-              >
-                {busyAllMonths === "pdf" ? "Generating…" : "All months PDF"}
-              </button>
-              <button
-                className="btn ghost"
-                disabled={!canDownload || busyAllMonths !== null}
-                onClick={() => runDownloadAllMonths("xlsx")}
-              >
-                {busyAllMonths === "xlsx" ? "Generating…" : "All months Excel"}
-              </button>
-            </div>
-          )}
-        </div>
-        </section>
-
-        {previewSummary}
-
-        {status.kind === "error" && <div className="banner error">{status.message}</div>}
-        {status.kind === "loading" && <div className="banner info">{status.message}</div>}
-        {status.kind === "ready" && status.message && (
-          <div className="banner ok">{status.message}</div>
-        )}
-
-        {previewUrl && (
-          <section className="pdf-preview">
-            <div className="preview-bar">
-              <span className="muted">Preview — {report.label}</span>
-              <div className="preview-actions">
-                <button className="btn ghost small" onClick={() => runDownload("pdf")}>
-                  Download PDF
-                </button>
-                <button className="btn ghost small" onClick={() => runDownload("xlsx")}>
-                  Download Excel
-                </button>
+                )}
               </div>
-            </div>
-            <iframe className="preview-frame" title="Report preview" src={previewUrl} />
-          </section>
-        )}
-          </>
+            </aside>
+          </div>
         )}
       </main>
 
-      <footer className="foot muted">Runs offline · no data is stored on the server.</footer>
+      <footer className="app-footer">Runs offline · no data is stored on the server.</footer>
     </div>
   );
 }
