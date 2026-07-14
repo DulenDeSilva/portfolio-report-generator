@@ -512,7 +512,7 @@ async function postScheduleC5Itms(
   pageNumber: number,
   scheduleLabel: string,
   options?: ReportGenerateOptions,
-  format?: ReportFormat,
+  query?: { format?: ReportFormat; preview?: boolean },
 ): Promise<Response> {
   const body: Record<string, unknown> = {
     asAtDate,
@@ -528,7 +528,12 @@ async function postScheduleC5Itms(
     body.chartColors = options.chartColors;
   }
 
-  const url = format ? `${path}?format=${format}` : path;
+  const params = new URLSearchParams();
+  if (query?.format) params.set("format", query.format);
+  if (query?.preview) params.set("preview", "true");
+  const qs = params.toString();
+  const url = qs ? `${path}?${qs}` : path;
+
   return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -564,14 +569,13 @@ export async function generateScheduleC5FromItms(
   options?: ReportGenerateOptions,
   preview = false,
 ): Promise<{ blob: Blob; filename: string }> {
-  const previewQ = preview ? "&preview=true" : "";
   const res = await postScheduleC5Itms(
-    `/api/reports/schedule-c5/itms${previewQ}`,
+    "/api/reports/schedule-c5/itms",
     asAtDate,
     pageNumber,
     scheduleLabel,
     options,
-    format,
+    { format, preview },
   );
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));

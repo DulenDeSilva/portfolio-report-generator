@@ -188,9 +188,24 @@ export function App() {
     setPreview(null);
     setPreviewMeta(null);
     setStatus({ kind: "idle" });
-  }, [file, pageNumber, scheduleLabel, chartColors, reportId, maturityYear, maturityMonth, ratingPeriod1Date, ratingPeriod2Date, setPreview]);
+  }, [
+    file,
+    pageNumber,
+    scheduleLabel,
+    chartColors,
+    reportId,
+    maturityYear,
+    maturityMonth,
+    ratingPeriod1Date,
+    ratingPeriod2Date,
+    dataSource,
+    itmsAsAtDate,
+    setPreview,
+  ]);
 
   useEffect(() => {
+    // Excel path only — ITMS Schedule C5 sets chart segments after Load from ITMS.
+    if (dataSource === "itms") return;
     if (!file || !inspectResult || !report.usesChartColors) {
       setChartSegments([]);
       return;
@@ -218,7 +233,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [file, inspectResult, report, reportId, pageNumber, scheduleLabel, reportYearOptions]);
+  }, [file, inspectResult, report, reportId, pageNumber, scheduleLabel, reportYearOptions, dataSource]);
 
   useEffect(() => {
     if (!file || reportId !== "institution-rating" || !inspectResult) {
@@ -336,9 +351,33 @@ export function App() {
           }
           return next;
         });
+        // Same chart-colour pickers as Excel C5 — one colour per institution pie slice.
+        if (meta.chartSegments?.length) {
+          const segments = meta.chartSegments;
+          setChartSegments(segments);
+          setChartColors((prev) => {
+            const next: ChartColorMap = {};
+            segments.forEach((label, i) => {
+              next[label] = prev[label] ?? defaultChartColorForSegment("schedule-c5", i);
+            });
+            return next;
+          });
+        } else {
+          setChartSegments(names);
+          setChartColors((prev) => {
+            const next: ChartColorMap = {};
+            names.forEach((label, i) => {
+              next[label] = prev[label] ?? defaultChartColorForSegment("schedule-c5", i);
+            });
+            return next;
+          });
+        }
       })
       .catch(() => {
-        if (!cancelled) setFdInstitutionRows([]);
+        if (!cancelled) {
+          setFdInstitutionRows([]);
+          setChartSegments([]);
+        }
       });
     return () => {
       cancelled = true;
@@ -758,6 +797,10 @@ export function App() {
                   onChange={() => {
                     setDataSource("excel");
                     setInspectResult(null);
+                    setChartSegments([]);
+                    setChartColors({});
+                    setPreview(null);
+                    setPreviewMeta(null);
                   }}
                 />
                 Master Excel file
@@ -771,6 +814,11 @@ export function App() {
                     setDataSource("itms");
                     setFile(null);
                     setInspectResult(null);
+                    setChartSegments([]);
+                    setChartColors({});
+                    setFdInstitutionRows([]);
+                    setPreview(null);
+                    setPreviewMeta(null);
                   }}
                 />
                 ITMS (approved fixed deposits)
