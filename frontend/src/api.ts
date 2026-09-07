@@ -217,6 +217,38 @@ export interface ReportMeta {
 
 export type ChartColorMap = Record<string, string>;
 
+/** Reserved keys for customisable bar-chart plot frame (ignored as segments). */
+export const PLOT_BG_KEYS = {
+  outer: "__plotOuter",
+  top: "__plotTop",
+  bottom: "__plotBottom",
+  border: "__plotBorder",
+} as const;
+
+export const DEFAULT_PLOT_BACKGROUND = {
+  outer: "#DCE6F1",
+  top: "#F4C4A0",
+  bottom: "#FFF8DC",
+  border: "#C00000",
+} as const;
+
+export const PLOT_BG_LABELS: Array<{ key: (typeof PLOT_BG_KEYS)[keyof typeof PLOT_BG_KEYS]; label: string }> = [
+  { key: PLOT_BG_KEYS.outer, label: "Outer background" },
+  { key: PLOT_BG_KEYS.top, label: "Plot top (gradient)" },
+  { key: PLOT_BG_KEYS.bottom, label: "Plot bottom (gradient)" },
+  { key: PLOT_BG_KEYS.border, label: "Plot border" },
+];
+
+export function withDefaultPlotBackground(colors: ChartColorMap = {}): ChartColorMap {
+  return {
+    [PLOT_BG_KEYS.outer]: colors[PLOT_BG_KEYS.outer] ?? DEFAULT_PLOT_BACKGROUND.outer,
+    [PLOT_BG_KEYS.top]: colors[PLOT_BG_KEYS.top] ?? DEFAULT_PLOT_BACKGROUND.top,
+    [PLOT_BG_KEYS.bottom]: colors[PLOT_BG_KEYS.bottom] ?? DEFAULT_PLOT_BACKGROUND.bottom,
+    [PLOT_BG_KEYS.border]: colors[PLOT_BG_KEYS.border] ?? DEFAULT_PLOT_BACKGROUND.border,
+    ...colors,
+  };
+}
+
 /** Default palette for pie/bar chart segments (matches backend CHART_COLORS). */
 export const CHART_COLOR_DEFAULTS = [
   "#4472C4",
@@ -239,8 +271,10 @@ export function defaultChartColorForSegment(reportId: ReportId, index: number): 
 }
 
 export function buildDefaultChartColors(segments: string[], reportId: ReportId): ChartColorMap {
-  return Object.fromEntries(
-    segments.map((label, i) => [label, defaultChartColorForSegment(reportId, i)]),
+  return withDefaultPlotBackground(
+    Object.fromEntries(
+      segments.map((label, i) => [label, defaultChartColorForSegment(reportId, i)]),
+    ),
   );
 }
 

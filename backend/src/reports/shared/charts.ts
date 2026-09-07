@@ -8,6 +8,61 @@ export interface ChartSlice {
   color: string;
 }
 
+/** Reserved chartColors keys for the shared bar-plot frame (not segment colours). */
+export const PLOT_BG_KEYS = {
+  outer: "__plotOuter",
+  top: "__plotTop",
+  bottom: "__plotBottom",
+  border: "__plotBorder",
+} as const;
+
+/** Peach→cream plot fill with red border — default board bar-chart frame. */
+export interface BarPlotBackgroundStyle {
+  outerBg: string;
+  topColor: string;
+  bottomColor: string;
+  borderColor: string;
+  borderWidth: number;
+  gridColor: string;
+}
+
+export const DEFAULT_BAR_PLOT_BACKGROUND: BarPlotBackgroundStyle = {
+  outerBg: "#DCE6F1",
+  topColor: "#F4C4A0",
+  bottomColor: "#FFF8DC",
+  borderColor: "#C00000",
+  borderWidth: 2,
+  gridColor: "#FFFFFF",
+};
+
+export function isPlotBackgroundKey(key: string): boolean {
+  return key.startsWith("__plot");
+}
+
+export function normalizeChartColor(color: string): string {
+  const t = color.trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(t)) return t;
+  if (/^[0-9A-Fa-f]{6}$/.test(t)) return `#${t}`;
+  return t;
+}
+
+/** Merge defaults + optional overrides + reserved keys from chartColors. */
+export function resolveBarPlotBackground(
+  colors?: ChartColorMap,
+  override?: Partial<BarPlotBackgroundStyle>,
+): BarPlotBackgroundStyle {
+  const fromColors: Partial<BarPlotBackgroundStyle> = {};
+  if (colors?.[PLOT_BG_KEYS.outer]) fromColors.outerBg = normalizeChartColor(colors[PLOT_BG_KEYS.outer]);
+  if (colors?.[PLOT_BG_KEYS.top]) fromColors.topColor = normalizeChartColor(colors[PLOT_BG_KEYS.top]);
+  if (colors?.[PLOT_BG_KEYS.bottom]) fromColors.bottomColor = normalizeChartColor(colors[PLOT_BG_KEYS.bottom]);
+  if (colors?.[PLOT_BG_KEYS.border]) fromColors.borderColor = normalizeChartColor(colors[PLOT_BG_KEYS.border]);
+  return {
+    ...DEFAULT_BAR_PLOT_BACKGROUND,
+    ...fromColors,
+    ...override,
+  };
+}
+
 /** Excel-style palette used in the reference colour schedules. */
 export const CHART_COLORS = [
   "#4472C4",
@@ -22,18 +77,14 @@ export const CHART_COLORS = [
   "#997300",
 ];
 
-export function normalizeChartColor(color: string): string {
-  const t = color.trim();
-  if (/^#[0-9A-Fa-f]{6}$/.test(t)) return t;
-  if (/^[0-9A-Fa-f]{6}$/.test(t)) return `#${t}`;
-  return t;
-}
-
 export function colorForChartSegment(
   index: number,
   label: string,
   colors?: ChartColorMap,
 ): string {
+  if (isPlotBackgroundKey(label)) {
+    return CHART_COLORS[index % CHART_COLORS.length];
+  }
   const custom = colors?.[label];
   if (custom) return normalizeChartColor(custom);
   return CHART_COLORS[index % CHART_COLORS.length];

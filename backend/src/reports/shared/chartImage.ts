@@ -1,5 +1,11 @@
 import { createCanvas } from "@napi-rs/canvas";
-import { CHART_COLORS, type ChartColorMap, colorForChartSegment } from "./charts.js";
+import {
+  CHART_COLORS,
+  type ChartColorMap,
+  type BarPlotBackgroundStyle,
+  colorForChartSegment,
+  resolveBarPlotBackground,
+} from "./charts.js";
 
 const PCT = new Intl.NumberFormat("en-US", {
   style: "percent",
@@ -14,6 +20,33 @@ export interface ChartDatum {
 
 export interface ChartColorOpts {
   colors?: ChartColorMap;
+  /** Optional override for the shared bar-plot frame colours. */
+  plotBackground?: Partial<BarPlotBackgroundStyle>;
+}
+
+type CanvasCtx = ReturnType<ReturnType<typeof createCanvas>["getContext"]>;
+
+/** Outer canvas fill + peach→cream plot area with border (customisable). */
+function paintBarChartFrame(
+  ctx: CanvasCtx,
+  width: number,
+  height: number,
+  plot: { x: number; y: number; w: number; h: number },
+  colors?: ChartColorMap,
+  override?: Partial<BarPlotBackgroundStyle>,
+): BarPlotBackgroundStyle {
+  const bg = resolveBarPlotBackground(colors, override);
+  ctx.fillStyle = bg.outerBg;
+  ctx.fillRect(0, 0, width, height);
+  const plotGrad = ctx.createLinearGradient(plot.x, plot.y, plot.x, plot.y + plot.h);
+  plotGrad.addColorStop(0, bg.topColor);
+  plotGrad.addColorStop(1, bg.bottomColor);
+  ctx.fillStyle = plotGrad;
+  ctx.fillRect(plot.x, plot.y, plot.w, plot.h);
+  ctx.strokeStyle = bg.borderColor;
+  ctx.lineWidth = bg.borderWidth;
+  ctx.strokeRect(plot.x, plot.y, plot.w, plot.h);
+  return bg;
 }
 
 /** Render upscaled for a crisp embedded image. */
@@ -96,23 +129,33 @@ export function barChartPng(
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
 
   let top = 8;
-  if (opts.title) {
-    ctx.fillStyle = "#000000";
-    ctx.font = "bold 13px Arial";
-    ctx.textBaseline = "top";
-    ctx.fillText(opts.title, 8, top);
-    top += 22;
-  }
-
+  if (opts.title) top += 22;
   const padL = 8;
   const padR = 8;
   const axisY = height - 28;
   const plotTop = top + 6;
   const plotH = axisY - plotTop;
+  const plotX = padL;
+  const plotW = width - padL - padR;
+  paintBarChartFrame(
+    ctx,
+    width,
+    height,
+    { x: plotX, y: plotTop, w: plotW, h: plotH },
+    opts.colors,
+    opts.plotBackground,
+  );
+
+  if (opts.title) {
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 13px Arial";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(opts.title, 8, 8);
+  }
+
   const max = Math.max(...data.map((d) => d.value), 1);
   const n = data.length || 1;
   const gap = 10;
@@ -154,8 +197,6 @@ export function portfolioBarChartPng(
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
 
   const marginL = 52;
   const marginR = 16;
@@ -165,6 +206,14 @@ export function portfolioBarChartPng(
   const plotH = height - marginT - marginB;
   const plotX = marginL;
   const plotY = marginT;
+  const bg = paintBarChartFrame(
+    ctx,
+    width,
+    height,
+    { x: plotX, y: plotY, w: plotW, h: plotH },
+    opts.colors,
+    opts.plotBackground,
+  );
 
   ctx.fillStyle = "#000000";
   ctx.font = "bold 12px Arial";
@@ -172,19 +221,13 @@ export function portfolioBarChartPng(
   ctx.textBaseline = "top";
   ctx.fillText(title, width / 2, 8);
 
-  ctx.fillStyle = "#DCE6F1";
-  ctx.fillRect(plotX, plotY, plotW, plotH);
-  ctx.strokeStyle = "#C00000";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(plotX, plotY, plotW, plotH);
-
   const maxB = Math.max(...data.map((d) => d.value), 0.1);
   const yMax = Math.max(2, Math.ceil(maxB / 2) * 2);
   const n = data.length || 1;
   const gap = 12;
   const barW = (plotW - gap * (n + 1)) / n;
 
-  ctx.strokeStyle = "#BFBFBF";
+  ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 0.5;
   ctx.font = "9px Arial";
   ctx.fillStyle = "#000000";
@@ -268,8 +311,6 @@ export function maturityMonthBarChartPng(
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
-  ctx.fillStyle = "#FCE4D6";
-  ctx.fillRect(0, 0, width, height);
 
   const marginL = 72;
   const marginR = 16;
@@ -279,6 +320,14 @@ export function maturityMonthBarChartPng(
   const plotH = height - marginT - marginB;
   const plotX = marginL;
   const plotY = marginT;
+  const bg = paintBarChartFrame(
+    ctx,
+    width,
+    height,
+    { x: plotX, y: plotY, w: plotW, h: plotH },
+    opts.colors,
+    opts.plotBackground,
+  );
 
   const title = `Investment Maturities in ${year}`;
   ctx.fillStyle = "#000000";
@@ -287,20 +336,13 @@ export function maturityMonthBarChartPng(
   ctx.textBaseline = "top";
   ctx.fillText(title, width / 2, 8);
 
-  ctx.fillStyle = "#FBE4D5";
-  ctx.fillRect(plotX, plotY, plotW, plotH);
-  ctx.strokeStyle = "#C00000";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(plotX - 2, plotY - 2, plotW + 4, plotH + 4);
-  ctx.strokeRect(plotX, plotY, plotW, plotH);
-
   const maxVal = Math.max(...months.map((m) => m.total), 1);
   const yMax = Math.max(100_000_000, Math.ceil(maxVal / 100_000_000) * 100_000_000);
   const n = months.length || 1;
   const gap = 14;
   const barW = (plotW - gap * (n + 1)) / n;
 
-  ctx.strokeStyle = "#FFFFFF";
+  ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 1;
   ctx.font = "9px Times New Roman";
   ctx.fillStyle = "#000000";
@@ -380,8 +422,6 @@ export function periodWiseMaturityBarChartPng(
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
-  ctx.fillStyle = "#DCE6F1";
-  ctx.fillRect(0, 0, width, height);
 
   const marginL = 72;
   const marginR = 16;
@@ -391,6 +431,14 @@ export function periodWiseMaturityBarChartPng(
   const plotH = height - marginT - marginB;
   const plotX = marginL;
   const plotY = marginT;
+  const bg = paintBarChartFrame(
+    ctx,
+    width,
+    height,
+    { x: plotX, y: plotY, w: plotW, h: plotH },
+    opts.colors,
+    opts.plotBackground,
+  );
 
   ctx.fillStyle = "#000000";
   ctx.font = "bold 12px Times New Roman";
@@ -398,22 +446,13 @@ export function periodWiseMaturityBarChartPng(
   ctx.textBaseline = "top";
   ctx.fillText("Total Maturities - Period wise", width / 2, 8);
 
-  const plotGrad = ctx.createLinearGradient(plotX, plotY, plotX, plotY + plotH);
-  plotGrad.addColorStop(0, "#F4C4A0");
-  plotGrad.addColorStop(1, "#FFF8DC");
-  ctx.fillStyle = plotGrad;
-  ctx.fillRect(plotX, plotY, plotW, plotH);
-  ctx.strokeStyle = "#C00000";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(plotX, plotY, plotW, plotH);
-
   const maxVal = Math.max(...years.map((y) => y.total), 1);
   const yMax = Math.max(1_000_000_000, Math.ceil(maxVal / 1_000_000_000) * 1_000_000_000);
   const n = years.length || 1;
   const gap = Math.max(6, Math.min(14, Math.floor(plotW / (n * 8))));
   const barW = (plotW - gap * (n + 1)) / n;
 
-  ctx.strokeStyle = "#FFFFFF";
+  ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 1;
   ctx.font = "9px Times New Roman";
   ctx.fillStyle = "#000000";
@@ -494,8 +533,6 @@ export function debentureMaturitiesBarChartPng(
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
 
   const marginL = 78;
   const marginR = 20;
@@ -505,6 +542,14 @@ export function debentureMaturitiesBarChartPng(
   const plotH = height - marginT - marginB;
   const plotX = marginL;
   const plotY = marginT;
+  const bg = paintBarChartFrame(
+    ctx,
+    width,
+    height,
+    { x: plotX, y: plotY, w: plotW, h: plotH },
+    opts.colors,
+    opts.plotBackground,
+  );
 
   ctx.fillStyle = "#000000";
   ctx.font = "bold 13px Arial";
@@ -512,19 +557,13 @@ export function debentureMaturitiesBarChartPng(
   ctx.textBaseline = "top";
   ctx.fillText("Debenture Maturities", width / 2, 10);
 
-  ctx.fillStyle = "#E8EEF4";
-  ctx.fillRect(plotX, plotY, plotW, plotH);
-  ctx.strokeStyle = "#7A7A7A";
-  ctx.lineWidth = 1;
-  ctx.strokeRect(plotX, plotY, plotW, plotH);
-
   const maxVal = Math.max(...years.map((y) => y.total), 1);
   const yMax = niceMoneyAxisMax(maxVal);
   const n = years.length || 1;
   const gap = Math.max(16, Math.min(28, Math.floor(plotW / (n * 5))));
   const barW = Math.max(48, (plotW - gap * (n + 1)) / n);
 
-  ctx.strokeStyle = "#D0D0D0";
+  ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 1;
   ctx.font = "9px Arial";
   ctx.fillStyle = "#333333";

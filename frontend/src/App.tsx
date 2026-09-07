@@ -32,6 +32,8 @@ import {
   previewReportPdf,
   formatRatingPeriodLabel,
   defaultChartColorForSegment,
+  PLOT_BG_LABELS,
+  withDefaultPlotBackground,
   yearFromAsAtLabel,
   type ChartColorMap,
 } from "./api.js";
@@ -148,7 +150,7 @@ export function App() {
   const reportGenerateOptions = useMemo((): ReportGenerateOptions | undefined => {
     const opts: ReportGenerateOptions = { ...(reportYearOptions ?? {}) };
     if (report.usesChartColors && Object.keys(chartColors).length > 0) {
-      opts.chartColors = chartColors;
+      opts.chartColors = withDefaultPlotBackground(chartColors);
     }
     if (report.usesFdRatings) {
       opts.ratingPeriod1 = ratingPeriod1Label;
@@ -232,7 +234,7 @@ export function App() {
           segments.forEach((label, i) => {
             next[label] = prev[label] ?? defaultChartColorForSegment(reportId, i);
           });
-          return next;
+          return withDefaultPlotBackground({ ...prev, ...next });
         });
       })
       .catch(() => {
@@ -368,7 +370,7 @@ export function App() {
             segments.forEach((label, i) => {
               next[label] = prev[label] ?? defaultChartColorForSegment("schedule-c5", i);
             });
-            return next;
+            return withDefaultPlotBackground({ ...prev, ...next });
           });
         } else {
           setChartSegments(names);
@@ -377,7 +379,7 @@ export function App() {
             names.forEach((label, i) => {
               next[label] = prev[label] ?? defaultChartColorForSegment("schedule-c5", i);
             });
-            return next;
+            return withDefaultPlotBackground({ ...prev, ...next });
           });
         }
       })
@@ -1260,7 +1262,7 @@ export function App() {
                     <span className="chip">Optional</span>
                   </div>
                   <p className="chart-colors-hint muted">
-                    Pick a colour for each chart segment (bar or pie slice).
+                    Pick colours for chart segments. Bar charts also use the plot background below.
                   </p>
                   <div className="chart-colors-grid">
                     {chartSegments.map((segment, index) => (
@@ -1272,7 +1274,33 @@ export function App() {
                           type="color"
                           value={chartColors[segment] ?? defaultChartColorForSegment(reportId, index)}
                           onChange={(e) =>
-                            setChartColors((prev) => ({ ...prev, [segment]: e.target.value }))
+                            setChartColors((prev) =>
+                              withDefaultPlotBackground({ ...prev, [segment]: e.target.value }),
+                            )
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="chart-colors-hint muted" style={{ marginTop: 14 }}>
+                    Bar chart background (peach gradient + border by default — customise freely).
+                  </p>
+                  <div className="chart-colors-grid">
+                    {PLOT_BG_LABELS.map(({ key, label }) => (
+                      <label key={key} className="chart-color-row">
+                        <span className="chart-color-label" title={label}>
+                          {label}
+                        </span>
+                        <input
+                          type="color"
+                          value={
+                            chartColors[key] ??
+                            withDefaultPlotBackground()[key]
+                          }
+                          onChange={(e) =>
+                            setChartColors((prev) =>
+                              withDefaultPlotBackground({ ...prev, [key]: e.target.value }),
+                            )
                           }
                         />
                       </label>
