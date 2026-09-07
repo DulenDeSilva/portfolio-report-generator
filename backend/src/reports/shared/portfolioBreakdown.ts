@@ -1,6 +1,6 @@
-import { money } from "../../core/money.js";
-import type { MasterPortfolio, SectionKind } from "../../core/types.js";
+import { money, formatMoney } from "../../core/money.js";
 import type { Money } from "../../core/money.js";
+import type { MasterPortfolio, SectionKind } from "../../core/types.js";
 
 export interface PortfolioBreakdownLine {
   label: string;
@@ -50,9 +50,9 @@ export function buildPortfolioBreakdown(master: MasterPortfolio): PortfolioBreak
   };
 }
 
-/** Whole rupees with grouping — matches the board summary table. */
+/** Amount with 2 decimals and grouping — matches board table precision. */
 export function formatAmountWholeRs(value: Money): string {
-  return Math.round(value.toNumber()).toLocaleString("en-US");
+  return formatMoney(value);
 }
 
 /** One decimal place, e.g. 46.5% */

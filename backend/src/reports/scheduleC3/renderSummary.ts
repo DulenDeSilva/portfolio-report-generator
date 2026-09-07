@@ -1,4 +1,4 @@
-import { formatWhole } from "../../core/money.js";
+import { formatMoney } from "../../core/money.js";
 import type { Money } from "../../core/money.js";
 import {
   CONTENT_W,
@@ -65,9 +65,9 @@ function monthRowCells(
   const cells: Record<string, string> = { month: monthName };
   for (const t of summary.types) {
     const amt = byType[t.type];
-    cells[t.type] = amt.isZero() ? "" : formatWhole(amt);
+    cells[t.type] = amt.isZero() ? "" : formatMoney(amt);
   }
-  cells.total = formatWhole(total);
+  cells.total = formatMoney(total);
   return cells;
 }
 
@@ -108,9 +108,9 @@ export function drawScheduleC3Summary(
   y = ensureBlockFits(doc, y, ROW_H + 8, () => drawContinuationTwoRowTableHeaders(doc, cols, tableW));
   const totalCells: Record<string, string> = { month: "Total" };
   for (const t of summary.types) {
-    totalCells[t.type] = formatWhole(summary.totalsByType[t.type]);
+    totalCells[t.type] = formatMoney(summary.totalsByType[t.type]);
   }
-  totalCells.total = formatWhole(summary.total);
+  totalCells.total = formatMoney(summary.total);
   y = drawBorderedDataRow(doc, y, cols, totalCells, ROW_H, true);
   drawDoubleTableRule(doc, y, tableW);
 

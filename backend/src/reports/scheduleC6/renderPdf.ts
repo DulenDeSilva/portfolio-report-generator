@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatWhole } from "../../core/money.js";
+import { formatMoney } from "../../core/money.js";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
@@ -88,7 +88,7 @@ async function renderScheduleC6PdfToStream(
         cols,
         {
           institution: row.institution,
-          amount: formatWhole(row.amount),
+          amount: formatMoney(row.amount),
           share: formatPercent(row.share),
         },
         ROW_H,
@@ -101,7 +101,7 @@ async function renderScheduleC6PdfToStream(
       cols,
       {
         institution: "Grand Total",
-        amount: formatWhole(report.grandTotal),
+        amount: formatMoney(report.grandTotal),
         share: formatPercent(1),
       },
       ROW_H,

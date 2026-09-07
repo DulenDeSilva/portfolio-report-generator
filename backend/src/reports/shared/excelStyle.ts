@@ -79,26 +79,26 @@ export function pctCell(cell: ExcelJS.Cell, share: number): void {
   cell.alignment = { horizontal: "right" };
 }
 
-/** Whole-rupee amount cell (no decimals), optionally bold/italic. */
+/** Amount cell with 2 decimal places, optionally bold/italic. */
 export function wholeCell(
   cell: ExcelJS.Cell,
   value: number,
   opts: { bold?: boolean; italic?: boolean } = {},
 ): void {
   cell.value = value;
-  cell.numFmt = WHOLE_FMT;
+  cell.numFmt = NUM_FMT;
   cell.alignment = { horizontal: "right" };
   if (opts.bold || opts.italic) cell.font = { bold: opts.bold, italic: opts.italic };
 }
 
-/** Whole-rupee cell driven by an Excel formula. */
+/** Amount cell driven by an Excel formula (2 decimal places). */
 export function wholeFormulaCell(
   cell: ExcelJS.Cell,
   formula: string,
   opts: { bold?: boolean } = {},
 ): void {
   cell.value = { formula };
-  cell.numFmt = WHOLE_FMT;
+  cell.numFmt = NUM_FMT;
   cell.alignment = { horizontal: "right" };
   if (opts.bold) cell.font = { bold: true };
 }

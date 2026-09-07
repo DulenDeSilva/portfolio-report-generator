@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatWhole } from "../../core/money.js";
+import { formatMoney } from "../../core/money.js";
 import { periodWiseMaturityBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
@@ -78,7 +78,7 @@ async function renderScheduleC4PdfToStream(
         doc,
         y,
         cols,
-        { year: String(row.year), amount: formatWhole(row.amount) },
+        { year: String(row.year), amount: formatMoney(row.amount) },
         ROW_H,
       );
     }
@@ -87,7 +87,7 @@ async function renderScheduleC4PdfToStream(
       doc,
       y,
       cols,
-      { year: "Total", amount: formatWhole(report.totalMaturities) },
+      { year: "Total", amount: formatMoney(report.totalMaturities) },
       ROW_H,
       true,
     );
@@ -95,14 +95,14 @@ async function renderScheduleC4PdfToStream(
     y += 6;
 
     const footerRows: { label: string; amount?: string; bold?: boolean; double?: boolean }[] = [
-      { label: "Savings A/C", amount: report.savings ? formatWhole(report.savings) : "" },
+      { label: "Savings A/C", amount: report.savings ? formatMoney(report.savings) : "" },
       {
         label: "Loans to Members at 10%",
-        amount: report.loans ? formatWhole(report.loans) : "",
+        amount: report.loans ? formatMoney(report.loans) : "",
       },
       {
         label: "Total Investments",
-        amount: report.totalPortfolio ? formatWhole(report.totalPortfolio) : "",
+        amount: report.totalPortfolio ? formatMoney(report.totalPortfolio) : "",
         bold: true,
         double: true,
       },

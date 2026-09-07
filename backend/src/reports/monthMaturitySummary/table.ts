@@ -1,10 +1,10 @@
-import { formatWhole } from "../../core/money.js";
+import { formatMoney } from "../../core/money.js";
 import type { Money } from "../../core/money.js";
 import type { ScheduleC3Summary } from "../scheduleC3/types.js";
 import { monthSummaryColumnHeader } from "./labels.js";
 
 export function summaryAmountCell(amount: Money): string {
-  return amount.isZero() ? "-" : formatWhole(amount);
+  return amount.isZero() ? "-" : formatMoney(amount);
 }
 
 export function buildSummaryPdfColumns(summary: ScheduleC3Summary, tableW: number) {
@@ -35,6 +35,6 @@ export function monthSummaryRowCells(
   for (const t of summary.types) {
     cells[t.type] = summaryAmountCell(byType[t.type]);
   }
-  cells.total = formatWhole(total);
+  cells.total = formatMoney(total);
   return cells;
 }

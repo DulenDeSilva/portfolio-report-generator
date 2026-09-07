@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatWhole } from "../../core/money.js";
+import { formatMoney } from "../../core/money.js";
 import { debentureMaturitiesBarChartPng } from "../shared/chartImage.js";
 import { formatDate } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
@@ -27,12 +27,13 @@ const CHART_GAP = 16;
 
 function buildColumns(tableW: number): PdfColumn[] {
   const fileW = 34;
-  const instW = 88;
-  const rateW = 44;
-  const periodW = 44;
-  const matW = 52;
-  const amountW = 58;
-  const totalW = 58;
+  const instW = 80;
+  const rateW = 42;
+  const periodW = 42;
+  const matW = 50;
+  // Wide enough for values like 1,032,630,000.00 (2 d.p.)
+  const amountW = 80;
+  const totalW = 80;
   const fixed = fileW + instW + rateW + periodW + matW + amountW + totalW;
   const instExtra = Math.max(0, tableW - fixed);
   return [
@@ -107,8 +108,8 @@ async function renderScheduleC6iPdfToStream(
           rate: formatRate(row.interestRate),
           period: row.period ?? "",
           maturity: formatDate(row.maturityDate),
-          amount: formatWhole(row.amount),
-          total: row.yearSubtotal ? formatWhole(row.yearSubtotal) : "",
+          amount: formatMoney(row.amount),
+          total: row.yearSubtotal ? formatMoney(row.yearSubtotal) : "",
         },
         ROW_H,
       );
@@ -121,7 +122,7 @@ async function renderScheduleC6iPdfToStream(
       cols,
       cols.length - 1,
       "Grand Total",
-      formatWhole(report.grandTotal),
+      formatMoney(report.grandTotal),
       ROW_H,
       "right",
     );

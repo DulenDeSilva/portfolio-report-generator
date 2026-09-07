@@ -164,7 +164,7 @@ function sumMoneyColumn(
   row.getCell(col).value = {
     formula: `SUM(${letter}${startRow}:${letter}${endRow})`,
   };
-  row.getCell(col).numFmt = "#,##0";
+  row.getCell(col).numFmt = "#,##0.00";
   row.getCell(col).font = { bold: true };
   styleBody(row.getCell(col), "right");
 }

@@ -13,7 +13,7 @@ import {
   ensureBlockFits,
   type PdfDoc,
 } from "../shared/layout.js";
-import { formatWhole } from "../../core/money.js";
+import { formatMoney } from "../../core/money.js";
 import { buildSummaryPdfColumns, monthSummaryRowCells, summaryAmountCell } from "./table.js";
 import type { MonthMaturitySummaryReport } from "./types.js";
 
@@ -82,7 +82,7 @@ async function renderMonthMaturitySummaryPdfToStream(
     for (const t of summary.types) {
       totalCells[t.type] = summaryAmountCell(summary.totalsByType[t.type]);
     }
-    totalCells.total = formatWhole(summary.total);
+    totalCells.total = formatMoney(summary.total);
     y = drawBorderedDataRow(doc, y, cols, totalCells, ROW_H, true);
     drawDoubleTableRule(doc, y, tableW);
     y += CHART_GAP;

@@ -7,7 +7,7 @@ import {
 import { portfolioBarChartPng } from "./chartImage.js";
 import type ExcelJS from "exceljs";
 import { MARGIN, ensureBlockFits, type PdfDoc } from "./layout.js";
-import { THIN, WHOLE_FMT, embedChart, pctCell } from "./excelStyle.js";
+import { THIN, NUM_FMT, embedChart, pctCell } from "./excelStyle.js";
 
 const TABLE_LINE = 0.5;
 
@@ -136,8 +136,8 @@ export function writePortfolioSummaryExcel(
   for (const line of breakdown.lines) {
     const r = ws.getRow(rowIdx);
     r.getCell(startCol).value = line.label;
-    r.getCell(startCol + 1).value = Math.round(line.amount.toNumber());
-    r.getCell(startCol + 1).numFmt = WHOLE_FMT;
+    r.getCell(startCol + 1).value = Number(line.amount.toFixed(2));
+    r.getCell(startCol + 1).numFmt = NUM_FMT;
     pctCell(r.getCell(startCol + 2), line.share);
     for (let c = startCol; c <= startCol + 2; c++) {
       const cell = r.getCell(c);
@@ -150,8 +150,8 @@ export function writePortfolioSummaryExcel(
   const totalRow = ws.getRow(rowIdx);
   totalRow.getCell(startCol).value = "Total Portfolio";
   totalRow.getCell(startCol).font = { bold: true };
-  totalRow.getCell(startCol + 1).value = Math.round(breakdown.total.toNumber());
-  totalRow.getCell(startCol + 1).numFmt = WHOLE_FMT;
+  totalRow.getCell(startCol + 1).value = Number(breakdown.total.toFixed(2));
+  totalRow.getCell(startCol + 1).numFmt = NUM_FMT;
   totalRow.getCell(startCol + 1).font = { bold: true };
   totalRow.getCell(startCol + 2).value = 1;
   totalRow.getCell(startCol + 2).numFmt = "0.0%";

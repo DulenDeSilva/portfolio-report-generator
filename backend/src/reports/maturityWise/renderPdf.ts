@@ -35,7 +35,7 @@ const DATA_COLS: PdfColumn[] = [
   { key: "fileNo", label: "FILE NO", w: 28, align: "center", headerAlign: "center" },
   { key: "institution", label: "NAME OF INSTITUTION", w: 76, align: "left", headerAlign: "center" },
   { key: "type", label: "TYPE OF INVESTMENT", w: 56, align: "left", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT (Rs.)", w: 62, align: "right", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right", headerAlign: "center" },
   { key: "rate", label: "INT. RATE (%)", w: 38, align: "right", headerAlign: "center" },
   { key: "period", label: "PERIOD", w: 34, align: "center", headerAlign: "center" },
   { key: "start", label: "START DATE", w: 44, align: "center", headerAlign: "center" },

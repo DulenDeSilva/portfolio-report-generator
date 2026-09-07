@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatWhole } from "../../core/money.js";
+import { formatMoney } from "../../core/money.js";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
@@ -90,7 +90,7 @@ async function renderScheduleC5PdfToStream(
         cols,
         {
           institution: row.institution,
-          amount: formatWhole(row.amount),
+          amount: formatMoney(row.amount),
           share: formatPercent(row.share),
           rating1: row.ratingPeriod1 ?? "",
           rating2: row.ratingPeriod2 ?? "",
@@ -107,7 +107,7 @@ async function renderScheduleC5PdfToStream(
       cols,
       {
         institution: "Total",
-        amount: formatWhole(report.grandTotal),
+        amount: formatMoney(report.grandTotal),
         share: formatPercent(1),
         rating1: "",
         rating2: "",

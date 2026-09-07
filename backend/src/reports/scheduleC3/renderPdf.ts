@@ -35,8 +35,8 @@ const COLS: PdfColumn[] = [
   { key: "rate", label: "INTEREST RATE (%)", w: 56, align: "right", headerAlign: "center" },
   { key: "period", label: "PERIOD", w: 40, align: "center", headerAlign: "center" },
   { key: "maturity", label: "MATURITY DATE", w: 56, align: "center", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT (Rs.)", w: 72, align: "right", headerAlign: "center" },
-  { key: "total", label: "TOTAL AMOUNT (Rs.)", w: 123, align: "right", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 80, align: "right", headerAlign: "center" },
+  { key: "total", label: "TOTAL AMOUNT (Rs.)", w: 115, align: "right", headerAlign: "center" },
 ];
 const TABLE_W = CONTENT_W;
 

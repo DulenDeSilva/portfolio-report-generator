@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatWhole, type Money } from "../../core/money.js";
+import { formatMoney, type Money } from "../../core/money.js";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W_LANDSCAPE,
@@ -22,7 +22,7 @@ const HEADER_H = 32;
 const CHART_GAP = 12;
 
 function moneyCell(value: Money): string {
-  return value.isZero() ? "" : formatWhole(value);
+  return value.isZero() ? "" : formatMoney(value);
 }
 
 function buildColumns() {
@@ -30,7 +30,7 @@ function buildColumns() {
   const instW = 100;
   const ratingW = 50;
   const agreedW = 52;
-  const amountW = 72;
+  const amountW = 84;
   const pctW = 58;
   const fixed = instW + ratingW + agreedW + amountW * 5 + pctW;
   const instExtra = Math.max(0, tableW - fixed);
@@ -124,11 +124,11 @@ async function renderInstitutionRatingPdfToStream(
         institution: "Total",
         currentRating: "",
         agreedRating: "",
-        total: formatWhole(report.columnTotals.total),
-        fixedDeposit: formatWhole(report.columnTotals.fixedDeposit),
-        debenture: formatWhole(report.columnTotals.debenture),
-        repo: formatWhole(report.columnTotals.repo),
-        moneyMarket: formatWhole(report.columnTotals.moneyMarket),
+        total: formatMoney(report.columnTotals.total),
+        fixedDeposit: formatMoney(report.columnTotals.fixedDeposit),
+        debenture: formatMoney(report.columnTotals.debenture),
+        repo: formatMoney(report.columnTotals.repo),
+        moneyMarket: formatMoney(report.columnTotals.moneyMarket),
         share: formatPercent(1),
       },
       ROW_H,

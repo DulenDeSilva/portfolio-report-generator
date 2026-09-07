@@ -402,16 +402,18 @@ export function drawTableDataCells(
     const v = cells[col.key] ?? "";
     if (v) {
       const textW = col.w - pad * 2;
+      // Right-aligned amounts must not wrap — wrapping caused overlapping ".00" digits.
+      const allowWrap = (col.align ?? "left") !== "right";
       const textH = doc.heightOfString(v, {
         width: textW,
         align: col.align ?? "left",
-        lineBreak: true,
+        lineBreak: allowWrap,
       });
       const ty = y + Math.max(pad, (rowH - textH) / 2);
       doc.text(v, x + pad, ty, {
         width: textW,
         align: col.align ?? "left",
-        lineBreak: true,
+        lineBreak: allowWrap,
       });
     }
     x += col.w;
