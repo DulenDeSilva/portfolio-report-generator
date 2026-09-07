@@ -341,7 +341,7 @@ export function maturityMonthBarChartPng(
     }
     ctx.fillStyle = "#000000";
     ctx.textAlign = "center";
-    const valueLabel = String(Math.round(m.total));
+    const valueLabel = formatChartMoney(m.total);
     const labelMaxWidth = barW + 8;
     const labelRoomAbove = by - plotY;
     const placeInsideBar = labelRoomAbove < 14;
@@ -376,7 +376,7 @@ export function periodWiseMaturityBarChartPng(
   opts: { width?: number; height?: number } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 540;
-  const height = opts.height ?? 320;
+  const height = opts.height ?? 340;
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
@@ -385,7 +385,7 @@ export function periodWiseMaturityBarChartPng(
 
   const marginL = 72;
   const marginR = 16;
-  const marginT = 36;
+  const marginT = 44;
   const marginB = 64;
   const plotW = width - marginL - marginR;
   const plotH = height - marginT - marginB;
@@ -426,7 +426,7 @@ export function periodWiseMaturityBarChartPng(
     ctx.moveTo(plotX, ty);
     ctx.lineTo(plotX + plotW, ty);
     ctx.stroke();
-    ctx.fillText(tick.toLocaleString("en-US"), plotX - 6, ty);
+    ctx.fillText(formatAxisBillions(tick), plotX - 6, ty);
   }
 
   ctx.save();
@@ -434,11 +434,13 @@ export function periodWiseMaturityBarChartPng(
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
   ctx.font = "10px Times New Roman";
-  ctx.fillText("Amount (Rs.)", 0, 0);
+  ctx.fillText("Amount (Rs. Billions)", 0, 0);
   ctx.restore();
 
   years.forEach((y, i) => {
-    const barH = (y.total / yMax) * plotH;
+    // Leave room above every bar so value labels never sit on dark fill.
+    const labelHeadroom = 18;
+    const barH = (y.total / yMax) * (plotH - labelHeadroom);
     const bx = plotX + gap + i * (barW + gap);
     const by = plotY + plotH - barH;
     const yearKey = String(y.year);
@@ -454,31 +456,27 @@ export function periodWiseMaturityBarChartPng(
       ctx.fillRect(bx, by, barW, barH);
     }
 
-    ctx.fillStyle = "#000000";
-    ctx.font = "7px Times New Roman";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    const label = String(Math.round(y.total));
-    if (barH > 28) {
-      const mid = Math.ceil(label.length / 2);
-      if (label.length > 9 && barW >= 24) {
-        ctx.fillText(label.slice(0, mid), bx + barW / 2, by - 8);
-        ctx.fillText(label.slice(mid), bx + barW / 2, by - 2);
-      } else {
-        ctx.fillText(label, bx + barW / 2, by - 2);
-      }
-    }
+    const valueLabel = formatCompactChartMoney(y.total);
+    drawFittedCenteredText(ctx, valueLabel, bx + barW / 2, by - 3, Math.max(barW + 18, 42), {
+      maxSize: 9,
+      minSize: 6.5,
+      baseline: "bottom",
+      fontFamily: "Times New Roman",
+    });
 
     ctx.save();
     ctx.translate(bx + barW / 2, plotY + plotH + 6);
     ctx.rotate(-Math.PI / 6);
+    ctx.fillStyle = "#000000";
     ctx.textBaseline = "top";
+    ctx.textAlign = "center";
     ctx.font = "9px Times New Roman";
     ctx.fillText(String(y.year), 0, 0);
     ctx.restore();
   });
 
   ctx.font = "10px Times New Roman";
+  ctx.fillStyle = "#000000";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillText("Maturing in", plotX + plotW / 2, height - 10);
@@ -594,6 +592,22 @@ export function debentureMaturitiesBarChartPng(
 
 function formatChartMoney(n: number): string {
   return Math.round(n).toLocaleString("en-US");
+}
+
+/** Compact bar labels aligned with the billions axis (e.g. 9.79 Bn, 0.25 Bn). */
+function formatCompactChartMoney(n: number): string {
+  return `${(n / 1_000_000_000).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} Bn`;
+}
+
+/** Y-axis ticks in billions for the period-wise chart. */
+function formatAxisBillions(n: number): string {
+  if (n === 0) return "0";
+  return (n / 1_000_000_000).toLocaleString("en-US", {
+    maximumFractionDigits: 0,
+  });
 }
 
 function niceMoneyAxisMax(maxVal: number): number {
