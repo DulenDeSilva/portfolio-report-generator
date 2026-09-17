@@ -1,19 +1,18 @@
 import { money, sum } from "../core/money.js";
 import type { Holding, MasterPortfolio, SectionKind, SectionSummary } from "../core/types.js";
+import { SECTION_LABELS } from "../core/types.js";
 import { institutionName } from "../reports/shared/institutions.js";
-import type { ItmsFixedDepositRow } from "./itmsClient.js";
-
-function parseDate(value: string | Date | null | undefined): Date | undefined {
-  if (!value) return undefined;
-  if (value instanceof Date) return value;
-  const s = String(value).slice(0, 10);
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (!m) return undefined;
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-}
+import type {
+  ItmsDebentureRow,
+  ItmsFixedDepositRow,
+  ItmsGsecRow,
+  ItmsPortfolioHoldings,
+  ItmsRepoRow,
+} from "./itmsClient.js";
+import { parseIsoDate } from "./itmsClient.js";
 
 function formatAsAtLabel(asAtDate: string): string {
-  const d = parseDate(asAtDate);
+  const d = parseIsoDate(asAtDate);
   if (!d) return asAtDate;
   const day = String(d.getDate()).padStart(2, "0");
   const month = String(d.getMonth() + 1).padStart(2, "0");
@@ -21,7 +20,11 @@ function formatAsAtLabel(asAtDate: string): string {
   return `${day}.${month}.${year}`;
 }
 
-function formatPeriod(days: number | null | undefined, start?: Date, end?: Date): string | undefined {
+function formatPeriod(
+  days: number | null | undefined,
+  start?: Date,
+  end?: Date,
+): string | undefined {
   if (days != null && Number.isFinite(days)) {
     if (days >= 360) {
       const years = Math.round(days / 365);
@@ -38,6 +41,25 @@ function formatPeriod(days: number | null | undefined, start?: Date, end?: Date)
     return formatPeriod(diff);
   }
   return undefined;
+}
+
+function formatTenorLabel(tenor: string | number | null | undefined): string | undefined {
+  if (tenor == null || tenor === "") return undefined;
+  if (typeof tenor === "number" && Number.isFinite(tenor)) {
+    return formatPeriod(tenor);
+  }
+  const raw = String(tenor).trim();
+  if (!raw) return undefined;
+  if (/year|month|day/i.test(raw)) return raw;
+  const n = Number(raw);
+  if (Number.isFinite(n)) return formatPeriod(n);
+  return raw;
+}
+
+function toNumber(value: number | string | null | undefined): number | undefined {
+  if (value == null || value === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
 }
 
 /**
@@ -66,18 +88,18 @@ function rowInstitution(row: ItmsFixedDepositRow): string {
   return institutionName(raw);
 }
 
-function toHolding(row: ItmsFixedDepositRow, index: number): Holding {
-  const startDate = parseDate(row.value_date);
-  const maturityDate = parseDate(row.maturity_date);
+function fdToHolding(row: ItmsFixedDepositRow, index: number): Holding {
+  const startDate = parseIsoDate(row.value_date);
+  const maturityDate = parseIsoDate(row.maturity_date);
   const amount = money(row.requested_amount ?? 0);
-  const rate = row.target_yield != null && row.target_yield !== "" ? Number(row.target_yield) : undefined;
+  const rate = toNumber(row.target_yield);
 
   return {
-    fileNo: String(row.file_number ?? row.request_no ?? index + 1),
+    fileNo: String(row.file_number ?? row.request_no ?? "").trim(),
     institution: rowInstitution(row),
     type: "FD",
     amount,
-    interestRate: rate != null && Number.isFinite(rate) ? rate : undefined,
+    interestRate: rate,
     period: formatPeriod(row.period_days, startDate, maturityDate),
     startDate,
     maturityDate,
@@ -86,15 +108,114 @@ function toHolding(row: ItmsFixedDepositRow, index: number): Holding {
   };
 }
 
-function buildFdSection(holdings: Holding[]): SectionSummary {
+function repoToHolding(row: ItmsRepoRow, index: number): Holding {
+  const startDate = parseIsoDate(row.valueDate ?? row.value_date);
+  const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
+  const amount = money(row.principalAmount ?? row.principal_amount ?? 0);
+  const rate = toNumber(row.interestRate ?? row.rate);
+  const institution = institutionName(
+    row.counterpartyName?.trim() ||
+      row.counterparty_name?.trim() ||
+      row.counterparty_long_name?.trim() ||
+      "Unknown",
+  );
+
+  // Board file numbers are not persisted on ITMS repo deals yet — leave blank.
+  return {
+    fileNo: "",
+    institution,
+    type: "Repo",
+    amount,
+    interestRate: rate,
+    period: formatTenorLabel(row.tenor) ?? formatPeriod(undefined, startDate, maturityDate),
+    startDate,
+    maturityDate,
+    section: "REPOS",
+    sourceRow: index + 1,
+  };
+}
+
+function debentureToHolding(row: ItmsDebentureRow, index: number): Holding {
+  const startDate = parseIsoDate(row.valueDate ?? row.investmentDate);
+  const maturityDate = parseIsoDate(row.maturityDate);
+  const amount = money(row.investedAmount ?? row.requestedAmount ?? row.faceValue ?? 0);
+  const rate = toNumber(row.couponRate ?? row.targetYield);
+  const institution = institutionName(row.issuerName?.trim() || row.issuer?.trim() || "Unknown");
+
+  return {
+    fileNo: String(row.fileNumber ?? "").trim(),
+    institution,
+    type: "Debenture",
+    amount,
+    interestRate: rate,
+    period: formatTenorLabel(row.period ?? row.tenor) ?? formatPeriod(undefined, startDate, maturityDate),
+    startDate,
+    maturityDate,
+    section: "DEBENTURES",
+    sourceRow: index + 1,
+  };
+}
+
+function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
+  const startDate = parseIsoDate(row.valueDate ?? row.value_date);
+  const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
+  const amount = money(row.holdingAmount ?? row.faceValue ?? 0);
+  const coupon = toNumber(row.couponRate);
+  const institution = institutionName(
+    row.counterpartyName?.trim() || row.counterparty_name?.trim() || "Unknown",
+  );
+  const isin = row.isinNumber?.trim() || row.isin?.trim() || undefined;
+
+  // Board file numbers are not persisted on ITMS GSec deals yet — leave blank.
+  return {
+    fileNo: "",
+    institution,
+    type: "T/Bond",
+    amount,
+    isin,
+    accountOrIsin: isin,
+    // Maturity-wise leaves T/Bond INT RATE blank; coupon sits on couponRate.
+    couponRate: coupon,
+    period: formatPeriod(undefined, startDate, maturityDate),
+    startDate,
+    maturityDate,
+    section: "TREASURY_BONDS",
+    sourceRow: index + 1,
+  };
+}
+
+function buildSection(kind: SectionKind, holdings: Holding[]): SectionSummary | null {
+  if (holdings.length === 0) return null;
   const computedTotal = sum(holdings.map((h) => h.amount));
   return {
-    kind: "FIXED_DEPOSITS" as SectionKind,
-    label: "Fixed Deposits",
+    kind,
+    label: SECTION_LABELS[kind],
     declaredTotal: computedTotal,
     computedTotal,
     holdings,
     sourceRow: 0,
+  };
+}
+
+function assembleMaster(
+  holdings: Holding[],
+  sections: SectionSummary[],
+  options: { asAtDate: string; entityName: string; sheetName: string },
+): MasterPortfolio {
+  const totalInvestments = sum(sections.map((s) => s.computedTotal));
+  return {
+    entity: options.entityName,
+    asAtLabel: formatAsAtLabel(options.asAtDate),
+    asAtDate: parseIsoDate(options.asAtDate),
+    sheetName: options.sheetName,
+    holdings,
+    sections,
+    blockSubtotals: [],
+    summary: {
+      totalInvestments,
+      comparisons: [],
+    },
+    couponRules: [],
   };
 }
 
@@ -103,22 +224,37 @@ export function buildMasterFromItmsFixedDeposits(
   rows: ItmsFixedDepositRow[],
   options: { asAtDate: string; entityName: string },
 ): MasterPortfolio {
-  const holdings = rows.map((row, index) => toHolding(row, index));
-  const fdSection = buildFdSection(holdings);
-  const totalInvestments = fdSection.computedTotal;
+  const holdings = rows.map((row, index) => fdToHolding(row, index));
+  const sections = [buildSection("FIXED_DEPOSITS", holdings)].filter(
+    (s): s is SectionSummary => s != null,
+  );
 
-  return {
-    entity: options.entityName,
-    asAtLabel: formatAsAtLabel(options.asAtDate),
-    asAtDate: parseDate(options.asAtDate),
+  return assembleMaster(holdings, sections, {
+    ...options,
     sheetName: "ITMS Fixed Deposits",
-    holdings,
-    sections: [fdSection],
-    blockSubtotals: [],
-    summary: {
-      totalInvestments,
-      comparisons: [],
-    },
-    couponRules: [],
-  };
+  });
+}
+
+/** Map multi-product ITMS holdings into the report-generator domain model. */
+export function buildMasterFromItmsHoldings(
+  holdings: ItmsPortfolioHoldings,
+  options: { asAtDate: string; entityName: string },
+): MasterPortfolio {
+  const fds = holdings.fixedDeposits.map((row, i) => fdToHolding(row, i));
+  const repos = holdings.repos.map((row, i) => repoToHolding(row, i));
+  const debentures = holdings.debentures.map((row, i) => debentureToHolding(row, i));
+  const gsecs = holdings.gsecs.map((row, i) => gsecToHolding(row, i));
+
+  const allHoldings = [...fds, ...repos, ...debentures, ...gsecs];
+  const sections = [
+    buildSection("FIXED_DEPOSITS", fds),
+    buildSection("REPOS", repos),
+    buildSection("DEBENTURES", debentures),
+    buildSection("TREASURY_BONDS", gsecs),
+  ].filter((s): s is SectionSummary => s != null);
+
+  return assembleMaster(allHoldings, sections, {
+    ...options,
+    sheetName: "ITMS Portfolio",
+  });
 }

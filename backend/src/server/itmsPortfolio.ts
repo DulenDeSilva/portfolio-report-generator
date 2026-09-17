@@ -1,13 +1,13 @@
 import type { Express, Request, Response } from "express";
 import { reconcileMaster } from "../core/index.js";
 import {
-  fetchApprovedFixedDeposits,
+  fetchItmsPortfolioHoldings,
   loginItmsWithCredentials,
   pingItms,
   ItmsClientError,
 } from "../integrations/itmsClient.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
-import { buildMasterFromItmsFixedDeposits } from "../integrations/itmsToMaster.js";
+import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
 import {
   buildScheduleC5,
   renderScheduleC5ExcelBuffer,
@@ -73,8 +73,8 @@ function parseScheduleC5Body(req: Request): {
 
 async function loadMasterFromItms(asAtDate: string, itmsToken?: string) {
   const config = loadItmsConfig();
-  const rows = await fetchApprovedFixedDeposits(asAtDate, config, itmsToken);
-  return buildMasterFromItmsFixedDeposits(rows, {
+  const holdings = await fetchItmsPortfolioHoldings(asAtDate, config, itmsToken);
+  return buildMasterFromItmsHoldings(holdings, {
     asAtDate,
     entityName: config.entityName,
   });

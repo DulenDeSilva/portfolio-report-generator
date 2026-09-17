@@ -24,6 +24,76 @@ export interface ItmsFixedDepositRow {
   current_approval_level?: string | null;
 }
 
+export interface ItmsRepoRow {
+  id?: number | string | null;
+  fileNumber?: string | null;
+  file_number?: string | null;
+  deal_number?: string | null;
+  dealType?: string | null;
+  deal_type?: string | null;
+  counterpartyName?: string | null;
+  counterparty_name?: string | null;
+  counterparty_long_name?: string | null;
+  valueDate?: string | Date | null;
+  value_date?: string | Date | null;
+  maturityDate?: string | Date | null;
+  maturity_date?: string | Date | null;
+  principalAmount?: number | string | null;
+  principal_amount?: number | string | null;
+  interestRate?: number | string | null;
+  rate?: number | string | null;
+  tenor?: number | string | null;
+  status?: string | null;
+  dealStatus?: string | null;
+}
+
+export interface ItmsDebentureRow {
+  id?: number | string | null;
+  fileNumber?: string | null;
+  investmentId?: string | null;
+  issuer?: string | null;
+  issuerName?: string | null;
+  investmentDate?: string | Date | null;
+  valueDate?: string | Date | null;
+  maturityDate?: string | Date | null;
+  faceValue?: number | string | null;
+  investedAmount?: number | string | null;
+  requestedAmount?: number | string | null;
+  couponRate?: number | string | null;
+  targetYield?: number | string | null;
+  tenor?: string | number | null;
+  period?: string | null;
+  status?: string | null;
+  approvalStatus?: string | null;
+}
+
+export interface ItmsGsecRow {
+  id?: number | string | null;
+  fileNumber?: string | null;
+  dealNumber?: string | null;
+  isin?: string | null;
+  isinNumber?: string | null;
+  counterpartyName?: string | null;
+  counterparty_name?: string | null;
+  valueDate?: string | Date | null;
+  value_date?: string | Date | null;
+  maturityDate?: string | Date | null;
+  maturity_date?: string | Date | null;
+  faceValue?: number | string | null;
+  holdingAmount?: number | string | null;
+  yield?: number | string | null;
+  couponRate?: number | string | null;
+  status?: string | null;
+  approvalStatus?: string | null;
+}
+
+export interface ItmsPortfolioHoldings {
+  fixedDeposits: ItmsFixedDepositRow[];
+  repos: ItmsRepoRow[];
+  debentures: ItmsDebentureRow[];
+  gsecs: ItmsGsecRow[];
+}
+
 export interface ItmsLoginResult {
   token: string;
   user?: { id?: number; username?: string; role?: string };
@@ -46,6 +116,14 @@ async function readJson<T>(res: Response): Promise<T> {
     throw new ItmsClientError(`ITMS request failed (${res.status}): ${msg}`, res.status);
   }
   return body;
+}
+
+function unwrapDataArray<T>(body: unknown): T[] {
+  if (Array.isArray(body)) return body as T[];
+  if (body && typeof body === "object" && Array.isArray((body as { data?: unknown }).data)) {
+    return (body as { data: T[] }).data;
+  }
+  return [];
 }
 
 /** Login to ITMS with user-supplied credentials (preferred — not stored on disk). */
@@ -99,7 +177,7 @@ export async function resolveItmsToken(
   return loginFromEnv(config);
 }
 
-function parseIsoDate(value: string | Date | null | undefined): Date | undefined {
+export function parseIsoDate(value: string | Date | null | undefined): Date | undefined {
   if (!value) return undefined;
   if (value instanceof Date) return value;
   const s = String(value).slice(0, 10);
@@ -108,30 +186,128 @@ function parseIsoDate(value: string | Date | null | undefined): Date | undefined
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
+function requireAsAt(asAtDate: string): Date {
+  const asAt = parseIsoDate(asAtDate);
+  if (!asAt) {
+    throw new ItmsClientError(`Invalid asAtDate "${asAtDate}" — use YYYY-MM-DD.`);
+  }
+  return asAt;
+}
+
+function isLiveOnAsAt(
+  valueDate: Date | undefined,
+  maturityDate: Date | undefined,
+  asAt: Date,
+): boolean {
+  if (!valueDate || !maturityDate) return false;
+  if (valueDate > asAt) return false;
+  if (maturityDate <= asAt) return false;
+  return true;
+}
+
+function statusNorm(value: string | null | undefined): string {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+}
+
+function isApprovedStatus(value: string | null | undefined): boolean {
+  const s = statusNorm(value);
+  if (!s) return false;
+  if (/(pending|reject|return|cancel|void|draft)/.test(s)) return false;
+  return (
+    s === "approved" ||
+    s === "final_approved" ||
+    s === "settled" ||
+    s === "active" ||
+    s.includes("approved")
+  );
+}
+
+function isCancelledStatus(value: string | null | undefined): boolean {
+  const s = statusNorm(value);
+  return /(cancel|void|reject)/.test(s);
+}
+
 /** Approved, finally approved FDs still live on the as-at date. */
 export function filterLiveApprovedFixedDeposits(
   rows: ItmsFixedDepositRow[],
   asAtDate: string,
 ): ItmsFixedDepositRow[] {
-  const asAt = parseIsoDate(asAtDate);
-  if (!asAt) {
-    throw new ItmsClientError(`Invalid asAtDate "${asAtDate}" — use YYYY-MM-DD.`);
-  }
+  const asAt = requireAsAt(asAtDate);
 
   return rows.filter((row) => {
-    const status = String(row.status ?? "").trim().toLowerCase();
+    const status = statusNorm(row.status);
     if (status !== "approved") return false;
 
-    const level = String(row.current_approval_level ?? "").trim().toLowerCase();
+    const level = statusNorm(row.current_approval_level);
     if (level && level !== "final_approved") return false;
 
     const valueDate = parseIsoDate(row.value_date);
     const maturityDate = parseIsoDate(row.maturity_date);
-    if (!valueDate || !maturityDate) return false;
-    if (valueDate > asAt) return false;
-    if (maturityDate <= asAt) return false;
+    if (!isLiveOnAsAt(valueDate, maturityDate, asAt)) return false;
 
     const amount = Number(row.requested_amount ?? 0);
+    return Number.isFinite(amount) && amount > 0;
+  });
+}
+
+/** Repo (not reverse repo) holdings live on the as-at date. */
+export function filterLiveRepos(rows: ItmsRepoRow[], asAtDate: string): ItmsRepoRow[] {
+  const asAt = requireAsAt(asAtDate);
+
+  return rows.filter((row) => {
+    const dealType = String(row.dealType ?? row.deal_type ?? "")
+      .trim()
+      .toLowerCase();
+    if (dealType.includes("reverse")) return false;
+    if (dealType && dealType !== "repo") return false;
+
+    if (isCancelledStatus(row.status ?? row.dealStatus)) return false;
+
+    const valueDate = parseIsoDate(row.valueDate ?? row.value_date);
+    const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
+    if (!isLiveOnAsAt(valueDate, maturityDate, asAt)) return false;
+
+    const amount = Number(row.principalAmount ?? row.principal_amount ?? 0);
+    return Number.isFinite(amount) && amount > 0;
+  });
+}
+
+/** Debenture investments live on the as-at date. */
+export function filterLiveDebentures(
+  rows: ItmsDebentureRow[],
+  asAtDate: string,
+): ItmsDebentureRow[] {
+  const asAt = requireAsAt(asAtDate);
+
+  return rows.filter((row) => {
+    const status = row.status ?? row.approvalStatus;
+    if (status && !isApprovedStatus(status) && statusNorm(status) !== "active") {
+      // Allow blank status (some blotters omit it); reject clear non-approved.
+      if (statusNorm(status)) return false;
+    }
+
+    const valueDate = parseIsoDate(row.valueDate ?? row.investmentDate);
+    const maturityDate = parseIsoDate(row.maturityDate);
+    if (!isLiveOnAsAt(valueDate, maturityDate, asAt)) return false;
+
+    const amount = Number(row.investedAmount ?? row.requestedAmount ?? row.faceValue ?? 0);
+    return Number.isFinite(amount) && amount > 0;
+  });
+}
+
+/** Approved GSec buy holdings with remaining face on the as-at date. */
+export function filterLiveGsecs(rows: ItmsGsecRow[], asAtDate: string): ItmsGsecRow[] {
+  const asAt = requireAsAt(asAtDate);
+
+  return rows.filter((row) => {
+    const valueDate = parseIsoDate(row.valueDate ?? row.value_date);
+    const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
+    if (!isLiveOnAsAt(valueDate, maturityDate, asAt)) return false;
+
+    const amount = Number(row.holdingAmount ?? row.faceValue ?? 0);
     return Number.isFinite(amount) && amount > 0;
   });
 }
@@ -179,6 +355,54 @@ async function fetchCounterpartyCatalog(
   return body.data ?? [];
 }
 
+async function fetchRepos(
+  config: ItmsConfig,
+  token: string,
+  asAtDate: string,
+): Promise<ItmsRepoRow[]> {
+  const url = new URL(`${config.baseUrl}/repo-deals`);
+  url.searchParams.set("asAtDate", asAtDate);
+  url.searchParams.set("dealType", "Repo");
+  url.searchParams.set("limit", "500");
+
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = await readJson<unknown>(res);
+  return unwrapDataArray<ItmsRepoRow>(body);
+}
+
+async function fetchDebentures(
+  config: ItmsConfig,
+  token: string,
+): Promise<ItmsDebentureRow[]> {
+  const url = new URL(`${config.baseUrl}/debenture/investments`);
+  url.searchParams.set("limit", "200");
+
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = await readJson<unknown>(res);
+  return unwrapDataArray<ItmsDebentureRow>(body);
+}
+
+async function fetchGsecs(
+  config: ItmsConfig,
+  token: string,
+  asAtDate: string,
+): Promise<ItmsGsecRow[]> {
+  const url = new URL(`${config.baseUrl}/isin-master/gsec/recent`);
+  url.searchParams.set("asAtDate", asAtDate);
+  url.searchParams.set("approvedHoldings", "true");
+  url.searchParams.set("limit", "500");
+
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = await readJson<unknown>(res);
+  return unwrapDataArray<ItmsGsecRow>(body);
+}
+
 /** Ping ITMS API reachability. */
 export async function pingItms(config: ItmsConfig = loadItmsConfig()): Promise<{ ok: boolean; message: string }> {
   try {
@@ -216,4 +440,57 @@ export async function fetchApprovedFixedDeposits(
   }
 
   return filterLiveApprovedFixedDeposits(rows, asAtDate);
+}
+
+/**
+ * Fetch as-at portfolio holdings from ITMS product APIs.
+ * Failures on optional products are isolated so FD-only environments still work.
+ */
+export async function fetchItmsPortfolioHoldings(
+  asAtDate: string,
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<ItmsPortfolioHoldings> {
+  const token = await resolveItmsToken(accessToken, config);
+
+  const [fixedDeposits, repoResult, debentureResult, gsecResult] = await Promise.all([
+    fetchApprovedFixedDeposits(asAtDate, config, token),
+    fetchRepos(config, token, asAtDate).then(
+      (rows) => ({ ok: true as const, rows }),
+      (err) => ({ ok: false as const, err }),
+    ),
+    fetchDebentures(config, token).then(
+      (rows) => ({ ok: true as const, rows }),
+      (err) => ({ ok: false as const, err }),
+    ),
+    fetchGsecs(config, token, asAtDate).then(
+      (rows) => ({ ok: true as const, rows }),
+      (err) => ({ ok: false as const, err }),
+    ),
+  ]);
+
+  const warnings: string[] = [];
+  if (!repoResult.ok) {
+    warnings.push(`Repo: ${errorText(repoResult.err)}`);
+  }
+  if (!debentureResult.ok) {
+    warnings.push(`Debenture: ${errorText(debentureResult.err)}`);
+  }
+  if (!gsecResult.ok) {
+    warnings.push(`GSec: ${errorText(gsecResult.err)}`);
+  }
+  if (warnings.length > 0) {
+    console.warn(`[ITMS] Optional product fetch issues: ${warnings.join("; ")}`);
+  }
+
+  return {
+    fixedDeposits,
+    repos: repoResult.ok ? filterLiveRepos(repoResult.rows, asAtDate) : [],
+    debentures: debentureResult.ok ? filterLiveDebentures(debentureResult.rows, asAtDate) : [],
+    gsecs: gsecResult.ok ? filterLiveGsecs(gsecResult.rows, asAtDate) : [],
+  };
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }

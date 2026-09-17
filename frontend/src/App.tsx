@@ -476,7 +476,7 @@ export function App() {
       return;
     }
     setInspecting(true);
-    setStatus({ kind: "loading", message: "Loading approved fixed deposits from ITMS…" });
+    setStatus({ kind: "loading", message: "Loading ITMS portfolio holdings…" });
     try {
       const result = await inspectItmsPortfolio(itmsAsAtDate);
       setInspectResult(result);
@@ -924,7 +924,7 @@ export function App() {
                     >
                       <span className="source-card-title">ITMS live data</span>
                       <span className="source-card-desc muted">
-                        Load approved fixed deposits from ITMS.
+                        Load FD, Repo, Debenture, and GSec holdings from ITMS.
                       </span>
                     </button>
                   </div>

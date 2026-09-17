@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { filterLiveApprovedFixedDeposits } from "../src/integrations/itmsClient.js";
-import { buildMasterFromItmsFixedDeposits } from "../src/integrations/itmsToMaster.js";
+import {
+  filterLiveApprovedFixedDeposits,
+  filterLiveDebentures,
+  filterLiveGsecs,
+  filterLiveRepos,
+} from "../src/integrations/itmsClient.js";
+import {
+  buildMasterFromItmsFixedDeposits,
+  buildMasterFromItmsHoldings,
+} from "../src/integrations/itmsToMaster.js";
 import { reconcileMaster } from "../src/core/reconcile.js";
 import { buildScheduleC5 } from "../src/reports/scheduleC5/build.js";
+import { buildScheduleC6 } from "../src/reports/scheduleC6/build.js";
 
 describe("ITMS fixed deposit adapter", () => {
   const rows = [
@@ -59,5 +68,130 @@ describe("ITMS fixed deposit adapter", () => {
     expect(report.rows).toHaveLength(1);
     expect(report.rows[0]?.institution).toBe("National Development Bank");
     expect(report.grandTotal.toFixed(2)).toBe("1000000.00");
+  });
+});
+
+describe("ITMS multi-product master", () => {
+  it("filters live repos / debentures / gsecs and leaves GSec+Repo file numbers blank", () => {
+    const repos = filterLiveRepos(
+      [
+        {
+          deal_type: "Repo",
+          counterparty_name: "NSB",
+          principal_amount: 2_000_000_000,
+          rate: 8.5,
+          value_date: "2025-12-01",
+          maturity_date: "2026-06-01",
+          status: "Active",
+        },
+        {
+          deal_type: "Reverse Repo",
+          counterparty_name: "CBSL",
+          principal_amount: 100,
+          value_date: "2025-12-01",
+          maturity_date: "2026-06-01",
+          status: "Active",
+        },
+        {
+          deal_type: "Repo",
+          counterparty_name: "Cancelled Bank",
+          principal_amount: 50,
+          value_date: "2025-12-01",
+          maturity_date: "2026-06-01",
+          status: "Cancelled",
+        },
+      ],
+      "2026-02-28",
+    );
+    expect(repos).toHaveLength(1);
+
+    const debentures = filterLiveDebentures(
+      [
+        {
+          fileNumber: "701",
+          issuerName: "HNB",
+          investedAmount: 254_300_000,
+          couponRate: 12.8,
+          investmentDate: "2019-09-23",
+          maturityDate: "2026-09-23",
+          status: "Approved",
+        },
+        {
+          fileNumber: "702",
+          issuerName: "Old Deb",
+          investedAmount: 1,
+          investmentDate: "2018-01-01",
+          maturityDate: "2025-01-01",
+          status: "Approved",
+        },
+      ],
+      "2026-02-28",
+    );
+    expect(debentures).toHaveLength(1);
+
+    const gsecs = filterLiveGsecs(
+      [
+        {
+          isin: "LKK00427C155",
+          counterpartyName: "CBSL",
+          holdingAmount: 500_000_000,
+          couponRate: 12,
+          valueDate: "2024-01-01",
+          maturityDate: "2030-03-15",
+          status: "final_approved",
+        },
+        {
+          isin: "SOLD",
+          counterpartyName: "CBSL",
+          holdingAmount: 0,
+          valueDate: "2024-01-01",
+          maturityDate: "2030-03-15",
+          status: "final_approved",
+        },
+      ],
+      "2026-02-28",
+    );
+    expect(gsecs).toHaveLength(1);
+
+    const master = buildMasterFromItmsHoldings(
+      {
+        fixedDeposits: [
+          {
+            file_number: "606",
+            portfolio: "National Development Bank FD",
+            requested_amount: 1_000_000,
+            target_yield: 7.5,
+            value_date: "2025-01-01",
+            maturity_date: "2027-01-01",
+            status: "Approved",
+            current_approval_level: "final_approved",
+          },
+        ],
+        repos,
+        debentures,
+        gsecs,
+      },
+      { asAtDate: "2026-02-28", entityName: "Test Entity" },
+    );
+
+    expect(master.holdings).toHaveLength(4);
+    expect(master.sections.map((s) => s.kind)).toEqual([
+      "FIXED_DEPOSITS",
+      "REPOS",
+      "DEBENTURES",
+      "TREASURY_BONDS",
+    ]);
+    expect(reconcileMaster(master).ok).toBe(true);
+
+    const repo = master.holdings.find((h) => h.type === "Repo");
+    const gsec = master.holdings.find((h) => h.type === "T/Bond");
+    const deb = master.holdings.find((h) => h.type === "Debenture");
+    expect(repo?.fileNo).toBe("");
+    expect(gsec?.fileNo).toBe("");
+    expect(deb?.fileNo).toBe("701");
+
+    const c6 = buildScheduleC6(master);
+    expect(c6.grandTotal.toFixed(2)).toBe("254300000.00");
+    expect(c6.rows[0]?.institution).toBe("Hatton National Bank");
   });
 });
