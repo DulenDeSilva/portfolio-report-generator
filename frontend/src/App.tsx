@@ -259,14 +259,36 @@ export function App() {
   }, [file, inspectResult, report, reportId, pageNumber, scheduleLabel, reportYearOptions, dataSource]);
 
   useEffect(() => {
-    if (!file || reportId !== "institution-rating" || !inspectResult) {
+    if (reportId !== "institution-rating" || !inspectResult) {
       setInstitutionRatingRows([]);
       return;
     }
+    if (dataSource === "excel" && !file) {
+      setInstitutionRatingRows([]);
+      return;
+    }
+    if (dataSource === "itms" && !itmsAsAtDate) {
+      setInstitutionRatingRows([]);
+      return;
+    }
+
     let cancelled = false;
-    previewReport("institution-rating", file, pageNumber, scheduleLabel, {
+    const opts = {
       agreedRatingLabel,
-    })
+      ...(dataSource === "itms"
+        ? {
+            savings: itmsSavings.trim() === "" ? 0 : Number(itmsSavings.trim().replace(/,/g, "")),
+            loans: itmsLoans.trim() === "" ? 0 : Number(itmsLoans.trim().replace(/,/g, "")),
+          }
+        : {}),
+    };
+
+    const load =
+      dataSource === "itms"
+        ? previewReportFromItms(reportId, itmsAsAtDate, pageNumber, scheduleLabel, opts)
+        : previewReport(reportId, file!, pageNumber, scheduleLabel, opts);
+
+    load
       .then((meta) => {
         if (cancelled || !isInstitutionRatingPreview(meta)) return;
         const rows = meta.rows.map((r) => ({
@@ -288,6 +310,17 @@ export function App() {
           }
           return next;
         });
+        if (meta.chartSegments?.length) {
+          const segments = meta.chartSegments;
+          setChartSegments(segments);
+          setChartColors((prev) => {
+            const next: ChartColorMap = {};
+            segments.forEach((label, i) => {
+              next[label] = prev[label] ?? defaultChartColorForSegment("institution-rating", i);
+            });
+            return withDefaultPlotBackground({ ...prev, ...next });
+          });
+        }
       })
       .catch(() => {
         if (!cancelled) setInstitutionRatingRows([]);
@@ -295,7 +328,18 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [file, reportId, inspectResult, pageNumber, scheduleLabel, agreedRatingLabel]);
+  }, [
+    file,
+    reportId,
+    inspectResult,
+    pageNumber,
+    scheduleLabel,
+    agreedRatingLabel,
+    dataSource,
+    itmsAsAtDate,
+    itmsSavings,
+    itmsLoans,
+  ]);
 
   useEffect(() => {
     if (!file || reportId !== "schedule-c5" || !inspectResult || dataSource !== "excel") {

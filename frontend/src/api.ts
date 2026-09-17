@@ -411,6 +411,8 @@ export const REPORTS: ReportMeta[] = [
     usesScheduleNumber: true,
     usesChartColors: true,
     usesInstitutionRatings: true,
+    supportsItms: true,
+    needsSavingsLoans: true,
   },
   {
     id: "schedule-c4",
@@ -643,6 +645,7 @@ async function postItmsReport(
   if (options?.scope) body.scope = options.scope;
   if (options?.savings != null) body.savings = options.savings;
   if (options?.loans != null) body.loans = options.loans;
+  if (options?.agreedRatingLabel) body.agreedRatingLabel = options.agreedRatingLabel;
   if (options?.ratingPeriod1) body.ratingPeriod1 = options.ratingPeriod1;
   if (options?.ratingPeriod2) body.ratingPeriod2 = options.ratingPeriod2;
   if (options?.ratings && Object.keys(options.ratings).length > 0) {
@@ -815,6 +818,7 @@ export async function previewReportFromItms(
     "maturity-wise": "/api/reports/maturity-wise/itms/preview",
     "portfolio-share": "/api/reports/portfolio-share/itms/preview",
     "schedule-c4": "/api/reports/schedule-c4/itms/preview",
+    "institution-rating": "/api/reports/institution-rating/itms/preview",
   };
   const path = pathByReport[reportId];
   if (!path) throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
@@ -841,6 +845,7 @@ export async function generateReportFromItms(
     "maturity-wise": "/api/reports/maturity-wise/itms",
     "portfolio-share": "/api/reports/portfolio-share/itms",
     "schedule-c4": "/api/reports/schedule-c4/itms",
+    "institution-rating": "/api/reports/institution-rating/itms",
   };
   const fallbackByReport: Partial<Record<ReportId, string>> = {
     "schedule-c5": "Fixed-Deposits-by-Institution",
@@ -852,6 +857,7 @@ export async function generateReportFromItms(
     "maturity-wise": "Maturity-Date-wise",
     "portfolio-share": "Investments-Portfolio-Share",
     "schedule-c4": "Total-Investments-Period-wise",
+    "institution-rating": "Institution-Wise-Rating-Assessment",
   };
   const path = pathByReport[reportId];
   if (!path) throw new Error(`ITMS is not supported for report "${reportId}" yet.`);

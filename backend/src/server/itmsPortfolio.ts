@@ -56,6 +56,12 @@ import {
   renderPortfolioShareExcelBuffer,
   renderPortfolioSharePdfBuffer,
 } from "../reports/portfolioShare/index.js";
+import {
+  buildInstitutionRating,
+  renderInstitutionRatingExcelBuffer,
+  renderInstitutionRatingPdfBuffer,
+  type InstitutionCurrentRatings,
+} from "../reports/institutionRating/index.js";
 import { chartColorsFromBody, scheduleLabelFromBody } from "./reportParams.js";
 
 function errorMessage(err: unknown): string {
@@ -579,6 +585,61 @@ function scheduleC4PreviewPayload(
   };
 }
 
+function parseInstitutionRatingParams(req: Request): {
+  pageNumber: number;
+  scheduleLabel: string | undefined;
+  chartColors: ReturnType<typeof chartColorsFromBody>;
+  agreedRatingLabel: string;
+  ratings: InstitutionCurrentRatings;
+} {
+  const pageNumber = Number(req.body.pageNumber ?? 0);
+  const scheduleLabel = scheduleLabelFromBody(req.body, "institution-rating");
+  const chartColors = chartColorsFromBody(req.body);
+  const agreedRatingLabel = String(req.body.agreedRatingLabel ?? req.body.agreedRating ?? "").trim();
+  const raw = req.body.ratings;
+  let ratings: InstitutionCurrentRatings = {};
+  if (raw !== undefined && raw !== "") {
+    if (typeof raw === "string") {
+      ratings = JSON.parse(raw) as InstitutionCurrentRatings;
+    } else if (typeof raw === "object") {
+      ratings = raw as InstitutionCurrentRatings;
+    }
+  }
+  return { pageNumber, scheduleLabel, chartColors, agreedRatingLabel, ratings };
+}
+
+function institutionRatingPreviewPayload(
+  master: Awaited<ReturnType<typeof loadMasterFromItms>>,
+  params: ReturnType<typeof parseInstitutionRatingParams>,
+) {
+  const report = buildInstitutionRating(master, params);
+  const recon = reconcileMaster(master);
+  return {
+    entity: master.entity,
+    asAtLabel: master.asAtLabel,
+    sheetName: master.sheetName,
+    holdingsCount: master.holdings.length,
+    title: report.title,
+    scheduleLabel: report.scheduleLabel,
+    chartSegments: report.rows.map((r) => r.institution),
+    agreedRatingLabel: report.agreedRatingLabel,
+    institutionTotal: report.institutionTotal.toFixed(2),
+    reconciliation: {
+      ok: recon.ok,
+      failures: recon.failures.map((f) => ({
+        name: f.name,
+        difference: f.difference.toFixed(2),
+      })),
+    },
+    rows: report.rows.map((r) => ({
+      institution: r.institution,
+      currentRating: r.currentRating ?? "",
+      total: r.total.toFixed(2),
+      share: r.share.toFixed(6),
+    })),
+  };
+}
+
 export function registerItmsPortfolioRoutes(app: Express): void {
   app.get("/api/itms/health", async (_req: Request, res: Response) => {
     try {
@@ -828,6 +889,21 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         return { filename, ext, xlsx: await renderScheduleC4ExcelBuffer(report) };
       }
       return { filename, ext, pdf: await renderScheduleC4PdfBuffer(report) };
+    },
+  });
+
+  registerPreviewAndGenerate("institution-rating", {
+    preview: (req, master) =>
+      institutionRatingPreviewPayload(master, parseInstitutionRatingParams(req)),
+    generate: async (req, master, format) => {
+      const params = parseInstitutionRatingParams(req);
+      const report = buildInstitutionRating(master, params);
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Institution-Wise-Rating-Assessment.${ext}`;
+      if (ext === "xlsx") {
+        return { filename, ext, xlsx: await renderInstitutionRatingExcelBuffer(report) };
+      }
+      return { filename, ext, pdf: await renderInstitutionRatingPdfBuffer(report) };
     },
   });
 }
