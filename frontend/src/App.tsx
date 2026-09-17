@@ -334,12 +334,13 @@ export function App() {
       dataSource !== "itms" ||
       !inspectResult ||
       !itmsAsAtDate ||
-      (reportId !== "schedule-c6" && reportId !== "schedule-c6i")
+      !report.usesChartColors ||
+      reportId === "schedule-c5"
     ) {
       return;
     }
     let cancelled = false;
-    previewReportFromItms(reportId, itmsAsAtDate, pageNumber, scheduleLabel, {})
+    previewReportFromItms(reportId, itmsAsAtDate, pageNumber, scheduleLabel, reportYearOptions)
       .then((meta) => {
         if (cancelled) return;
         const segments =
@@ -361,7 +362,16 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [dataSource, inspectResult, itmsAsAtDate, reportId, pageNumber, scheduleLabel]);
+  }, [
+    dataSource,
+    inspectResult,
+    itmsAsAtDate,
+    reportId,
+    report.usesChartColors,
+    pageNumber,
+    scheduleLabel,
+    reportYearOptions,
+  ]);
 
   useEffect(() => {
     if (reportId !== "schedule-c5" || !inspectResult || dataSource !== "itms" || !itmsAsAtDate) {
@@ -700,22 +710,29 @@ export function App() {
 
   const runDownloadAllMonths = useCallback(
     async (format: ReportFormat) => {
-      if (!file) return;
+      const portfolioReady =
+        dataSource === "excel" ? Boolean(file) : Boolean(itmsAsAtDate && inspectResult);
+      if (!portfolioReady) return;
       setBusyAllMonths(format);
       setStatus({ kind: "loading", message: `Generating all months (${format.toUpperCase()})…` });
       try {
-        const { blob, filename } = await generateReport(
-          reportId,
-          file,
-          pageNumber,
-          scheduleLabel,
-          format,
-          {
-            year: maturityYear,
-            month: maturityMonth,
-            scope: "all-months",
-          },
-        );
+        const opts = {
+          year: maturityYear,
+          month: maturityMonth,
+          scope: "all-months" as const,
+          chartColors: reportGenerateOptions?.chartColors,
+        };
+        const { blob, filename } =
+          dataSource === "itms" && reportSupportsItms(reportId)
+            ? await generateReportFromItms(
+                reportId,
+                itmsAsAtDate,
+                pageNumber,
+                scheduleLabel,
+                format,
+                opts,
+              )
+            : await generateReport(reportId, file!, pageNumber, scheduleLabel, format, opts);
         downloadBlob(blob, filename);
         setStatus({ kind: "ready" });
       } catch (err) {
@@ -724,7 +741,18 @@ export function App() {
         setBusyAllMonths(null);
       }
     },
-    [file, maturityMonth, maturityYear, pageNumber, scheduleLabel, reportId],
+    [
+      file,
+      maturityMonth,
+      maturityYear,
+      pageNumber,
+      scheduleLabel,
+      reportId,
+      dataSource,
+      itmsAsAtDate,
+      inspectResult,
+      reportGenerateOptions?.chartColors,
+    ],
   );
 
   const canGenerate =

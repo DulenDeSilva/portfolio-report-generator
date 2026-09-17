@@ -307,6 +307,7 @@ export const REPORTS: ReportMeta[] = [
     defaultSchedule: "Schedule - C (3)",
     usesScheduleNumber: true,
     usesChartColors: true,
+    supportsItms: true,
   },
   {
     id: "maturity-wise",
@@ -330,6 +331,7 @@ export const REPORTS: ReportMeta[] = [
     usesScheduleNumber: false,
     usesYearPicker: true,
     usesMaturityPeriod: true,
+    supportsItms: true,
   },
   {
     id: "month-maturity-summary",
@@ -342,6 +344,7 @@ export const REPORTS: ReportMeta[] = [
     usesScheduleNumber: true,
     usesChartColors: true,
     usesYearPicker: true,
+    supportsItms: true,
   },
   {
     id: "schedule-c5",
@@ -625,6 +628,9 @@ async function postItmsReport(
     pageNumber,
     scheduleLabel,
   };
+  if (options?.year != null) body.year = options.year;
+  if (options?.month != null) body.month = options.month;
+  if (options?.scope) body.scope = options.scope;
   if (options?.ratingPeriod1) body.ratingPeriod1 = options.ratingPeriod1;
   if (options?.ratingPeriod2) body.ratingPeriod2 = options.ratingPeriod2;
   if (options?.ratings && Object.keys(options.ratings).length > 0) {
@@ -787,16 +793,18 @@ export async function previewReportFromItms(
   scheduleLabel: string,
   options?: ReportGenerateOptions,
 ): Promise<ReportPreviewResult> {
-  if (reportId === "schedule-c5") {
-    return previewScheduleC5FromItms(asAtDate, pageNumber, scheduleLabel, options);
-  }
-  if (reportId === "schedule-c6") {
-    return previewScheduleC6FromItms(asAtDate, pageNumber, scheduleLabel, options);
-  }
-  if (reportId === "schedule-c6i") {
-    return previewScheduleC6iFromItms(asAtDate, pageNumber, scheduleLabel, options);
-  }
-  throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
+  const pathByReport: Partial<Record<ReportId, string>> = {
+    "schedule-c5": "/api/reports/schedule-c5/itms/preview",
+    "schedule-c6": "/api/reports/schedule-c6/itms/preview",
+    "schedule-c6i": "/api/reports/schedule-c6i/itms/preview",
+    "schedule-c3": "/api/reports/schedule-c3/itms/preview",
+    "month-maturity-summary": "/api/reports/month-maturity-summary/itms/preview",
+    "investment-maturities": "/api/reports/investment-maturities/itms/preview",
+  };
+  const path = pathByReport[reportId];
+  if (!path) throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
+  const res = await postItmsReport(path, asAtDate, pageNumber, scheduleLabel, options);
+  return readItmsJson(res);
 }
 
 export async function generateReportFromItms(
@@ -808,16 +816,29 @@ export async function generateReportFromItms(
   options?: ReportGenerateOptions,
   preview = false,
 ): Promise<{ blob: Blob; filename: string }> {
-  if (reportId === "schedule-c5") {
-    return generateScheduleC5FromItms(asAtDate, pageNumber, scheduleLabel, format, options, preview);
-  }
-  if (reportId === "schedule-c6") {
-    return generateScheduleC6FromItms(asAtDate, pageNumber, scheduleLabel, format, options, preview);
-  }
-  if (reportId === "schedule-c6i") {
-    return generateScheduleC6iFromItms(asAtDate, pageNumber, scheduleLabel, format, options, preview);
-  }
-  throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
+  const pathByReport: Partial<Record<ReportId, string>> = {
+    "schedule-c5": "/api/reports/schedule-c5/itms",
+    "schedule-c6": "/api/reports/schedule-c6/itms",
+    "schedule-c6i": "/api/reports/schedule-c6i/itms",
+    "schedule-c3": "/api/reports/schedule-c3/itms",
+    "month-maturity-summary": "/api/reports/month-maturity-summary/itms",
+    "investment-maturities": "/api/reports/investment-maturities/itms",
+  };
+  const fallbackByReport: Partial<Record<ReportId, string>> = {
+    "schedule-c5": "Fixed-Deposits-by-Institution",
+    "schedule-c6": "Debentures-by-Institution",
+    "schedule-c6i": "Debenture-Maturities-Annually",
+    "schedule-c3": "Schedule-C3",
+    "month-maturity-summary": "Month-Maturity-Summary",
+    "investment-maturities": "Investment-Maturities",
+  };
+  const path = pathByReport[reportId];
+  if (!path) throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
+  const res = await postItmsReport(path, asAtDate, pageNumber, scheduleLabel, options, {
+    format,
+    preview,
+  });
+  return readItmsFile(res, format, fallbackByReport[reportId] ?? reportId);
 }
 
 export async function previewReport(
