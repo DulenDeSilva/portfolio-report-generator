@@ -216,6 +216,8 @@ export interface ReportMeta {
   usesInstitutionRatings?: boolean;
   /** Report can load holdings from ITMS (Excel still available). */
   supportsItms?: boolean;
+  /** ITMS path needs user-entered Savings A/C and Loans to Members. */
+  needsSavingsLoans?: boolean;
 }
 
 export type ChartColorMap = Record<string, string>;
@@ -319,6 +321,8 @@ export const REPORTS: ReportMeta[] = [
     defaultSchedule: "",
     usesScheduleNumber: true,
     usesChartColors: true,
+    supportsItms: true,
+    needsSavingsLoans: true,
   },
   {
     id: "investment-maturities",
@@ -393,6 +397,8 @@ export const REPORTS: ReportMeta[] = [
     defaultSchedule: "",
     usesScheduleNumber: true,
     usesChartColors: true,
+    supportsItms: true,
+    needsSavingsLoans: true,
   },
   {
     id: "institution-rating",
@@ -416,6 +422,8 @@ export const REPORTS: ReportMeta[] = [
     defaultSchedule: "Schedule - B (4)",
     usesScheduleNumber: true,
     usesChartColors: true,
+    supportsItms: true,
+    needsSavingsLoans: true,
   },
 ];
 
@@ -449,6 +457,8 @@ export type ReportGenerateOptions = Partial<ReportYearOptions> &
   ReportFdRatingOptions &
   ReportInstitutionRatingOptions & {
     chartColors?: ChartColorMap;
+    savings?: number;
+    loans?: number;
   };
 
 function appendScheduleLabelField(
@@ -631,6 +641,8 @@ async function postItmsReport(
   if (options?.year != null) body.year = options.year;
   if (options?.month != null) body.month = options.month;
   if (options?.scope) body.scope = options.scope;
+  if (options?.savings != null) body.savings = options.savings;
+  if (options?.loans != null) body.loans = options.loans;
   if (options?.ratingPeriod1) body.ratingPeriod1 = options.ratingPeriod1;
   if (options?.ratingPeriod2) body.ratingPeriod2 = options.ratingPeriod2;
   if (options?.ratings && Object.keys(options.ratings).length > 0) {
@@ -800,6 +812,9 @@ export async function previewReportFromItms(
     "schedule-c3": "/api/reports/schedule-c3/itms/preview",
     "month-maturity-summary": "/api/reports/month-maturity-summary/itms/preview",
     "investment-maturities": "/api/reports/investment-maturities/itms/preview",
+    "maturity-wise": "/api/reports/maturity-wise/itms/preview",
+    "portfolio-share": "/api/reports/portfolio-share/itms/preview",
+    "schedule-c4": "/api/reports/schedule-c4/itms/preview",
   };
   const path = pathByReport[reportId];
   if (!path) throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
@@ -823,6 +838,9 @@ export async function generateReportFromItms(
     "schedule-c3": "/api/reports/schedule-c3/itms",
     "month-maturity-summary": "/api/reports/month-maturity-summary/itms",
     "investment-maturities": "/api/reports/investment-maturities/itms",
+    "maturity-wise": "/api/reports/maturity-wise/itms",
+    "portfolio-share": "/api/reports/portfolio-share/itms",
+    "schedule-c4": "/api/reports/schedule-c4/itms",
   };
   const fallbackByReport: Partial<Record<ReportId, string>> = {
     "schedule-c5": "Fixed-Deposits-by-Institution",
@@ -831,6 +849,9 @@ export async function generateReportFromItms(
     "schedule-c3": "Schedule-C3",
     "month-maturity-summary": "Month-Maturity-Summary",
     "investment-maturities": "Investment-Maturities",
+    "maturity-wise": "Maturity-Date-wise",
+    "portfolio-share": "Investments-Portfolio-Share",
+    "schedule-c4": "Total-Investments-Period-wise",
   };
   const path = pathByReport[reportId];
   if (!path) throw new Error(`ITMS is not supported for report "${reportId}" yet.`);

@@ -200,9 +200,21 @@ function buildSection(kind: SectionKind, holdings: Holding[]): SectionSummary | 
 function assembleMaster(
   holdings: Holding[],
   sections: SectionSummary[],
-  options: { asAtDate: string; entityName: string; sheetName: string },
+  options: {
+    asAtDate: string;
+    entityName: string;
+    sheetName: string;
+    savings?: number;
+    loans?: number;
+  },
 ): MasterPortfolio {
   const totalInvestments = sum(sections.map((s) => s.computedTotal));
+  const savings = options.savings != null ? money(options.savings) : undefined;
+  const loans = options.loans != null ? money(options.loans) : undefined;
+  const subTotal = savings !== undefined ? totalInvestments.plus(savings) : undefined;
+  const totalPortfolio =
+    subTotal !== undefined && loans !== undefined ? subTotal.plus(loans) : undefined;
+
   return {
     entity: options.entityName,
     asAtLabel: formatAsAtLabel(options.asAtDate),
@@ -213,6 +225,10 @@ function assembleMaster(
     blockSubtotals: [],
     summary: {
       totalInvestments,
+      savings,
+      loans,
+      subTotal,
+      totalPortfolio,
       comparisons: [],
     },
     couponRules: [],
@@ -222,7 +238,7 @@ function assembleMaster(
 /** Map ITMS approved FD rows into the report-generator domain model. */
 export function buildMasterFromItmsFixedDeposits(
   rows: ItmsFixedDepositRow[],
-  options: { asAtDate: string; entityName: string },
+  options: { asAtDate: string; entityName: string; savings?: number; loans?: number },
 ): MasterPortfolio {
   const holdings = rows.map((row, index) => fdToHolding(row, index));
   const sections = [buildSection("FIXED_DEPOSITS", holdings)].filter(
@@ -238,7 +254,7 @@ export function buildMasterFromItmsFixedDeposits(
 /** Map multi-product ITMS holdings into the report-generator domain model. */
 export function buildMasterFromItmsHoldings(
   holdings: ItmsPortfolioHoldings,
-  options: { asAtDate: string; entityName: string },
+  options: { asAtDate: string; entityName: string; savings?: number; loans?: number },
 ): MasterPortfolio {
   const fds = holdings.fixedDeposits.map((row, i) => fdToHolding(row, i));
   const repos = holdings.repos.map((row, i) => repoToHolding(row, i));

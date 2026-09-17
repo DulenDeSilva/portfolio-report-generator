@@ -171,10 +171,20 @@ describe("ITMS multi-product master", () => {
         debentures,
         gsecs,
       },
-      { asAtDate: "2026-02-28", entityName: "Test Entity" },
+      {
+        asAtDate: "2026-02-28",
+        entityName: "Test Entity",
+        savings: 1_000_000,
+        loans: 2_000_000,
+      },
     );
 
     expect(master.holdings).toHaveLength(4);
+    expect(master.summary.savings?.toFixed(2)).toBe("1000000.00");
+    expect(master.summary.loans?.toFixed(2)).toBe("2000000.00");
+    expect(master.summary.totalPortfolio?.toFixed(2)).toBe(
+      master.summary.totalInvestments!.plus(master.summary.savings!).plus(master.summary.loans!).toFixed(2),
+    );
     expect(master.sections.map((s) => s.kind)).toEqual([
       "FIXED_DEPOSITS",
       "REPOS",

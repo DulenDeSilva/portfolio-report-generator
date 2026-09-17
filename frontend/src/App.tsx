@@ -126,6 +126,8 @@ export function App() {
   const [itmsPassword, setItmsPassword] = useState("");
   const [itmsSignedIn, setItmsSignedIn] = useState(() => Boolean(getStoredItmsToken()));
   const [itmsSigningIn, setItmsSigningIn] = useState(false);
+  const [itmsSavings, setItmsSavings] = useState("");
+  const [itmsLoans, setItmsLoans] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
 
@@ -176,6 +178,12 @@ export function App() {
         ]),
       );
     }
+    if (dataSource === "itms" && report.needsSavingsLoans) {
+      const savingsRaw = itmsSavings.trim().replace(/,/g, "");
+      const loansRaw = itmsLoans.trim().replace(/,/g, "");
+      opts.savings = savingsRaw === "" ? 0 : Number(savingsRaw);
+      opts.loans = loansRaw === "" ? 0 : Number(loansRaw);
+    }
     return Object.keys(opts).length > 0 ? opts : undefined;
   }, [
     report,
@@ -188,6 +196,9 @@ export function App() {
     agreedRatingLabel,
     institutionRatingRows,
     institutionCurrentRatings,
+    dataSource,
+    itmsSavings,
+    itmsLoans,
   ]);
 
   const setPreview = useCallback((url: string | null) => {
@@ -1168,6 +1179,41 @@ export function App() {
               )}
 
               {inspectSummary}
+
+              {usingItms && report.needsSavingsLoans && (
+                <section className="panel">
+                  <div className="panel-head">
+                    <h3>Portfolio extras</h3>
+                    <span className="chip">Required for this report</span>
+                  </div>
+                  <p className="muted ratings-hint">
+                    Not available from ITMS — enter Savings A/C and Loans to Members for this run.
+                    Leave blank to treat as 0.
+                  </p>
+                  <div className="ratings-periods">
+                    <label className="field">
+                      <span>Savings A/C (Rs.)</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={itmsSavings}
+                        onChange={(e) => setItmsSavings(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Loans to Members (Rs.)</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={itmsLoans}
+                        onChange={(e) => setItmsLoans(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                </section>
+              )}
 
               {report.usesFdRatings && fdInstitutionRows.length > 0 && (
                 <section className="panel ratings-panel">
