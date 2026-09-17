@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { reconcileMaster } from "../core/index.js";
+import { assertReconciled, reconcileMaster } from "../core/index.js";
 import {
   fetchItmsPortfolioHoldings,
   loginItmsWithCredentials,
@@ -14,12 +14,26 @@ import {
   renderScheduleC5PdfBuffer,
   type InstitutionRatings,
 } from "../reports/scheduleC5/index.js";
+import {
+  buildScheduleC6,
+  renderScheduleC6ExcelBuffer,
+  renderScheduleC6PdfBuffer,
+} from "../reports/scheduleC6/index.js";
+import {
+  buildScheduleC6i,
+  renderScheduleC6iExcelBuffer,
+  renderScheduleC6iPdfBuffer,
+} from "../reports/scheduleC6i/index.js";
 import { chartColorsFromBody, scheduleLabelFromBody } from "./reportParams.js";
 
 function errorMessage(err: unknown): string {
   if (err instanceof ItmsClientError) return err.message;
   if (err instanceof Error) return err.message;
   return String(err);
+}
+
+function isPreviewRequest(req: Request): boolean {
+  return req.query.preview === "true";
 }
 
 function parseAsAtDate(body: Record<string, unknown>): string {
@@ -140,6 +154,90 @@ function scheduleC5PreviewPayload(
   };
 }
 
+function parseScheduleC6Body(req: Request): {
+  pageNumber: number;
+  scheduleLabel: string | undefined;
+  chartColors: ReturnType<typeof chartColorsFromBody>;
+} {
+  return {
+    pageNumber: Number(req.body.pageNumber ?? 25),
+    scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6"),
+    chartColors: chartColorsFromBody(req.body),
+  };
+}
+
+function scheduleC6PreviewPayload(
+  master: Awaited<ReturnType<typeof loadMasterFromItms>>,
+  params: ReturnType<typeof parseScheduleC6Body>,
+) {
+  const report = buildScheduleC6(master, params);
+  const recon = reconcileMaster(master);
+  return {
+    entity: master.entity,
+    asAtLabel: master.asAtLabel,
+    sheetName: master.sheetName,
+    holdingsCount: master.holdings.length,
+    title: report.title,
+    scheduleLabel: report.scheduleLabel,
+    chartSegments: report.rows.map((r) => r.institution),
+    grandTotal: report.grandTotal.toFixed(2),
+    reconciliation: {
+      ok: recon.ok,
+      failures: recon.failures.map((f) => ({
+        name: f.name,
+        difference: f.difference.toFixed(2),
+      })),
+    },
+    institutions: report.rows.map((r) => ({
+      institution: r.institution,
+      amount: r.amount.toFixed(2),
+      share: r.share.toFixed(6),
+    })),
+  };
+}
+
+function parseScheduleC6iBody(req: Request): {
+  pageNumber: number;
+  scheduleLabel: string | undefined;
+  chartColors: ReturnType<typeof chartColorsFromBody>;
+} {
+  return {
+    pageNumber: Number(req.body.pageNumber ?? 26),
+    scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c6i"),
+    chartColors: chartColorsFromBody(req.body),
+  };
+}
+
+function scheduleC6iPreviewPayload(
+  master: Awaited<ReturnType<typeof loadMasterFromItms>>,
+  params: ReturnType<typeof parseScheduleC6iBody>,
+) {
+  const report = buildScheduleC6i(master, params);
+  const recon = reconcileMaster(master);
+  return {
+    entity: master.entity,
+    asAtLabel: master.asAtLabel,
+    sheetName: master.sheetName,
+    holdingsCount: master.holdings.length,
+    title: report.title,
+    scheduleLabel: report.scheduleLabel,
+    chartSegments: report.years.map((y) => String(y.year)),
+    rowCount: report.rows.length,
+    grandTotal: report.grandTotal.toFixed(2),
+    reconciliation: {
+      ok: recon.ok,
+      failures: recon.failures.map((f) => ({
+        name: f.name,
+        difference: f.difference.toFixed(2),
+      })),
+    },
+    years: report.years.map((y) => ({
+      year: y.year,
+      amount: y.amount.toFixed(2),
+    })),
+  };
+}
+
 export function registerItmsPortfolioRoutes(app: Express): void {
   app.get("/api/itms/health", async (_req: Request, res: Response) => {
     try {
@@ -199,6 +297,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
       const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
       const params = parseScheduleC5Body(req);
       const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
+      if (!isPreviewRequest(req)) assertReconciled(master);
       const report = buildScheduleC5(master, params);
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
       const filename = `Fixed-Deposits-by-Institution.${ext}`;
@@ -214,6 +313,88 @@ export function registerItmsPortfolioRoutes(app: Express): void {
       }
 
       const buf = await renderScheduleC5PdfBuffer(report);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.send(buf);
+    } catch (err) {
+      res.status(422).json({ error: errorMessage(err) });
+    }
+  });
+
+  app.post("/api/reports/schedule-c6/itms/preview", async (req: Request, res: Response) => {
+    try {
+      const asAtDate = parseAsAtDate(req.body ?? {});
+      const params = parseScheduleC6Body(req);
+      const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
+      res.json(scheduleC6PreviewPayload(master, params));
+    } catch (err) {
+      res.status(422).json({ error: errorMessage(err) });
+    }
+  });
+
+  app.post("/api/reports/schedule-c6/itms", async (req: Request, res: Response) => {
+    try {
+      const asAtDate = parseAsAtDate(req.body ?? {});
+      const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+      const params = parseScheduleC6Body(req);
+      const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
+      if (!isPreviewRequest(req)) assertReconciled(master);
+      const report = buildScheduleC6(master, params);
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Debentures-by-Institution.${ext}`;
+
+      if (ext === "xlsx") {
+        const buf = await renderScheduleC6ExcelBuffer(report);
+        res.setHeader(
+          "Content-Type",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        );
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      }
+
+      const buf = await renderScheduleC6PdfBuffer(report);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.send(buf);
+    } catch (err) {
+      res.status(422).json({ error: errorMessage(err) });
+    }
+  });
+
+  app.post("/api/reports/schedule-c6i/itms/preview", async (req: Request, res: Response) => {
+    try {
+      const asAtDate = parseAsAtDate(req.body ?? {});
+      const params = parseScheduleC6iBody(req);
+      const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
+      res.json(scheduleC6iPreviewPayload(master, params));
+    } catch (err) {
+      res.status(422).json({ error: errorMessage(err) });
+    }
+  });
+
+  app.post("/api/reports/schedule-c6i/itms", async (req: Request, res: Response) => {
+    try {
+      const asAtDate = parseAsAtDate(req.body ?? {});
+      const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+      const params = parseScheduleC6iBody(req);
+      const master = await loadMasterFromItms(asAtDate, extractItmsToken(req));
+      if (!isPreviewRequest(req)) assertReconciled(master);
+      const report = buildScheduleC6i(master, params);
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Debenture-Maturities-Annually.${ext}`;
+
+      if (ext === "xlsx") {
+        const buf = await renderScheduleC6iExcelBuffer(report);
+        res.setHeader(
+          "Content-Type",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        );
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      }
+
+      const buf = await renderScheduleC6iPdfBuffer(report);
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
       return res.send(buf);

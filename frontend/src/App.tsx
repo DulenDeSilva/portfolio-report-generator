@@ -20,7 +20,7 @@ import {
   type InstitutionRatingPreviewResult,
   downloadBlob,
   generateReport,
-  generateScheduleC5FromItms,
+  generateReportFromItms,
   inspectItmsPortfolio,
   inspectMaster,
   loginToItms,
@@ -28,6 +28,7 @@ import {
   getStoredItmsToken,
   getStoredItmsUsername,
   previewReport,
+  previewReportFromItms,
   previewScheduleC5FromItms,
   previewReportPdf,
   formatRatingPeriodLabel,
@@ -35,6 +36,7 @@ import {
   PLOT_BG_LABELS,
   withDefaultPlotBackground,
   yearFromAsAtLabel,
+  reportSupportsItms,
   type ChartColorMap,
 } from "./api.js";
 
@@ -328,8 +330,42 @@ export function App() {
   }, [file, reportId, inspectResult, pageNumber, scheduleLabel, ratingPeriod1Label, ratingPeriod2Label, dataSource]);
 
   useEffect(() => {
+    if (
+      dataSource !== "itms" ||
+      !inspectResult ||
+      !itmsAsAtDate ||
+      (reportId !== "schedule-c6" && reportId !== "schedule-c6i")
+    ) {
+      return;
+    }
+    let cancelled = false;
+    previewReportFromItms(reportId, itmsAsAtDate, pageNumber, scheduleLabel, {})
+      .then((meta) => {
+        if (cancelled) return;
+        const segments =
+          meta && typeof meta === "object" && "chartSegments" in meta && Array.isArray(meta.chartSegments)
+            ? meta.chartSegments
+            : [];
+        setChartSegments(segments);
+        setChartColors((prev) => {
+          const next: ChartColorMap = {};
+          segments.forEach((label, i) => {
+            next[label] = prev[label] ?? defaultChartColorForSegment(reportId, i);
+          });
+          return withDefaultPlotBackground({ ...prev, ...next });
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setChartSegments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dataSource, inspectResult, itmsAsAtDate, reportId, pageNumber, scheduleLabel]);
+
+  useEffect(() => {
     if (reportId !== "schedule-c5" || !inspectResult || dataSource !== "itms" || !itmsAsAtDate) {
-      if (dataSource === "itms") setFdInstitutionRows([]);
+      if (dataSource === "itms" && reportId !== "schedule-c5") setFdInstitutionRows([]);
       return;
     }
     let cancelled = false;
@@ -404,9 +440,11 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (reportId !== "schedule-c5") {
+    if (!reportSupportsItms(reportId)) {
       setDataSource("excel");
       setItmsAsAtDate("");
+    }
+    if (reportId !== "schedule-c5") {
       setRatingPeriod1Date("");
       setRatingPeriod2Date("");
       setInstitutionRatings({});
@@ -572,14 +610,16 @@ export function App() {
     setStatus({ kind: "loading", message: "Generating preview…" });
     try {
       const opts = reportGenerateOptions;
-      if (dataSource === "itms" && reportId === "schedule-c5") {
-        const meta = await previewScheduleC5FromItms(
+      if (dataSource === "itms" && reportSupportsItms(reportId)) {
+        const meta = await previewReportFromItms(
+          reportId,
           itmsAsAtDate,
           pageNumber,
           scheduleLabel,
           opts,
         );
-        const { blob } = await generateScheduleC5FromItms(
+        const { blob } = await generateReportFromItms(
+          reportId,
           itmsAsAtDate,
           pageNumber,
           scheduleLabel,
@@ -628,8 +668,9 @@ export function App() {
       try {
         const opts = reportGenerateOptions;
         const { blob, filename } =
-          dataSource === "itms" && reportId === "schedule-c5"
-            ? await generateScheduleC5FromItms(
+          dataSource === "itms" && reportSupportsItms(reportId)
+            ? await generateReportFromItms(
+                reportId,
                 itmsAsAtDate,
                 pageNumber,
                 scheduleLabel,
@@ -799,7 +840,7 @@ export function App() {
     </div>
   ) : null;
 
-  const usingItms = reportId === "schedule-c5" && dataSource === "itms";
+  const usingItms = reportSupportsItms(reportId) && dataSource === "itms";
   const dataReady = Boolean(inspectResult);
   const uploadStepDone = usingItms ? dataReady : Boolean(file);
   const readinessItems = [
@@ -885,7 +926,7 @@ export function App() {
                 <p className="panel-note muted">{report.description}</p>
               </section>
 
-              {reportId === "schedule-c5" && (
+              {reportSupportsItms(reportId) && (
                 <section className="panel">
                   <div className="panel-head">
                     <h3>Data source</h3>

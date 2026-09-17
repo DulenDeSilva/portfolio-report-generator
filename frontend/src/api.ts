@@ -156,6 +156,7 @@ export interface ScheduleC6iPreviewResult {
   holdingsCount: number;
   title: string;
   scheduleLabel: string;
+  chartSegments?: string[];
   rowCount: number;
   grandTotal: string;
   reconciliation: ReconciliationPreview;
@@ -213,6 +214,8 @@ export interface ReportMeta {
   usesMaturityPeriod?: boolean;
   usesFdRatings?: boolean;
   usesInstitutionRatings?: boolean;
+  /** Report can load holdings from ITMS (Excel still available). */
+  supportsItms?: boolean;
 }
 
 export type ChartColorMap = Record<string, string>;
@@ -351,6 +354,7 @@ export const REPORTS: ReportMeta[] = [
     usesScheduleNumber: true,
     usesChartColors: true,
     usesFdRatings: true,
+    supportsItms: true,
   },
   {
     id: "schedule-c6",
@@ -362,6 +366,7 @@ export const REPORTS: ReportMeta[] = [
     defaultSchedule: "Schedule - B (6)",
     usesScheduleNumber: true,
     usesChartColors: true,
+    supportsItms: true,
   },
   {
     id: "schedule-c6i",
@@ -373,6 +378,7 @@ export const REPORTS: ReportMeta[] = [
     defaultSchedule: "Schedule - B (6) i",
     usesScheduleNumber: true,
     usesChartColors: true,
+    supportsItms: true,
   },
   {
     id: "portfolio-share",
@@ -606,7 +612,7 @@ export async function inspectItmsPortfolio(asAtDate: string): Promise<MasterInsp
   return res.json();
 }
 
-async function postScheduleC5Itms(
+async function postItmsReport(
   path: string,
   asAtDate: string,
   pageNumber: number,
@@ -641,24 +647,48 @@ async function postScheduleC5Itms(
   });
 }
 
+async function readItmsJson<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error((body as { error?: string }).error ?? `Request failed (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+async function readItmsFile(
+  res: Response,
+  format: ReportFormat,
+  fallbackBase: string,
+): Promise<{ blob: Blob; filename: string }> {
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error((body as { error?: string }).error ?? `Request failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get("Content-Disposition");
+  const fromHeader = disposition?.match(/filename="([^"]+)"/)?.[1];
+  const ext = format === "xlsx" ? "xlsx" : "pdf";
+  return { blob, filename: fromHeader ?? `${fallbackBase}.${ext}` };
+}
+
+export function reportSupportsItms(reportId: ReportId): boolean {
+  return Boolean(REPORTS.find((r) => r.id === reportId)?.supportsItms);
+}
+
 export async function previewScheduleC5FromItms(
   asAtDate: string,
   pageNumber: number,
   scheduleLabel: string,
   options?: ReportGenerateOptions,
 ): Promise<ScheduleC5PreviewResult> {
-  const res = await postScheduleC5Itms(
+  const res = await postItmsReport(
     "/api/reports/schedule-c5/itms/preview",
     asAtDate,
     pageNumber,
     scheduleLabel,
     options,
   );
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? `Request failed (${res.status})`);
-  }
-  return res.json();
+  return readItmsJson(res);
 }
 
 export async function generateScheduleC5FromItms(
@@ -669,7 +699,7 @@ export async function generateScheduleC5FromItms(
   options?: ReportGenerateOptions,
   preview = false,
 ): Promise<{ blob: Blob; filename: string }> {
-  const res = await postScheduleC5Itms(
+  const res = await postItmsReport(
     "/api/reports/schedule-c5/itms",
     asAtDate,
     pageNumber,
@@ -677,16 +707,117 @@ export async function generateScheduleC5FromItms(
     options,
     { format, preview },
   );
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? `Request failed (${res.status})`);
-  }
+  return readItmsFile(res, format, "Fixed-Deposits-by-Institution");
+}
 
-  const blob = await res.blob();
-  const disposition = res.headers.get("Content-Disposition");
-  const fromHeader = disposition?.match(/filename="([^"]+)"/)?.[1];
-  const ext = format === "xlsx" ? "xlsx" : "pdf";
-  return { blob, filename: fromHeader ?? `Fixed-Deposits-by-Institution.${ext}` };
+export async function previewScheduleC6FromItms(
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  options?: ReportGenerateOptions,
+): Promise<ScheduleC6PreviewResult> {
+  const res = await postItmsReport(
+    "/api/reports/schedule-c6/itms/preview",
+    asAtDate,
+    pageNumber,
+    scheduleLabel,
+    options,
+  );
+  return readItmsJson(res);
+}
+
+export async function generateScheduleC6FromItms(
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  format: ReportFormat,
+  options?: ReportGenerateOptions,
+  preview = false,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await postItmsReport(
+    "/api/reports/schedule-c6/itms",
+    asAtDate,
+    pageNumber,
+    scheduleLabel,
+    options,
+    { format, preview },
+  );
+  return readItmsFile(res, format, "Debentures-by-Institution");
+}
+
+export async function previewScheduleC6iFromItms(
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  options?: ReportGenerateOptions,
+): Promise<ScheduleC6iPreviewResult> {
+  const res = await postItmsReport(
+    "/api/reports/schedule-c6i/itms/preview",
+    asAtDate,
+    pageNumber,
+    scheduleLabel,
+    options,
+  );
+  return readItmsJson(res);
+}
+
+export async function generateScheduleC6iFromItms(
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  format: ReportFormat,
+  options?: ReportGenerateOptions,
+  preview = false,
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await postItmsReport(
+    "/api/reports/schedule-c6i/itms",
+    asAtDate,
+    pageNumber,
+    scheduleLabel,
+    options,
+    { format, preview },
+  );
+  return readItmsFile(res, format, "Debenture-Maturities-Annually");
+}
+
+export async function previewReportFromItms(
+  reportId: ReportId,
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  options?: ReportGenerateOptions,
+): Promise<ReportPreviewResult> {
+  if (reportId === "schedule-c5") {
+    return previewScheduleC5FromItms(asAtDate, pageNumber, scheduleLabel, options);
+  }
+  if (reportId === "schedule-c6") {
+    return previewScheduleC6FromItms(asAtDate, pageNumber, scheduleLabel, options);
+  }
+  if (reportId === "schedule-c6i") {
+    return previewScheduleC6iFromItms(asAtDate, pageNumber, scheduleLabel, options);
+  }
+  throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
+}
+
+export async function generateReportFromItms(
+  reportId: ReportId,
+  asAtDate: string,
+  pageNumber: number,
+  scheduleLabel: string,
+  format: ReportFormat,
+  options?: ReportGenerateOptions,
+  preview = false,
+): Promise<{ blob: Blob; filename: string }> {
+  if (reportId === "schedule-c5") {
+    return generateScheduleC5FromItms(asAtDate, pageNumber, scheduleLabel, format, options, preview);
+  }
+  if (reportId === "schedule-c6") {
+    return generateScheduleC6FromItms(asAtDate, pageNumber, scheduleLabel, format, options, preview);
+  }
+  if (reportId === "schedule-c6i") {
+    return generateScheduleC6iFromItms(asAtDate, pageNumber, scheduleLabel, format, options, preview);
+  }
+  throw new Error(`ITMS is not supported for report "${reportId}" yet.`);
 }
 
 export async function previewReport(
