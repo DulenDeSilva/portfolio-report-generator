@@ -153,7 +153,7 @@ async function renderScheduleC3PdfToStream(
 
     y = drawScheduleC3Summary(doc, report, y);
 
-    if (report.summary.months.length > 0) {
+    {
       const chartData = report.summary.months.map((m) => ({
         monthName: m.monthName,
         total: m.total.toNumber(),

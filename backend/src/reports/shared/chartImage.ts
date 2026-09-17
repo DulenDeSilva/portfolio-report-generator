@@ -52,6 +52,36 @@ function paintBarChartFrame(
 /** Render upscaled for a crisp embedded image. */
 const SCALE = 2;
 
+const ALL_MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+const MONTH_SHORT_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
 /** Thin stroke between pie slices so segments read clearly when colours are adjacent. */
 const PIE_SLICE_STROKE = "#000000";
 const PIE_SLICE_STROKE_WIDTH = 0.25;
@@ -300,7 +330,7 @@ function wrapLabel(label: string, maxW: number): string[] {
   return lines.length ? lines : [label];
 }
 
-/** Month-wise maturity totals — red bars, board sample styling. Values in rupees. */
+/** Month-wise maturity totals — always shows Jan–Dec so sparse years still read clearly. */
 export function maturityMonthBarChartPng(
   months: { monthName: string; total: number }[],
   year: number,
@@ -336,10 +366,17 @@ export function maturityMonthBarChartPng(
   ctx.textBaseline = "top";
   ctx.fillText(title, width / 2, 8);
 
-  const maxVal = Math.max(...months.map((m) => m.total), 1);
+  const byName = new Map(months.map((m) => [m.monthName, m.total]));
+  const fullYear = ALL_MONTH_NAMES.map((monthName) => ({
+    monthName,
+    shortName: MONTH_SHORT_NAMES[ALL_MONTH_NAMES.indexOf(monthName)] ?? monthName.slice(0, 3),
+    total: byName.get(monthName) ?? 0,
+  }));
+
+  const maxVal = Math.max(...fullYear.map((m) => m.total), 1);
   const yMax = Math.max(100_000_000, Math.ceil(maxVal / 100_000_000) * 100_000_000);
-  const n = months.length || 1;
-  const gap = 14;
+  const n = fullYear.length;
+  const gap = 8;
   const barW = (plotW - gap * (n + 1)) / n;
 
   ctx.strokeStyle = bg.gridColor;
@@ -366,43 +403,47 @@ export function maturityMonthBarChartPng(
   ctx.fillText("Amount (Rs.)", 0, 0);
   ctx.restore();
 
-  months.forEach((m, i) => {
+  fullYear.forEach((m, i) => {
     const barH = (m.total / yMax) * plotH;
     const bx = plotX + gap + i * (barW + gap);
     const by = plotY + plotH - barH;
-    const custom = opts.colors?.[m.monthName];
-    if (custom) {
-      ctx.fillStyle = colorForChartSegment(i, m.monthName, opts.colors);
-      ctx.fillRect(bx, by, barW, barH);
-    } else {
-      const grad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
-      grad.addColorStop(0, "#E26B6B");
-      grad.addColorStop(1, "#C00000");
-      ctx.fillStyle = grad;
-      ctx.fillRect(bx, by, barW, barH);
+    if (m.total > 0) {
+      const custom = opts.colors?.[m.monthName];
+      if (custom) {
+        ctx.fillStyle = colorForChartSegment(i, m.monthName, opts.colors);
+        ctx.fillRect(bx, by, barW, barH);
+      } else {
+        const grad = ctx.createLinearGradient(bx, by, bx, plotY + plotH);
+        grad.addColorStop(0, "#E26B6B");
+        grad.addColorStop(1, "#C00000");
+        ctx.fillStyle = grad;
+        ctx.fillRect(bx, by, barW, barH);
+      }
+      ctx.fillStyle = "#000000";
+      ctx.textAlign = "center";
+      const valueLabel = formatChartMoney(m.total);
+      const labelMaxWidth = barW + 8;
+      const labelRoomAbove = by - plotY;
+      const placeInsideBar = labelRoomAbove < 14;
+      drawFittedCenteredText(
+        ctx,
+        valueLabel,
+        bx + barW / 2,
+        placeInsideBar ? Math.max(plotY + 8, by + 6) : by - 4,
+        labelMaxWidth,
+        {
+          maxSize: 9,
+          minSize: 6,
+          baseline: placeInsideBar ? "top" : "bottom",
+          fontFamily: "Times New Roman",
+        },
+      );
     }
     ctx.fillStyle = "#000000";
     ctx.textAlign = "center";
-    const valueLabel = formatChartMoney(m.total);
-    const labelMaxWidth = barW + 8;
-    const labelRoomAbove = by - plotY;
-    const placeInsideBar = labelRoomAbove < 14;
-    drawFittedCenteredText(
-      ctx,
-      valueLabel,
-      bx + barW / 2,
-      placeInsideBar ? Math.max(plotY + 8, by + 6) : by - 4,
-      labelMaxWidth,
-      {
-        maxSize: 11,
-        minSize: 7,
-        baseline: placeInsideBar ? "top" : "bottom",
-        fontFamily: "Times New Roman",
-      },
-    );
     ctx.textBaseline = "top";
-    ctx.font = "9px Times New Roman";
-    ctx.fillText(m.monthName, bx + barW / 2, plotY + plotH + 4);
+    ctx.font = "8px Times New Roman";
+    ctx.fillText(m.shortName, bx + barW / 2, plotY + plotH + 4);
   });
 
   ctx.font = "10px Times New Roman";
