@@ -9,7 +9,7 @@ import type {
   ItmsPortfolioHoldings,
   ItmsRepoRow,
 } from "./itmsClient.js";
-import { parseIsoDate } from "./itmsClient.js";
+import { firstPositiveAmount, parseIsoDate } from "./itmsClient.js";
 
 function formatAsAtLabel(asAtDate: string): string {
   const d = parseIsoDate(asAtDate);
@@ -135,17 +135,41 @@ function repoToHolding(row: ItmsRepoRow, index: number): Holding {
   };
 }
 
+function debentureInvestmentType(row: ItmsDebentureRow): string {
+  const raw = `${row.debentureType ?? ""} ${row.instrumentType ?? ""} ${row.issuerName ?? ""} ${row.issuer ?? ""}`;
+  const s = raw.toLowerCase();
+  if (/gss\+/.test(s) || /gss\s*plus/.test(s)) return "GSS+ Bond";
+  if (/blue\s*bond/.test(s)) return "Blue Bond";
+  if (/sustainable/.test(s)) return "Sustainable Bond";
+  if (/green\s*bond/.test(s)) return "Green Bond";
+  return "Debenture";
+}
+
+function debentureInstitution(row: ItmsDebentureRow): string {
+  const raw = row.issuerName?.trim() || row.issuer?.trim() || "Unknown";
+  // Strip product suffixes so institution column matches board naming.
+  const cleaned = raw
+    .replace(/\s*gss\+?\s*bond\s*$/i, "")
+    .replace(/\s*blue\s*bond\s*$/i, "")
+    .replace(/\s*sustainable\s*bond\s*$/i, "")
+    .replace(/\s*green\s*bond\s*$/i, "")
+    .replace(/\s*debenture\s*$/i, "")
+    .trim();
+  return institutionName(cleaned || raw);
+}
+
 function debentureToHolding(row: ItmsDebentureRow, index: number): Holding {
   const startDate = parseIsoDate(row.valueDate ?? row.investmentDate);
   const maturityDate = parseIsoDate(row.maturityDate);
-  const amount = money(row.investedAmount ?? row.requestedAmount ?? row.faceValue ?? 0);
+  const amount = money(
+    firstPositiveAmount(row.investedAmount, row.requestedAmount, row.faceValue),
+  );
   const rate = toNumber(row.couponRate ?? row.targetYield);
-  const institution = institutionName(row.issuerName?.trim() || row.issuer?.trim() || "Unknown");
 
   return {
     fileNo: String(row.fileNumber ?? "").trim(),
-    institution,
-    type: "Debenture",
+    institution: debentureInstitution(row),
+    type: debentureInvestmentType(row),
     amount,
     interestRate: rate,
     period: formatTenorLabel(row.period ?? row.tenor) ?? formatPeriod(undefined, startDate, maturityDate),
@@ -159,7 +183,7 @@ function debentureToHolding(row: ItmsDebentureRow, index: number): Holding {
 function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
   const startDate = parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
-  const amount = money(row.holdingAmount ?? row.faceValue ?? 0);
+  const amount = money(firstPositiveAmount(row.holdingAmount, row.faceValue));
   const coupon = toNumber(row.couponRate);
   const institution = institutionName(
     row.counterpartyName?.trim() || row.counterparty_name?.trim() || "Unknown",

@@ -63,6 +63,8 @@ export interface ItmsDebentureRow {
   targetYield?: number | string | null;
   tenor?: string | number | null;
   period?: string | null;
+  debentureType?: string | null;
+  instrumentType?: string | null;
   status?: string | null;
   approvalStatus?: string | null;
 }
@@ -201,7 +203,8 @@ function isLiveOnAsAt(
 ): boolean {
   if (!valueDate || !maturityDate) return false;
   if (valueDate > asAt) return false;
-  if (maturityDate <= asAt) return false;
+  // Match ITMS as-at semantics: still live on the maturity date itself.
+  if (maturityDate < asAt) return false;
   return true;
 }
 
@@ -212,22 +215,21 @@ function statusNorm(value: string | null | undefined): string {
     .replace(/[\s-]+/g, "_");
 }
 
-function isApprovedStatus(value: string | null | undefined): boolean {
-  const s = statusNorm(value);
-  if (!s) return false;
-  if (/(pending|reject|return|cancel|void|draft)/.test(s)) return false;
-  return (
-    s === "approved" ||
-    s === "final_approved" ||
-    s === "settled" ||
-    s === "active" ||
-    s.includes("approved")
-  );
-}
-
 function isCancelledStatus(value: string | null | undefined): boolean {
   const s = statusNorm(value);
   return /(cancel|void|reject)/.test(s);
+}
+
+/** First finite amount > 0 (0/null/empty do not block later fallbacks). */
+export function firstPositiveAmount(
+  ...values: Array<number | string | null | undefined>
+): number {
+  for (const value of values) {
+    if (value == null || value === "") continue;
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return 0;
 }
 
 /** Approved, finally approved FDs still live on the as-at date. */
@@ -275,7 +277,11 @@ export function filterLiveRepos(rows: ItmsRepoRow[], asAtDate: string): ItmsRepo
   });
 }
 
-/** Debenture investments live on the as-at date. */
+/**
+ * Debenture / bond investments live on the as-at date.
+ * ITMS often stores blotter rows as "Pending Approval" even for live holdings,
+ * so only exclude cancelled/rejected — date filter is the live check.
+ */
 export function filterLiveDebentures(
   rows: ItmsDebentureRow[],
   asAtDate: string,
@@ -283,18 +289,18 @@ export function filterLiveDebentures(
   const asAt = requireAsAt(asAtDate);
 
   return rows.filter((row) => {
-    const status = row.status ?? row.approvalStatus;
-    if (status && !isApprovedStatus(status) && statusNorm(status) !== "active") {
-      // Allow blank status (some blotters omit it); reject clear non-approved.
-      if (statusNorm(status)) return false;
-    }
+    if (isCancelledStatus(row.status ?? row.approvalStatus)) return false;
 
     const valueDate = parseIsoDate(row.valueDate ?? row.investmentDate);
     const maturityDate = parseIsoDate(row.maturityDate);
     if (!isLiveOnAsAt(valueDate, maturityDate, asAt)) return false;
 
-    const amount = Number(row.investedAmount ?? row.requestedAmount ?? row.faceValue ?? 0);
-    return Number.isFinite(amount) && amount > 0;
+    const amount = firstPositiveAmount(
+      row.investedAmount,
+      row.requestedAmount,
+      row.faceValue,
+    );
+    return amount > 0;
   });
 }
 
@@ -303,12 +309,14 @@ export function filterLiveGsecs(rows: ItmsGsecRow[], asAtDate: string): ItmsGsec
   const asAt = requireAsAt(asAtDate);
 
   return rows.filter((row) => {
+    if (isCancelledStatus(row.status ?? row.approvalStatus)) return false;
+
     const valueDate = parseIsoDate(row.valueDate ?? row.value_date);
     const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
     if (!isLiveOnAsAt(valueDate, maturityDate, asAt)) return false;
 
-    const amount = Number(row.holdingAmount ?? row.faceValue ?? 0);
-    return Number.isFinite(amount) && amount > 0;
+    const amount = firstPositiveAmount(row.holdingAmount, row.faceValue);
+    return amount > 0;
   });
 }
 

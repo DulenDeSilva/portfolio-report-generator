@@ -16,15 +16,18 @@ Master Excel  →  parse  →  validate / reconcile  →  domain model
               →  calculate  →  compose report  →  render (PDF / Excel)
 ```
 
-React is a thin layer over the engine. No database — upload, generate, download.
+This repository is the **API only**. The React UI lives in a separate frontend repo.
 
-## Monorepo layout
+No database — upload or ITMS login → generate → download.
+
+## Layout
 
 ```
-/backend     Node.js + TypeScript core engine + (later) HTTP server
-/frontend    React (Vite) upload → params → generate → download UI
-/samples     Local-only sample workbooks (git-ignored; real financial data)
+/backend     Node.js + TypeScript report engine and HTTP API (port 4000)
+/samples     Local-only sample workbooks (git-ignored)
 ```
+
+ITMS frontend/backend folders, if present, are a local reference only. They are not part of this API service.
 
 ## Prerequisites
 
@@ -34,13 +37,15 @@ React is a thin layer over the engine. No database — upload, generate, downloa
 ## Getting started
 
 ```bash
-npm install            # installs all workspaces
-npm run dev            # API on :4000 + UI on :5173 (opens browser)
-npm run build -w backend
-npm test -w backend
+npm install
+npm run dev      # API on http://127.0.0.1:4000
+npm run build
+npm test
 ```
 
-`npm run dev` must be run from the **repository root** (or `frontend/` — same script starts API + UI). Running only `vite` in `frontend/` without the API causes `ECONNREFUSED` on `/api/*`.
+Copy `backend/.env.example` to `backend/.env` and set `ITMS_BASE_URL` when generating from ITMS.
+
+The frontend repo should proxy `/api` to this server on port 4000.
 
 ## Data security
 

@@ -114,7 +114,18 @@ describe("ITMS multi-product master", () => {
           couponRate: 12.8,
           investmentDate: "2019-09-23",
           maturityDate: "2026-09-23",
-          status: "Approved",
+          status: "Pending Approval",
+        },
+        {
+          fileNumber: "706",
+          issuerName: "NDB GSS+BOND",
+          investedAmount: 0,
+          faceValue: 1_000_000_000,
+          couponRate: 11.5,
+          investmentDate: "2025-03-16",
+          maturityDate: "2031-03-16",
+          debentureType: "GSS+ Bond",
+          status: "Pending Approval",
         },
         {
           fileNumber: "702",
@@ -124,10 +135,18 @@ describe("ITMS multi-product master", () => {
           maturityDate: "2025-01-01",
           status: "Approved",
         },
+        {
+          fileNumber: "703",
+          issuerName: "Cancelled Deb",
+          investedAmount: 50,
+          investmentDate: "2020-01-01",
+          maturityDate: "2030-01-01",
+          status: "Cancelled",
+        },
       ],
       "2026-02-28",
     );
-    expect(debentures).toHaveLength(1);
+    expect(debentures).toHaveLength(2);
 
     const gsecs = filterLiveGsecs(
       [
@@ -179,7 +198,7 @@ describe("ITMS multi-product master", () => {
       },
     );
 
-    expect(master.holdings).toHaveLength(4);
+    expect(master.holdings).toHaveLength(5);
     expect(master.summary.savings?.toFixed(2)).toBe("1000000.00");
     expect(master.summary.loans?.toFixed(2)).toBe("2000000.00");
     expect(master.summary.totalPortfolio?.toFixed(2)).toBe(
@@ -195,12 +214,18 @@ describe("ITMS multi-product master", () => {
 
     const repo = master.holdings.find((h) => h.type === "Repo");
     const gsec = master.holdings.find((h) => h.type === "T/Bond");
-    const deb = master.holdings.find((h) => h.type === "Debenture");
+    const deb = master.holdings.find((h) => h.fileNo === "701");
+    const gss = master.holdings.find((h) => h.fileNo === "706");
     expect(repo?.fileNo).toBe("");
     expect(gsec?.fileNo).toBe("");
-    expect(deb?.fileNo).toBe("701");
+    expect(deb?.type).toBe("Debenture");
+    expect(deb?.institution).toBe("Hatton National Bank");
+    expect(gss?.type).toBe("GSS+ Bond");
+    expect(gss?.amount.toFixed(2)).toBe("1000000000.00");
+    expect(gss?.institution).toBe("National Development Bank");
 
     const c6 = buildScheduleC6(master);
+    // C6 is Debenture-type only (excludes GSS+/Blue/Sustainable).
     expect(c6.grandTotal.toFixed(2)).toBe("254300000.00");
     expect(c6.rows[0]?.institution).toBe("Hatton National Bank");
   });

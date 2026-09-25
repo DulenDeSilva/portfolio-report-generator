@@ -2,22 +2,18 @@
   "name": "portfolio-report-generator",
   "version": "0.1.0",
   "private": true,
-  "description": "Generates print-ready PDF + Excel reports from the Mercantile Service Provident Society master investment portfolio.",
+  "description": "API that generates print-ready PDF + Excel board reports from an uploaded master workbook or ITMS holdings.",
   "workspaces": [
-    "backend",
-    "frontend"
+    "backend"
   ],
   "engines": {
     "node": ">=20",
     "npm": ">=10"
   },
   "scripts": {
+    "dev": "npm run dev:server -w backend",
+    "server": "npm run server -w backend",
     "build": "npm run build -w backend",
-    "test": "npm run test -w backend",
-    "dev": "concurrently -k -n backend,frontend -c blue,green \"npm run dev:server -w backend\" \"wait-on -t 60000 http-get://127.0.0.1:4000/api/health && npm run dev -w frontend\""
-  },
-  "devDependencies": {
-    "concurrently": "^9.1.2",
-    "wait-on": "^8.0.1"
+    "test": "npm run test -w backend"
   }
 }
