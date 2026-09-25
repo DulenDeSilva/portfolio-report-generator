@@ -27,7 +27,7 @@ No database — upload or ITMS login → generate → download.
 /samples     Local-only sample workbooks (git-ignored)
 ```
 
-ITMS frontend/backend folders, if present, are a local reference only. They are not part of this API service.
+ITMS is a separate hosted system. This API calls it over HTTP (`ITMS_BASE_URL`).
 
 ## Prerequisites
 
