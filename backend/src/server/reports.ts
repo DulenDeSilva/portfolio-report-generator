@@ -57,6 +57,7 @@ import {
   type InstitutionCurrentRatings,
 } from "../reports/institutionRating/index.js";
 import { chartColorsFromBody, scheduleLabelFromBody } from "./reportParams.js";
+import { usingRequestFont } from "../reports/shared/reportFont.js";
 
 type LoadMaster = (buffer: Uint8Array) => Promise<MasterPortfolio>;
 
@@ -152,7 +153,7 @@ function registerScheduleC3Routes(
         });
 
         if (format === "xlsx" || format === "excel") {
-          const buf = await renderScheduleC3ExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderScheduleC3ExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -161,7 +162,7 @@ function registerScheduleC3Routes(
           return res.send(buf);
         }
 
-        const buf = await renderScheduleC3PdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderScheduleC3PdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", 'attachment; filename="Schedule-C3.pdf"');
         return res.send(buf);
@@ -244,7 +245,7 @@ function registerMaturityWiseRoutes(
         });
 
         if (format === "xlsx" || format === "excel") {
-          const buf = await renderMaturityWiseExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderMaturityWiseExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -253,7 +254,7 @@ function registerMaturityWiseRoutes(
           return res.send(buf);
         }
 
-        const buf = await renderMaturityWisePdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderMaturityWisePdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", 'attachment; filename="Maturity-Date-wise.pdf"');
         return res.send(buf);
@@ -405,7 +406,7 @@ function registerInvestmentMaturitiesRoutes(
         const filename = investmentMaturitiesFilename(year, scope, month, ext);
 
         if (ext === "xlsx") {
-          const buf = await renderInvestmentMaturitiesExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderInvestmentMaturitiesExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -414,7 +415,7 @@ function registerInvestmentMaturitiesRoutes(
           return res.send(buf);
         }
 
-        const buf = await renderInvestmentMaturitiesPdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderInvestmentMaturitiesPdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
@@ -503,7 +504,7 @@ function registerMonthMaturitySummaryRoutes(
         const filename = `Month-Maturity-Summary-${year}.${format === "xlsx" || format === "excel" ? "xlsx" : "pdf"}`;
 
         if (format === "xlsx" || format === "excel") {
-          const buf = await renderMonthMaturitySummaryExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderMonthMaturitySummaryExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -512,7 +513,7 @@ function registerMonthMaturitySummaryRoutes(
           return res.send(buf);
         }
 
-        const buf = await renderMonthMaturitySummaryPdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderMonthMaturitySummaryPdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
@@ -636,7 +637,7 @@ function registerScheduleC5Routes(
         const filename = `Fixed-Deposits-by-Institution.${ext}`;
 
         if (ext === "xlsx") {
-          const buf = await renderScheduleC5ExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderScheduleC5ExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -645,7 +646,7 @@ function registerScheduleC5Routes(
           return res.send(buf);
         }
 
-        const buf = await renderScheduleC5PdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderScheduleC5PdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
@@ -728,7 +729,7 @@ function registerScheduleC6Routes(
         const filename = `Debentures-by-Institution.${ext}`;
 
         if (ext === "xlsx") {
-          const buf = await renderScheduleC6ExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderScheduleC6ExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -737,7 +738,7 @@ function registerScheduleC6Routes(
           return res.send(buf);
         }
 
-        const buf = await renderScheduleC6PdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderScheduleC6PdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
@@ -820,7 +821,7 @@ function registerScheduleC6iRoutes(
         const filename = `Debenture-Maturities-Annually.${ext}`;
 
         if (ext === "xlsx") {
-          const buf = await renderScheduleC6iExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderScheduleC6iExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -829,7 +830,7 @@ function registerScheduleC6iRoutes(
           return res.send(buf);
         }
 
-        const buf = await renderScheduleC6iPdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderScheduleC6iPdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
@@ -912,7 +913,7 @@ function registerPortfolioShareRoutes(
         const filename = `Investments-Portfolio-Share.${ext}`;
 
         if (ext === "xlsx") {
-          const buf = await renderPortfolioShareExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderPortfolioShareExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -921,7 +922,7 @@ function registerPortfolioShareRoutes(
           return res.send(buf);
         }
 
-        const buf = await renderPortfolioSharePdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderPortfolioSharePdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
@@ -1012,7 +1013,7 @@ function registerInstitutionRatingRoutes(
         const filename = `Institution-Wise-Rating-Assessment.${ext}`;
 
         if (ext === "xlsx") {
-          const buf = await renderInstitutionRatingExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderInstitutionRatingExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1021,7 +1022,7 @@ function registerInstitutionRatingRoutes(
           return res.send(buf);
         }
 
-        const buf = await renderInstitutionRatingPdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderInstitutionRatingPdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);
@@ -1127,7 +1128,7 @@ function registerScheduleC4Routes(
         const filename = `Total-Investments-Period-wise.${ext}`;
 
         if (ext === "xlsx") {
-          const buf = await renderScheduleC4ExcelBuffer(report);
+          const buf = await usingRequestFont(req, () => renderScheduleC4ExcelBuffer(report));
           res.setHeader(
             "Content-Type",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1136,7 +1137,7 @@ function registerScheduleC4Routes(
           return res.send(buf);
         }
 
-        const buf = await renderScheduleC4PdfBuffer(report);
+        const buf = await usingRequestFont(req, () => renderScheduleC4PdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);

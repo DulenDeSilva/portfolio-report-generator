@@ -8,6 +8,8 @@ import {
   embedChart,
   moneyCell,
   rateCell,
+  writeExcelBuffer,
+  writeExcelFile,
   writeTitleBlock,
 } from "../shared/excelStyle.js";
 import type { ScheduleC6iReport } from "./types.js";
@@ -16,15 +18,14 @@ const TABLE_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 const DOUBLE_BOTTOM = { bottom: { style: "double" as const } };
 
 export async function renderScheduleC6iExcelBuffer(report: ScheduleC6iReport): Promise<Buffer> {
-  const data = await buildWorkbook(report).xlsx.writeBuffer();
-  return Buffer.from(data as ArrayBuffer);
+  return writeExcelBuffer(buildWorkbook(report));
 }
 
 export async function renderScheduleC6iExcel(
   report: ScheduleC6iReport,
   outputPath: string,
 ): Promise<void> {
-  await buildWorkbook(report).xlsx.writeFile(outputPath);
+  await writeExcelFile(buildWorkbook(report), outputPath);
 }
 
 function buildWorkbook(report: ScheduleC6iReport): ExcelJS.Workbook {

@@ -6,6 +6,7 @@ import {
   colorForChartSegment,
   resolveBarPlotBackground,
 } from "./charts.js";
+import { canvasFont, canvasFontFamily } from "./reportFont.js";
 
 const PCT = new Intl.NumberFormat("en-US", {
   style: "percent",
@@ -104,7 +105,7 @@ export function pieChartPng(
   let top = 8;
   if (opts.title) {
     ctx.fillStyle = "#000000";
-    ctx.font = "bold 13px Arial";
+    ctx.font = canvasFont(13, true);
     ctx.textBaseline = "top";
     ctx.fillText(opts.title, 8, top);
     top += 20;
@@ -134,7 +135,7 @@ export function pieChartPng(
   // Legend to the right of the pie.
   const lx = cx + radius + 24;
   let ly = top;
-  ctx.font = "11px Arial";
+  ctx.font = canvasFont(11);
   ctx.textBaseline = "middle";
   data.forEach((d, i) => {
     ctx.fillStyle = colorForChartSegment(i, d.label, opts.colors);
@@ -180,7 +181,7 @@ export function barChartPng(
 
   if (opts.title) {
     ctx.fillStyle = "#000000";
-    ctx.font = "bold 13px Arial";
+    ctx.font = canvasFont(13, true);
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(opts.title, 8, 8);
@@ -191,7 +192,7 @@ export function barChartPng(
   const gap = 10;
   const barW = (width - padL - padR - gap * (n + 1)) / n;
 
-  ctx.font = "10px Arial";
+  ctx.font = canvasFont(10);
   ctx.textBaseline = "alphabetic";
   data.forEach((d, i) => {
     const barH = (d.value / max) * plotH;
@@ -246,7 +247,7 @@ export function portfolioBarChartPng(
   );
 
   ctx.fillStyle = "#000000";
-  ctx.font = "bold 12px Arial";
+  ctx.font = canvasFont(12, true);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(title, width / 2, 8);
@@ -259,7 +260,7 @@ export function portfolioBarChartPng(
 
   ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 0.5;
-  ctx.font = "9px Arial";
+  ctx.font = canvasFont(9);
   ctx.fillStyle = "#000000";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
@@ -276,7 +277,7 @@ export function portfolioBarChartPng(
   ctx.translate(14, plotY + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
-  ctx.font = "10px Arial";
+  ctx.font = canvasFont(10);
   ctx.fillText("Amount (Rs. - Billions)", 0, 0);
   ctx.restore();
 
@@ -290,11 +291,11 @@ export function portfolioBarChartPng(
       : "#00B050";
     ctx.fillRect(bx, by, barW, barH);
     ctx.fillStyle = "#000000";
-    ctx.font = "bold 9px Arial";
+    ctx.font = canvasFont(9, true);
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     ctx.fillText(`${d.value.toFixed(1)} Billion`, bx + barW / 2, by - 2);
-    ctx.font = "8px Arial";
+    ctx.font = canvasFont(8);
     ctx.textBaseline = "top";
     const lines = wrapLabel(d.label, barW);
     let ly = plotY + plotH + 4;
@@ -304,7 +305,7 @@ export function portfolioBarChartPng(
     }
   });
 
-  ctx.font = "10px Arial";
+  ctx.font = canvasFont(10);
   ctx.textAlign = "center";
   ctx.fillText("Type of Investment", plotX + plotW / 2, height - 10);
 
@@ -313,7 +314,7 @@ export function portfolioBarChartPng(
 
 function wrapLabel(label: string, maxW: number): string[] {
   const ctx = createCanvas(1, 1).getContext("2d");
-  ctx.font = "8px Arial";
+  ctx.font = canvasFont(8);
   const words = label.split(" ");
   const lines: string[] = [];
   let line = "";
@@ -361,7 +362,7 @@ export function maturityMonthBarChartPng(
 
   const title = `Investment Maturities in ${year}`;
   ctx.fillStyle = "#000000";
-  ctx.font = "bold 12px Times New Roman";
+  ctx.font = canvasFont(12, true);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(title, width / 2, 8);
@@ -381,7 +382,7 @@ export function maturityMonthBarChartPng(
 
   ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 1;
-  ctx.font = "9px Times New Roman";
+  ctx.font = canvasFont(9);
   ctx.fillStyle = "#000000";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
@@ -399,7 +400,7 @@ export function maturityMonthBarChartPng(
   ctx.translate(16, plotY + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
-  ctx.font = "10px Times New Roman";
+  ctx.font = canvasFont(10);
   ctx.fillText("Amount (Rs.)", 0, 0);
   ctx.restore();
 
@@ -435,18 +436,18 @@ export function maturityMonthBarChartPng(
           maxSize: 9,
           minSize: 6,
           baseline: placeInsideBar ? "top" : "bottom",
-          fontFamily: "Times New Roman",
+          fontFamily: canvasFontFamily(),
         },
       );
     }
     ctx.fillStyle = "#000000";
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.font = "8px Times New Roman";
+    ctx.font = canvasFont(8);
     ctx.fillText(m.shortName, bx + barW / 2, plotY + plotH + 4);
   });
 
-  ctx.font = "10px Times New Roman";
+  ctx.font = canvasFont(10);
   ctx.textAlign = "center";
   ctx.fillText("Maturing Month", plotX + plotW / 2, height - 12);
 
@@ -482,7 +483,7 @@ export function periodWiseMaturityBarChartPng(
   );
 
   ctx.fillStyle = "#000000";
-  ctx.font = "bold 12px Times New Roman";
+  ctx.font = canvasFont(12, true);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText("Total Maturities - Period wise", width / 2, 8);
@@ -495,7 +496,7 @@ export function periodWiseMaturityBarChartPng(
 
   ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 1;
-  ctx.font = "9px Times New Roman";
+  ctx.font = canvasFont(9);
   ctx.fillStyle = "#000000";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
@@ -513,7 +514,7 @@ export function periodWiseMaturityBarChartPng(
   ctx.translate(16, plotY + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
-  ctx.font = "10px Times New Roman";
+  ctx.font = canvasFont(10);
   ctx.fillText("Amount (Rs. Billions)", 0, 0);
   ctx.restore();
 
@@ -541,7 +542,7 @@ export function periodWiseMaturityBarChartPng(
       maxSize: 9,
       minSize: 6.5,
       baseline: "bottom",
-      fontFamily: "Times New Roman",
+      fontFamily: canvasFontFamily(),
     });
 
     ctx.save();
@@ -550,12 +551,12 @@ export function periodWiseMaturityBarChartPng(
     ctx.fillStyle = "#000000";
     ctx.textBaseline = "top";
     ctx.textAlign = "center";
-    ctx.font = "9px Times New Roman";
+    ctx.font = canvasFont(9);
     ctx.fillText(String(y.year), 0, 0);
     ctx.restore();
   });
 
-  ctx.font = "10px Times New Roman";
+  ctx.font = canvasFont(10);
   ctx.fillStyle = "#000000";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
@@ -593,7 +594,7 @@ export function debentureMaturitiesBarChartPng(
   );
 
   ctx.fillStyle = "#000000";
-  ctx.font = "bold 13px Arial";
+  ctx.font = canvasFont(13, true);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText("Debenture Maturities", width / 2, 10);
@@ -606,7 +607,7 @@ export function debentureMaturitiesBarChartPng(
 
   ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 1;
-  ctx.font = "9px Arial";
+  ctx.font = canvasFont(9);
   ctx.fillStyle = "#333333";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
@@ -624,7 +625,7 @@ export function debentureMaturitiesBarChartPng(
   ctx.translate(22, plotY + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
-  ctx.font = "10px Arial";
+  ctx.font = canvasFont(10);
   ctx.fillStyle = "#000000";
   ctx.fillText("Amount (Rs.)", 0, 0);
   ctx.restore();
@@ -655,13 +656,13 @@ export function debentureMaturitiesBarChartPng(
     });
 
     ctx.fillStyle = "#000000";
-    ctx.font = "10px Arial";
+    ctx.font = canvasFont(10);
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillText(String(y.year), bx + barW / 2, plotY + plotH + 8);
   });
 
-  ctx.font = "10px Arial";
+  ctx.font = canvasFont(10);
   ctx.fillStyle = "#000000";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
@@ -728,7 +729,7 @@ function drawFittedCenteredText(
     fontFamily?: string;
   },
 ): void {
-  const family = opts.fontFamily ?? "Arial";
+  const family = opts.fontFamily ?? canvasFontFamily();
   let size = opts.maxSize;
   ctx.fillStyle = "#000000";
   ctx.textAlign = "center";

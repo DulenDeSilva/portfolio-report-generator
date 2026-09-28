@@ -1,0 +1,115 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/** Font families offered on each report generation. PDF uses built-in standard fonts. */
+export const REPORT_FONT_STYLES = ["helvetica", "times", "courier"] as const;
+export type ReportFontStyle = (typeof REPORT_FONT_STYLES)[number];
+
+export const DEFAULT_REPORT_FONT: ReportFontStyle = "helvetica";
+
+interface ReportFontFaces {
+  id: ReportFontStyle;
+  pdf: { regular: string; bold: string; italic: string; boldItalic: string };
+  excel: string;
+  chart: string;
+}
+
+const FACES: Record<ReportFontStyle, ReportFontFaces> = {
+  helvetica: {
+    id: "helvetica",
+    pdf: {
+      regular: "Helvetica",
+      bold: "Helvetica-Bold",
+      italic: "Helvetica-Oblique",
+      boldItalic: "Helvetica-BoldOblique",
+    },
+    excel: "Calibri",
+    chart: "Arial",
+  },
+  times: {
+    id: "times",
+    pdf: {
+      regular: "Times-Roman",
+      bold: "Times-Bold",
+      italic: "Times-Italic",
+      boldItalic: "Times-BoldItalic",
+    },
+    excel: "Times New Roman",
+    chart: "Times New Roman",
+  },
+  courier: {
+    id: "courier",
+    pdf: {
+      regular: "Courier",
+      bold: "Courier-Bold",
+      italic: "Courier-Oblique",
+      boldItalic: "Courier-BoldOblique",
+    },
+    excel: "Courier New",
+    chart: "Courier New",
+  },
+};
+
+const store = new AsyncLocalStorage<ReportFontStyle>();
+
+export function fontStyleFromBody(body: Record<string, unknown>): ReportFontStyle {
+  const raw = String(body.fontStyle ?? body.font ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-");
+  if (raw === "times" || raw === "times-roman" || raw === "times-new-roman" || raw === "serif") {
+    return "times";
+  }
+  if (raw === "courier" || raw === "courier-new" || raw === "mono" || raw === "monospace") {
+    return "courier";
+  }
+  return "helvetica";
+}
+
+export function runWithReportFont<T>(style: ReportFontStyle, fn: () => T): T {
+  return store.run(style, fn);
+}
+
+export async function usingRequestFont<T>(
+  req: { body?: unknown; query?: unknown },
+  work: () => T | Promise<T>,
+): Promise<T> {
+  const merged: Record<string, unknown> = {
+    ...(isRecord(req.query) ? req.query : {}),
+    ...(isRecord(req.body) ? req.body : {}),
+  };
+  return store.run(fontStyleFromBody(merged), work);
+}
+
+export function currentReportFont(): ReportFontFaces {
+  return FACES[store.getStore() ?? DEFAULT_REPORT_FONT];
+}
+
+/** Map PDFKit standard font names onto the font chosen for this generation. */
+export function mapStandardPdfFont(src: string): string {
+  const faces = currentReportFont().pdf;
+  const known =
+    src.startsWith("Helvetica") || src.startsWith("Times") || src.startsWith("Courier");
+  if (!known) return src;
+  const bold = src.includes("Bold");
+  const italic = src.includes("Oblique") || src.includes("Italic");
+  if (bold && italic) return faces.boldItalic;
+  if (bold) return faces.bold;
+  if (italic) return faces.italic;
+  return faces.regular;
+}
+
+export function currentExcelFontName(): string {
+  return currentReportFont().excel;
+}
+
+export function canvasFont(size: number, bold = false): string {
+  return `${bold ? "bold " : ""}${size}px "${currentReportFont().chart}"`;
+}
+
+export function canvasFontFamily(): string {
+  return currentReportFont().chart;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

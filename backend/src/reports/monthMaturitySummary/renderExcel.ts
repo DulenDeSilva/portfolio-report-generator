@@ -7,6 +7,8 @@ import {
   embedChart,
   wholeCell,
   wholeFormulaCell,
+  writeExcelBuffer,
+  writeExcelFile,
   writeTitleBlock,
 } from "../shared/excelStyle.js";
 import { monthSummaryColumnHeader } from "./labels.js";
@@ -19,14 +21,13 @@ export async function renderMonthMaturitySummaryExcel(
   report: MonthMaturitySummaryReport,
   outputPath: string,
 ): Promise<void> {
-  await buildWorkbook(report).xlsx.writeFile(outputPath);
+  await writeExcelFile(buildWorkbook(report), outputPath);
 }
 
 export async function renderMonthMaturitySummaryExcelBuffer(
   report: MonthMaturitySummaryReport,
 ): Promise<Buffer> {
-  const data = await buildWorkbook(report).xlsx.writeBuffer();
-  return Buffer.from(data as ArrayBuffer);
+  return writeExcelBuffer(buildWorkbook(report));
 }
 
 function buildWorkbook(report: MonthMaturitySummaryReport): ExcelJS.Workbook {

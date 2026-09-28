@@ -1,19 +1,18 @@
 import ExcelJS from "exceljs";
 import { formatMoney } from "../../core/money.js";
-import { PAGE_SETUP, writeTitleBlock } from "../shared/excelStyle.js";
+import { PAGE_SETUP, writeExcelBuffer, writeExcelFile, writeTitleBlock } from "../shared/excelStyle.js";
 import { writePortfolioSummaryExcel } from "../shared/renderPortfolioSummary.js";
 import type { PortfolioShareReport } from "./types.js";
 
 export async function renderPortfolioShareExcelBuffer(report: PortfolioShareReport): Promise<Buffer> {
-  const data = await buildWorkbook(report).xlsx.writeBuffer();
-  return Buffer.from(data as ArrayBuffer);
+  return writeExcelBuffer(buildWorkbook(report));
 }
 
 export async function renderPortfolioShareExcel(
   report: PortfolioShareReport,
   outputPath: string,
 ): Promise<void> {
-  await buildWorkbook(report).xlsx.writeFile(outputPath);
+  await writeExcelFile(buildWorkbook(report), outputPath);
 }
 
 function buildWorkbook(report: PortfolioShareReport): ExcelJS.Workbook {

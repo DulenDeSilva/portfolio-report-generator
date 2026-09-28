@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { formatDateDots } from "../shared/dates.js";
-import { PAGE_SETUP, THIN, moneyCell } from "../shared/excelStyle.js";
+import { PAGE_SETUP, THIN, moneyCell, writeExcelBuffer, writeExcelFile } from "../shared/excelStyle.js";
 import type { InvestmentMaturitiesReport, InvestmentMaturityRow } from "./types.js";
 
 const COL_START = 2; // column B
@@ -23,14 +23,13 @@ export async function renderInvestmentMaturitiesExcel(
   report: InvestmentMaturitiesReport,
   outputPath: string,
 ): Promise<void> {
-  await buildWorkbook(report).xlsx.writeFile(outputPath);
+  await writeExcelFile(buildWorkbook(report), outputPath);
 }
 
 export async function renderInvestmentMaturitiesExcelBuffer(
   report: InvestmentMaturitiesReport,
 ): Promise<Buffer> {
-  const data = await buildWorkbook(report).xlsx.writeBuffer();
-  return Buffer.from(data as ArrayBuffer);
+  return writeExcelBuffer(buildWorkbook(report));
 }
 
 function buildWorkbook(report: InvestmentMaturitiesReport): ExcelJS.Workbook {

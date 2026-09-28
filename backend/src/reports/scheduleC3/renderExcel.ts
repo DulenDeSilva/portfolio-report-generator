@@ -10,6 +10,8 @@ import {
   rateCell,
   wholeCell,
   wholeFormulaCell,
+  writeExcelBuffer,
+  writeExcelFile,
   writeTitleBlock,
 } from "../shared/excelStyle.js";
 import type { ScheduleC3Report } from "./types.js";
@@ -43,12 +45,11 @@ export async function renderScheduleC3Excel(
   report: ScheduleC3Report,
   outputPath: string,
 ): Promise<void> {
-  await buildScheduleC3Workbook(report).xlsx.writeFile(outputPath);
+  await writeExcelFile(buildScheduleC3Workbook(report), outputPath);
 }
 
 export async function renderScheduleC3ExcelBuffer(report: ScheduleC3Report): Promise<Buffer> {
-  const data = await buildScheduleC3Workbook(report).xlsx.writeBuffer();
-  return Buffer.from(data as ArrayBuffer);
+  return writeExcelBuffer(buildScheduleC3Workbook(report));
 }
 
 function buildScheduleC3Workbook(report: ScheduleC3Report): ExcelJS.Workbook {

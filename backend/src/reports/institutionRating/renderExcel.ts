@@ -6,6 +6,8 @@ import {
   embedChart,
   moneyCell,
   pctCell,
+  writeExcelBuffer,
+  writeExcelFile,
   writeTitleBlock,
 } from "../shared/excelStyle.js";
 import { formatPortfolioShare } from "../shared/portfolioBreakdown.js";
@@ -31,15 +33,14 @@ const LAST_COL = COL.share;
 export async function renderInstitutionRatingExcelBuffer(
   report: InstitutionRatingReport,
 ): Promise<Buffer> {
-  const data = await buildWorkbook(report).xlsx.writeBuffer();
-  return Buffer.from(data as ArrayBuffer);
+  return writeExcelBuffer(buildWorkbook(report));
 }
 
 export async function renderInstitutionRatingExcel(
   report: InstitutionRatingReport,
   outputPath: string,
 ): Promise<void> {
-  await buildWorkbook(report).xlsx.writeFile(outputPath);
+  await writeExcelFile(buildWorkbook(report), outputPath);
 }
 
 function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {

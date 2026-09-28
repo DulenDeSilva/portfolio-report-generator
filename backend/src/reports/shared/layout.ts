@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { mapStandardPdfFont } from "./reportFont.js";
 
 export type PdfDoc = InstanceType<typeof PDFDocument>;
 
@@ -16,10 +17,22 @@ export const CONTENT_W_LANDSCAPE = A4_LANDSCAPE[0] - MARGIN * 2;
 
 /** Create a PDFKit document on A4 — every report must use this (portrait or landscape). */
 export function createA4PdfDocument(landscape = false): PdfDoc {
-  return new PDFDocument({
+  const doc = new PDFDocument({
     size: landscape ? A4_LANDSCAPE : A4_PORTRAIT,
     margin: MARGIN,
   });
+  bindReportPdfFonts(doc);
+  return doc;
+}
+
+/** Remap Helvetica/Times/Courier calls to the font selected for this generation. */
+function bindReportPdfFonts(doc: PdfDoc): void {
+  const original = doc.font.bind(doc);
+  const wrapped = ((src?: string, family?: string | number, size?: number) => {
+    const mapped = typeof src === "string" ? mapStandardPdfFont(src) : src;
+    return original(mapped as string, family as never, size as never);
+  }) as PdfDoc["font"];
+  doc.font = wrapped;
 }
 
 /** Board-report typography (pt). */

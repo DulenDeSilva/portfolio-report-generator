@@ -63,6 +63,7 @@ import {
   type InstitutionCurrentRatings,
 } from "../reports/institutionRating/index.js";
 import { chartColorsFromBody, scheduleLabelFromBody } from "./reportParams.js";
+import { usingRequestFont } from "../reports/shared/reportFont.js";
 
 function errorMessage(err: unknown): string {
   if (err instanceof ItmsClientError) return err.message;
@@ -705,7 +706,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         const { master } = await loadMasterFromRequest(req);
         if (!isPreviewRequest(req)) assertReconciled(master);
         const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
-        const result = await handlers.generate(req, master, format);
+        const result = await usingRequestFont(req, () => handlers.generate(req, master, format));
         if (result.ext === "xlsx") {
           res.setHeader(
             "Content-Type",
