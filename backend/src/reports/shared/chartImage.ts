@@ -1,4 +1,4 @@
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
 import {
   CHART_COLORS,
   type ChartColorMap,
@@ -717,7 +717,7 @@ function pickMoneyTickStep(yMax: number): number {
 }
 
 function drawFittedCenteredText(
-  ctx: CanvasRenderingContext2D,
+  ctx: SKRSContext2D,
   text: string,
   cx: number,
   y: number,
@@ -725,7 +725,7 @@ function drawFittedCenteredText(
   opts: {
     maxSize: number;
     minSize: number;
-    baseline: CanvasTextBaseline;
+    baseline: SKRSContext2D["textBaseline"];
     fontFamily?: string;
   },
 ): void {
