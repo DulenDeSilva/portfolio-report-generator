@@ -30,7 +30,9 @@ export interface PortfolioConvertResult {
 }
 
 function pythonCommand(): string {
-  return process.env.PYTHON_PATH ?? "python";
+  if (process.env.PYTHON_PATH?.trim()) return process.env.PYTHON_PATH.trim();
+  // Ubuntu/EC2 usually has `python3`; Windows typically has `python`.
+  return process.platform === "win32" ? "python" : "python3";
 }
 
 function runPython(args: string[]): Promise<{ stdout: string; stderr: string; code: number | null }> {

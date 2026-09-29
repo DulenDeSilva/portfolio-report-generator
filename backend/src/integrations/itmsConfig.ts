@@ -7,6 +7,7 @@ export interface ItmsConfig {
 
 /** Load ITMS connection settings from environment variables. */
 export function loadItmsConfig(): ItmsConfig {
+  // Prefer ITMS_BASE_URL from .env. Default is local ITMS only.
   const baseUrl = (process.env.ITMS_BASE_URL ?? "http://127.0.0.1:3001/api").replace(/\/$/, "");
   return {
     baseUrl,

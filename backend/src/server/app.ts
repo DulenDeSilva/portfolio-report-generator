@@ -20,9 +20,26 @@ async function loadMaster(buffer: Uint8Array) {
   return parseMasterWorkbook(wb);
 }
 
+function corsOrigin(): boolean | string | string[] {
+  const raw = process.env.CORS_ORIGIN?.trim();
+  if (!raw || raw === "*") return true;
+  const list = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  if (list.length === 0) return true;
+  return list.length === 1 ? list[0]! : list;
+}
+
 export function createServer() {
   const app = express();
-  app.use(cors());
+  app.use(
+    cors({
+      origin: corsOrigin(),
+      exposedHeaders: [
+        "Content-Disposition",
+        "X-Portfolio-Layout",
+        "X-Portfolio-Rows-Written",
+      ],
+    }),
+  );
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req, res) => {

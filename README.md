@@ -43,9 +43,15 @@ npm run build
 npm test
 ```
 
-Copy `backend/.env.example` to `backend/.env` and set `ITMS_BASE_URL` when generating from ITMS.
+Copy `backend/.env.example` to `backend/.env`. For AWS hosting set at least:
 
-The frontend repo should proxy `/api` to this server on port 4000.
+| Variable | Purpose |
+|---|---|
+| `ITMS_BASE_URL` | ITMS API base (e.g. API Gateway URL), **not** `127.0.0.1` unless ITMS is on the same host |
+| `CORS_ORIGIN` | Amplify / frontend origin(s); exposes `Content-Disposition` and convert headers to the browser |
+| `PYTHON_PATH` | `python3` on Ubuntu EC2 (used by portfolio convert) |
+
+Locally the frontend proxies `/api` to this server on port 4000. Hosted frontend sets `VITE_API_URL` to **this** API’s public URL (not the ITMS URL).
 
 ## Data security
 
