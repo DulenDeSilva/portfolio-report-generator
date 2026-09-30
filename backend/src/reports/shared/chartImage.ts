@@ -7,7 +7,7 @@ import {
   resolveBarPlotBackground,
 } from "./charts.js";
 import { registerChartFonts } from "./chartFonts.js";
-import { canvasFont, canvasFontFamily } from "./reportFont.js";
+import { canvasFont, canvasFontFamily, scaleFontSize } from "./reportFont.js";
 
 registerChartFonts();
 
@@ -745,11 +745,12 @@ function drawFittedCenteredText(
   },
 ): void {
   const family = opts.fontFamily ?? canvasFontFamily();
-  let size = opts.maxSize;
+  let size = scaleFontSize(opts.maxSize);
+  const minSize = scaleFontSize(opts.minSize);
   ctx.fillStyle = "#000000";
   ctx.textAlign = "center";
   ctx.textBaseline = opts.baseline;
-  while (size > opts.minSize) {
+  while (size > minSize) {
     ctx.font = `${size}px ${family}`;
     if (ctx.measureText(text).width <= maxWidth) break;
     size -= 0.5;

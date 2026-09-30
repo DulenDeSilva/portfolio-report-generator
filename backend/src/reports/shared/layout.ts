@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import { mapStandardPdfFont } from "./reportFont.js";
+import { mapStandardPdfFont, scaleFontSize } from "./reportFont.js";
 
 export type PdfDoc = InstanceType<typeof PDFDocument>;
 
@@ -25,14 +25,15 @@ export function createA4PdfDocument(landscape = false): PdfDoc {
   return doc;
 }
 
-/** Remap Helvetica/Times/Courier calls to the font selected for this generation. */
+/** Remap the font family and scale every fontSize() for this generation. */
 function bindReportPdfFonts(doc: PdfDoc): void {
-  const original = doc.font.bind(doc);
-  const wrapped = ((src?: string, family?: string | number, size?: number) => {
+  const originalFont = doc.font.bind(doc);
+  const originalFontSize = doc.fontSize.bind(doc);
+  doc.fontSize = ((size: number) => originalFontSize(scaleFontSize(size))) as PdfDoc["fontSize"];
+  doc.font = ((src?: string, family?: string | number, size?: number) => {
     const mapped = typeof src === "string" ? mapStandardPdfFont(src) : src;
-    return original(mapped as string, family as never, size as never);
+    return originalFont(mapped as string, family as never, size as never);
   }) as PdfDoc["font"];
-  doc.font = wrapped;
 }
 
 /** Board-report typography (pt). */

@@ -1,5 +1,5 @@
 import type ExcelJS from "exceljs";
-import { currentExcelFontName } from "./reportFont.js";
+import { currentExcelFontName, scaleFontSize } from "./reportFont.js";
 
 export const NUM_FMT = "#,##0.00";
 export const WHOLE_FMT = "#,##0";
@@ -104,13 +104,18 @@ export function wholeFormulaCell(
   if (opts.bold) cell.font = { bold: true };
 }
 
-/** Apply the selected report font to every used cell, keeping bold/size/italic. */
+/** Apply the selected report font and size step to every used cell. */
 export function applyWorkbookFont(wb: ExcelJS.Workbook): void {
   const name = currentExcelFontName();
   wb.eachSheet((ws) => {
     ws.eachRow((row) => {
       row.eachCell((cell) => {
-        cell.font = { ...(cell.font ?? {}), name };
+        const size = cell.font?.size;
+        cell.font = {
+          ...(cell.font ?? {}),
+          name,
+          ...(typeof size === "number" ? { size: scaleFontSize(size) } : {}),
+        };
       });
     });
   });

@@ -6,6 +6,22 @@ export type ReportFontStyle = (typeof REPORT_FONT_STYLES)[number];
 
 export const DEFAULT_REPORT_FONT: ReportFontStyle = "helvetica";
 
+/** Modest steps so A4 tables stay readable. */
+export const REPORT_FONT_SIZES = ["small", "default", "large"] as const;
+export type ReportFontSize = (typeof REPORT_FONT_SIZES)[number];
+export const DEFAULT_REPORT_FONT_SIZE: ReportFontSize = "default";
+
+const FONT_SIZE_SCALE: Record<ReportFontSize, number> = {
+  small: 0.85,
+  default: 1,
+  large: 1.15,
+};
+
+interface ReportFontContext {
+  style: ReportFontStyle;
+  size: ReportFontSize;
+}
+
 interface ReportFontFaces {
   id: ReportFontStyle;
   pdf: { regular: string; bold: string; italic: string; boldItalic: string };
@@ -49,7 +65,7 @@ const FACES: Record<ReportFontStyle, ReportFontFaces> = {
   },
 };
 
-const store = new AsyncLocalStorage<ReportFontStyle>();
+const store = new AsyncLocalStorage<ReportFontContext>();
 
 export function fontStyleFromBody(body: Record<string, unknown>): ReportFontStyle {
   const raw = String(body.fontStyle ?? body.font ?? "")
@@ -65,8 +81,21 @@ export function fontStyleFromBody(body: Record<string, unknown>): ReportFontStyl
   return "helvetica";
 }
 
-export function runWithReportFont<T>(style: ReportFontStyle, fn: () => T): T {
-  return store.run(style, fn);
+export function fontSizeFromBody(body: Record<string, unknown>): ReportFontSize {
+  const raw = String(body.fontSize ?? "")
+    .trim()
+    .toLowerCase();
+  if (raw === "small" || raw === "s") return "small";
+  if (raw === "large" || raw === "l") return "large";
+  return "default";
+}
+
+export function runWithReportFont<T>(
+  style: ReportFontStyle,
+  fn: () => T,
+  size: ReportFontSize = DEFAULT_REPORT_FONT_SIZE,
+): T {
+  return store.run({ style, size }, fn);
 }
 
 export async function usingRequestFont<T>(
@@ -77,11 +106,20 @@ export async function usingRequestFont<T>(
     ...(isRecord(req.query) ? req.query : {}),
     ...(isRecord(req.body) ? req.body : {}),
   };
-  return store.run(fontStyleFromBody(merged), work);
+  return store.run({ style: fontStyleFromBody(merged), size: fontSizeFromBody(merged) }, work);
 }
 
 export function currentReportFont(): ReportFontFaces {
-  return FACES[store.getStore() ?? DEFAULT_REPORT_FONT];
+  return FACES[store.getStore()?.style ?? DEFAULT_REPORT_FONT];
+}
+
+export function currentFontSizeScale(): number {
+  return FONT_SIZE_SCALE[store.getStore()?.size ?? DEFAULT_REPORT_FONT_SIZE];
+}
+
+/** Apply the generation's size step. Default leaves the designed size unchanged. */
+export function scaleFontSize(size: number): number {
+  return Math.round(size * currentFontSizeScale() * 10) / 10;
 }
 
 /** Map PDFKit standard font names onto the font chosen for this generation. */
@@ -103,7 +141,7 @@ export function currentExcelFontName(): string {
 }
 
 export function canvasFont(size: number, bold = false): string {
-  return `${bold ? "bold " : ""}${size}px "${currentReportFont().chart}"`;
+  return `${bold ? "bold " : ""}${scaleFontSize(size)}px "${currentReportFont().chart}"`;
 }
 
 export function canvasFontFamily(): string {

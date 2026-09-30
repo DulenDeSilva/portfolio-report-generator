@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  fontSizeFromBody,
   fontStyleFromBody,
   mapStandardPdfFont,
   runWithReportFont,
+  scaleFontSize,
 } from "../src/reports/shared/reportFont.js";
 
 describe("report font selection", () => {
@@ -24,5 +26,18 @@ describe("report font selection", () => {
       expect(mapStandardPdfFont("Helvetica-Bold")).toBe("Courier-Bold");
     });
     expect(mapStandardPdfFont("Helvetica")).toBe("Helvetica");
+  });
+
+  it("parses font size steps and scales point sizes", () => {
+    expect(fontSizeFromBody({})).toBe("default");
+    expect(fontSizeFromBody({ fontSize: "small" })).toBe("small");
+    expect(fontSizeFromBody({ fontSize: "Large" })).toBe("large");
+    expect(scaleFontSize(10)).toBe(10);
+    runWithReportFont("helvetica", () => {
+      expect(scaleFontSize(10)).toBe(8.5);
+    }, "small");
+    runWithReportFont("helvetica", () => {
+      expect(scaleFontSize(10)).toBe(11.5);
+    }, "large");
   });
 });
