@@ -12,6 +12,7 @@ import {
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { layoutPx } from "../shared/reportFont.js";
 import type { ScheduleC3Report, ScheduleC3Summary } from "./types.js";
 
 const SUMMARY_GAP = 22;
@@ -99,13 +100,13 @@ export function drawScheduleC3Summary(
   y = drawTwoRowTableHeaders(doc, y, cols, tableW);
 
   for (const m of summary.months) {
-    y = ensureBlockFits(doc, y, ROW_H + 2, () =>
+    y = ensureBlockFits(doc, y, layoutPx(ROW_H) + 2, () =>
       drawContinuationTwoRowTableHeaders(doc, cols, tableW),
     );
     y = drawBorderedDataRow(doc, y, cols, monthRowCells(summary, m.monthName, m.byType, m.total), ROW_H);
   }
 
-  y = ensureBlockFits(doc, y, ROW_H + 8, () => drawContinuationTwoRowTableHeaders(doc, cols, tableW));
+  y = ensureBlockFits(doc, y, layoutPx(ROW_H) + 8, () => drawContinuationTwoRowTableHeaders(doc, cols, tableW));
   const totalCells: Record<string, string> = { month: "Total" };
   for (const t of summary.types) {
     totalCells[t.type] = formatMoney(summary.totalsByType[t.type]);

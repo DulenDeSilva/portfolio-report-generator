@@ -127,6 +127,16 @@ export function scaleFontSize(size: number): number {
   return Math.round(size * currentFontSizeScale() * 10) / 10;
 }
 
+/**
+ * Grow a designed row, header, or gap when the user picked a size above 100%.
+ * At 100% and below the original measurement is kept.
+ */
+export function layoutPx(size: number): number {
+  const scale = currentFontSizeScale();
+  if (scale <= 1) return size;
+  return Math.ceil(size * scale);
+}
+
 /** Map PDFKit standard font names onto the font chosen for this generation. */
 export function mapStandardPdfFont(src: string): string {
   const faces = currentReportFont().pdf;

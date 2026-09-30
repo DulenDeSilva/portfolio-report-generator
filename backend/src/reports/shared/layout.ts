@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import { mapStandardPdfFont, scaleFontSize } from "./reportFont.js";
+import { mapStandardPdfFont, scaleFontSize, currentFontSizeScale, layoutPx } from "./reportFont.js";
 
 export type PdfDoc = InstanceType<typeof PDFDocument>;
 
@@ -234,8 +234,21 @@ export function drawSingleRowTableHeaders(
   opts: { rowH?: number; fontSize?: number } = {},
 ): number {
   const fontSize = opts.fontSize ?? FONT.tableHeader;
-  const rowH = opts.rowH ?? 22;
+  const designed = opts.rowH ?? 22;
   const left = MARGIN;
+  const pad = 2;
+  doc.font("Helvetica-Bold").fontSize(fontSize).fillColor("black");
+  let textH = 0;
+  if (currentFontSizeScale() > 1) {
+    for (const col of cols) {
+      const ha = col.headerAlign ?? col.align ?? "center";
+      textH = Math.max(
+        textH,
+        doc.heightOfString(col.label, { width: col.w - pad * 2, align: ha }),
+      );
+    }
+  }
+  const rowH = Math.max(layoutPx(designed), Math.ceil(textH) + 8);
   strokeRect(doc, left, y, tableW, rowH);
   strokeColumnDividers(
     doc,
@@ -245,9 +258,7 @@ export function drawSingleRowTableHeaders(
     rowH,
   );
 
-  doc.font("Helvetica-Bold").fontSize(fontSize).fillColor("black");
   let x = left;
-  const pad = 2;
   for (const col of cols) {
     const ha = col.headerAlign ?? col.align ?? "center";
     doc.text(col.label, x + pad, y + 4, {
@@ -268,7 +279,8 @@ export function drawTwoRowTableHeaders(
   cols: PdfColumn[],
   tableW: number,
 ): number {
-  const h = HEADER_LINE_H * 2;
+  const lineH = layoutPx(HEADER_LINE_H);
+  const h = lineH * 2;
   const left = MARGIN;
   strokeRect(doc, left, y, tableW, h);
   strokeColumnDividers(
@@ -280,7 +292,7 @@ export function drawTwoRowTableHeaders(
   );
   doc.save();
   doc.lineWidth(TABLE_LINE).strokeColor("black");
-  doc.moveTo(left, y + HEADER_LINE_H).lineTo(left + tableW, y + HEADER_LINE_H).stroke();
+  doc.moveTo(left, y + lineH).lineTo(left + tableW, y + lineH).stroke();
   doc.restore();
 
   doc.font("Helvetica-Bold").fontSize(FONT.tableHeader).fillColor("black");
@@ -294,13 +306,13 @@ export function drawTwoRowTableHeaders(
         align: ha,
         lineBreak: false,
       });
-      doc.text(col.label2, x + pad, y + HEADER_LINE_H + 1, {
+      doc.text(col.label2, x + pad, y + lineH + 1, {
         width: col.w - pad * 2,
         align: ha,
         lineBreak: false,
       });
     } else {
-      doc.text(col.label, x + pad, y + HEADER_LINE_H / 2 - 1, {
+      doc.text(col.label, x + pad, y + lineH / 2 - 1, {
         width: col.w - pad * 2,
         align: ha,
         lineBreak: false,
@@ -332,6 +344,7 @@ export function drawBorderedSummaryRow(
   rowH: number,
   labelAlign: "left" | "right" = "right",
 ): number {
+  rowH = layoutPx(rowH);
   const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
   const labelW = cols.slice(0, labelColCount).reduce((s, c) => s + c.w, 0);
@@ -361,18 +374,47 @@ export function drawBorderedDataRow(
   bold = false,
   fontSize: number = FONT.tableData,
 ): number {
+  const height = fittedRowHeight(doc, cols, cells, rowH, bold, fontSize);
   const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
-  strokeRect(doc, left, y, tableW, rowH);
+  strokeRect(doc, left, y, tableW, height);
   strokeColumnDividers(
     doc,
     left,
     y,
     cols.map((c) => c.w),
-    rowH,
+    height,
   );
-  drawTableDataCells(doc, y, cols, cells, rowH, bold, fontSize);
-  return y + rowH;
+  drawTableDataCells(doc, y, cols, cells, height, bold, fontSize);
+  return y + height;
+}
+
+/** Row box tall enough for the scaled font, including wrapped names. */
+function fittedRowHeight(
+  doc: PdfDoc,
+  cols: PdfColumn[],
+  cells: Record<string, string>,
+  rowH: number,
+  bold: boolean,
+  fontSize: number,
+): number {
+  const minH = layoutPx(rowH);
+  if (currentFontSizeScale() <= 1) return rowH;
+  const pad = 3;
+  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(fontSize);
+  let maxH = minH;
+  for (const col of cols) {
+    const v = cells[col.key] ?? "";
+    if (!v) continue;
+    const allowWrap = (col.align ?? "left") !== "right";
+    const h = doc.heightOfString(v, {
+      width: col.w - pad * 2,
+      align: col.align ?? "left",
+      lineBreak: allowWrap,
+    });
+    maxH = Math.max(maxH, Math.ceil(h) + pad * 2);
+  }
+  return maxH;
 }
 
 /** Minimum row height from wrapped cell text. */
@@ -385,7 +427,7 @@ export function measureTableRowHeight(
 ): number {
   const pad = 3;
   doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData);
-  let maxH = minRowH;
+  let maxH = layoutPx(minRowH);
   for (const col of cols) {
     const v = cells[col.key] ?? "";
     if (!v) continue;
@@ -446,9 +488,12 @@ export function drawMonthTableBlock(
   rowH: number,
 ): number {
   if (rowCells.length === 0) return y;
+  const heights = rowCells.map((cells) =>
+    fittedRowHeight(doc, cols, cells, rowH, false, FONT.tableData),
+  );
   const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
-  const blockH = rowCells.length * rowH;
+  const blockH = heights.reduce((sum, h) => sum + h, 0);
 
   strokeRect(doc, left, y, tableW, blockH);
   strokeColumnDividers(
@@ -460,9 +505,9 @@ export function drawMonthTableBlock(
   );
 
   let rowY = y;
-  for (const cells of rowCells) {
-    drawTableDataCells(doc, rowY, cols, cells, rowH);
-    rowY += rowH;
+  for (let i = 0; i < rowCells.length; i++) {
+    drawTableDataCells(doc, rowY, cols, rowCells[i]!, heights[i]!);
+    rowY += heights[i]!;
   }
   return y + blockH;
 }
@@ -555,6 +600,7 @@ export function drawYearGroupedFooterRow(
   rowH: number,
   bold = false,
 ): number {
+  rowH = layoutPx(rowH);
   const left = MARGIN;
   const dataW = dataCols.reduce((s, c) => s + c.w, 0);
   const labelW = dataW + yearColW;

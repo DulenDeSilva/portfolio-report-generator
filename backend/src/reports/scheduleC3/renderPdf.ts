@@ -19,6 +19,7 @@ import {
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { layoutPx } from "../shared/reportFont.js";
 import type { ScheduleC3Report, ScheduleC3Row } from "./types.js";
 import { drawScheduleC3Summary } from "./renderSummary.js";
 
@@ -128,7 +129,7 @@ async function renderScheduleC3PdfToStream(
     });
 
     for (const group of groupRowsByMonth(report.rows)) {
-      const blockH = group.length * ROW_H;
+      const blockH = group.length * layoutPx(ROW_H);
       y = ensureSpace(doc, y, blockH + 2, redrawTableHeaders);
       y = drawMonthTableBlock(
         doc,
@@ -139,7 +140,7 @@ async function renderScheduleC3PdfToStream(
       );
     }
 
-    y = ensureSpace(doc, y, ROW_H + 2, redrawTableHeaders);
+    y = ensureSpace(doc, y, layoutPx(ROW_H) + 2, redrawTableHeaders);
     y = drawBorderedSummaryRow(
       doc,
       y,

@@ -1,5 +1,5 @@
 import type ExcelJS from "exceljs";
-import { currentExcelFontName, scaleFontSize } from "./reportFont.js";
+import { currentExcelFontName, layoutPx, scaleFontSize } from "./reportFont.js";
 
 export const NUM_FMT = "#,##0.00";
 export const WHOLE_FMT = "#,##0";
@@ -109,6 +109,7 @@ export function applyWorkbookFont(wb: ExcelJS.Workbook): void {
   const name = currentExcelFontName();
   wb.eachSheet((ws) => {
     ws.eachRow((row) => {
+      if (typeof row.height === "number") row.height = layoutPx(row.height);
       row.eachCell((cell) => {
         const size = cell.font?.size;
         cell.font = {
