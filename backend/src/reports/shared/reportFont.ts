@@ -6,15 +6,18 @@ export type ReportFontStyle = (typeof REPORT_FONT_STYLES)[number];
 
 export const DEFAULT_REPORT_FONT: ReportFontStyle = "helvetica";
 
-/** Modest steps so A4 tables stay readable. */
-export const REPORT_FONT_SIZES = ["small", "default", "large"] as const;
+/** Percentage of the designed board size. Kept inside 80–130% so A4 tables still fit. */
+export const REPORT_FONT_SIZES = ["80", "90", "100", "110", "120", "130"] as const;
 export type ReportFontSize = (typeof REPORT_FONT_SIZES)[number];
-export const DEFAULT_REPORT_FONT_SIZE: ReportFontSize = "default";
+export const DEFAULT_REPORT_FONT_SIZE: ReportFontSize = "100";
 
 const FONT_SIZE_SCALE: Record<ReportFontSize, number> = {
-  small: 0.85,
-  default: 1,
-  large: 1.15,
+  "80": 0.8,
+  "90": 0.9,
+  "100": 1,
+  "110": 1.1,
+  "120": 1.2,
+  "130": 1.3,
 };
 
 interface ReportFontContext {
@@ -84,10 +87,12 @@ export function fontStyleFromBody(body: Record<string, unknown>): ReportFontStyl
 export function fontSizeFromBody(body: Record<string, unknown>): ReportFontSize {
   const raw = String(body.fontSize ?? "")
     .trim()
-    .toLowerCase();
-  if (raw === "small" || raw === "s") return "small";
-  if (raw === "large" || raw === "l") return "large";
-  return "default";
+    .toLowerCase()
+    .replace("%", "");
+  if ((REPORT_FONT_SIZES as readonly string[]).includes(raw)) return raw as ReportFontSize;
+  if (raw === "small" || raw === "s") return "90";
+  if (raw === "large" || raw === "l") return "110";
+  return "100";
 }
 
 export function runWithReportFont<T>(

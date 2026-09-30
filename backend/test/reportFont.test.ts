@@ -29,15 +29,16 @@ describe("report font selection", () => {
   });
 
   it("parses font size steps and scales point sizes", () => {
-    expect(fontSizeFromBody({})).toBe("default");
-    expect(fontSizeFromBody({ fontSize: "small" })).toBe("small");
-    expect(fontSizeFromBody({ fontSize: "Large" })).toBe("large");
+    expect(fontSizeFromBody({})).toBe("100");
+    expect(fontSizeFromBody({ fontSize: "80%" })).toBe("80");
+    expect(fontSizeFromBody({ fontSize: "130" })).toBe("130");
+    expect(fontSizeFromBody({ fontSize: "small" })).toBe("90");
     expect(scaleFontSize(10)).toBe(10);
     runWithReportFont("helvetica", () => {
-      expect(scaleFontSize(10)).toBe(8.5);
-    }, "small");
+      expect(scaleFontSize(10)).toBe(8);
+    }, "80");
     runWithReportFont("helvetica", () => {
-      expect(scaleFontSize(10)).toBe(11.5);
-    }, "large");
+      expect(scaleFontSize(10)).toBe(13);
+    }, "130");
   });
 });
