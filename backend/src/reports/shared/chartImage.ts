@@ -6,7 +6,10 @@ import {
   colorForChartSegment,
   resolveBarPlotBackground,
 } from "./charts.js";
+import { registerChartFonts } from "./chartFonts.js";
 import { canvasFont, canvasFontFamily } from "./reportFont.js";
+
+registerChartFonts();
 
 const PCT = new Intl.NumberFormat("en-US", {
   style: "percent",
@@ -86,6 +89,10 @@ const MONTH_SHORT_NAMES = [
 /** Thin stroke between pie slices so segments read clearly when colours are adjacent. */
 const PIE_SLICE_STROKE = "#000000";
 const PIE_SLICE_STROKE_WIDTH = 0.25;
+/** Outer frame around the whole pie chart (pie + legend). */
+const PIE_BOX_STROKE = "#000000";
+const PIE_BOX_LINE_WIDTH = 2;
+const PIE_BOX_PAD = 8;
 
 /**
  * Returns the buffer plus the logical (unscaled) width/height.
@@ -102,18 +109,20 @@ export function pieChartPng(
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
 
-  let top = 8;
+  // Content inset so the outer box does not clip title / pie / legend.
+  const inset = PIE_BOX_PAD;
+  let top = inset + 4;
   if (opts.title) {
     ctx.fillStyle = "#000000";
     ctx.font = canvasFont(13, true);
     ctx.textBaseline = "top";
-    ctx.fillText(opts.title, 8, top);
+    ctx.fillText(opts.title, inset + 4, top);
     top += 20;
   }
 
   const total = data.reduce((s, d) => s + d.value, 0);
-  const radius = Math.min(height - top - 16, 180) / 2;
-  const cx = radius + 16;
+  const radius = Math.min(height - top - inset - 12, 180) / 2;
+  const cx = inset + radius + 10;
   const cy = top + radius + 4;
 
   let start = -Math.PI / 2;
@@ -145,6 +154,12 @@ export function pieChartPng(
     ctx.fillText(`${d.label}  ${share}`, lx + 16, ly + 8);
     ly += 18;
   });
+
+  // Box around the full pie chart (title, pie, and legend).
+  ctx.strokeStyle = PIE_BOX_STROKE;
+  ctx.lineWidth = PIE_BOX_LINE_WIDTH;
+  const half = PIE_BOX_LINE_WIDTH / 2;
+  ctx.strokeRect(half, half, width - PIE_BOX_LINE_WIDTH, height - PIE_BOX_LINE_WIDTH);
 
   return { buffer: canvas.toBuffer("image/png"), width, height };
 }
