@@ -20,17 +20,23 @@ export interface InstitutionRatingRow {
   fixedDeposit: Money;
   debenture: Money;
   repo: Money;
+  treasuryBond: Money;
   moneyMarket: Money;
+  loansToMembers: Money;
   total: Money;
-  /** Share of total institution investments (0..1). */
+  /** Share of the full investment portfolio, including government securities and loans (0..1). */
   share: number;
+  /** Banks take a current rating. Government securities and loans do not. */
+  rateable: boolean;
 }
 
 export interface InstitutionRatingColumnTotals {
   fixedDeposit: Money;
   debenture: Money;
   repo: Money;
+  treasuryBond: Money;
   moneyMarket: Money;
+  loansToMembers: Money;
   total: Money;
 }
 
@@ -38,7 +44,9 @@ export interface InstitutionRatingTypeShares {
   fixedDeposit: number;
   debenture: number;
   repo: number;
+  treasuryBond: number;
   moneyMarket: number;
+  loansToMembers: number;
 }
 
 export interface InstitutionRatingReport {
@@ -51,7 +59,7 @@ export interface InstitutionRatingReport {
   rows: InstitutionRatingRow[];
   columnTotals: InstitutionRatingColumnTotals;
   typeShares: InstitutionRatingTypeShares;
-  /** Sum of all institution investment rows (excludes gsec and loans). */
+  /** Grand total of every row, including government securities and loans to members. */
   institutionTotal: Money;
   chartColors?: ChartColorMap;
 }

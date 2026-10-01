@@ -15,6 +15,9 @@ const DEFAULT_PAGE = 0;
 const DEFAULT_AGREED = "A & above";
 const SAVINGS_BANK = "DFCC Bank";
 
+const GOVERNMENT_SECURITIES = "Government Securities";
+const LOANS_TO_MEMBERS = "Loans to Members";
+
 interface BankBucket {
   canonical: string;
   display: string;
@@ -35,13 +38,25 @@ function emptyBucket(canonical: string, display: string): BankBucket {
   };
 }
 
-function rowTotal(row: Pick<InstitutionRatingRow, "fixedDeposit" | "debenture" | "repo" | "moneyMarket">) {
-  return row.fixedDeposit.plus(row.debenture).plus(row.repo).plus(row.moneyMarket);
+function rowTotal(
+  row: Pick<
+    InstitutionRatingRow,
+    "fixedDeposit" | "debenture" | "repo" | "treasuryBond" | "moneyMarket" | "loansToMembers"
+  >,
+) {
+  return row.fixedDeposit
+    .plus(row.debenture)
+    .plus(row.repo)
+    .plus(row.treasuryBond)
+    .plus(row.moneyMarket)
+    .plus(row.loansToMembers);
 }
 
 /**
- * Institution-wise investment matrix (banks only — excludes gsec and loans),
- * with rating columns, type % footer, and pie chart by institution share.
+ * Institution-wise investment matrix with rating columns.
+ * Banks are listed alphabetically. Treasury bonds roll into one Government
+ * Securities row, and Loans to Members is its own row. Shares and the type
+ * footer are of the full portfolio.
  */
 export function buildInstitutionRating(
   master: MasterPortfolio,
@@ -51,9 +66,13 @@ export function buildInstitutionRating(
   const agreedRatingLabel = params.agreedRatingLabel?.trim() || DEFAULT_AGREED;
 
   const banks = new Map<string, BankBucket>();
+  let treasuryBond = money(0);
 
   for (const h of master.holdings) {
-    if (h.section === "TREASURY_BONDS") continue;
+    if (h.section === "TREASURY_BONDS") {
+      treasuryBond = treasuryBond.plus(h.amount);
+      continue;
+    }
     const canonical = institutionName(h.institution);
     const display = institutionShortName(h.institution);
     const bucket = banks.get(canonical) ?? emptyBucket(canonical, display);
@@ -89,12 +108,46 @@ export function buildInstitutionRating(
         fixedDeposit: b.fixedDeposit,
         debenture: b.debenture,
         repo: b.repo,
+        treasuryBond: money(0),
         moneyMarket: b.moneyMarket,
+        loansToMembers: money(0),
+        rateable: true,
       };
       return { ...base, total: rowTotal(base), share: 0 };
     })
     .filter((r) => !r.total.isZero())
     .sort((a, b) => a.institution.localeCompare(b.institution, "en"));
+
+  if (!treasuryBond.isZero()) {
+    const base = {
+      institution: GOVERNMENT_SECURITIES,
+      agreedRating: "",
+      fixedDeposit: money(0),
+      debenture: money(0),
+      repo: money(0),
+      treasuryBond,
+      moneyMarket: money(0),
+      loansToMembers: money(0),
+      rateable: false,
+    };
+    rows.push({ ...base, total: rowTotal(base), share: 0 });
+  }
+
+  const loans = master.summary.loans ?? money(0);
+  if (!loans.isZero()) {
+    const base = {
+      institution: LOANS_TO_MEMBERS,
+      agreedRating: "",
+      fixedDeposit: money(0),
+      debenture: money(0),
+      repo: money(0),
+      treasuryBond: money(0),
+      moneyMarket: money(0),
+      loansToMembers: loans,
+      rateable: false,
+    };
+    rows.push({ ...base, total: rowTotal(base), share: 0 });
+  }
 
   const institutionTotal = sum(rows.map((r) => r.total));
   const shareDenom = institutionTotal.isZero() ? money(1) : institutionTotal;
@@ -106,7 +159,9 @@ export function buildInstitutionRating(
     fixedDeposit: sum(rows.map((r) => r.fixedDeposit)),
     debenture: sum(rows.map((r) => r.debenture)),
     repo: sum(rows.map((r) => r.repo)),
+    treasuryBond: sum(rows.map((r) => r.treasuryBond)),
     moneyMarket: sum(rows.map((r) => r.moneyMarket)),
+    loansToMembers: sum(rows.map((r) => r.loansToMembers)),
     total: institutionTotal,
   };
 
@@ -114,7 +169,9 @@ export function buildInstitutionRating(
     fixedDeposit: columnTotals.fixedDeposit.div(shareDenom).toNumber(),
     debenture: columnTotals.debenture.div(shareDenom).toNumber(),
     repo: columnTotals.repo.div(shareDenom).toNumber(),
+    treasuryBond: columnTotals.treasuryBond.div(shareDenom).toNumber(),
     moneyMarket: columnTotals.moneyMarket.div(shareDenom).toNumber(),
+    loansToMembers: columnTotals.loansToMembers.div(shareDenom).toNumber(),
   };
 
   return {

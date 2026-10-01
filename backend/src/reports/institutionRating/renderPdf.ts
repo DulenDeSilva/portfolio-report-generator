@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatMoney, type Money } from "../../core/money.js";
+import { formatWhole, type Money } from "../../core/money.js";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W_LANDSCAPE,
@@ -18,31 +18,35 @@ import { formatPortfolioShare } from "../shared/portfolioBreakdown.js";
 import type { InstitutionRatingReport } from "./types.js";
 
 const ROW_H = 12;
-const HEADER_H = 32;
+const HEADER_H = 44;
 const CHART_GAP = 12;
 
 function moneyCell(value: Money): string {
-  return value.isZero() ? "" : formatMoney(value);
+  return value.isZero() ? "" : formatWhole(value);
 }
 
 function buildColumns() {
   const tableW = CONTENT_W_LANDSCAPE;
-  const instW = 100;
-  const ratingW = 50;
-  const agreedW = 52;
-  const amountW = 84;
+  const instW = 86;
+  const currentW = 42;
+  const agreedW = 48;
   const pctW = 58;
-  const fixed = instW + ratingW + agreedW + amountW * 5 + pctW;
-  const instExtra = Math.max(0, tableW - fixed);
+  const amountCount = 7;
+  const amountBudget = tableW - instW - currentW - agreedW - pctW;
+  const amountW = Math.floor((amountBudget / amountCount) * 100) / 100;
+  const lastAmountW = amountBudget - amountW * (amountCount - 1);
+  const amount = (index: number) => (index === amountCount - 1 ? lastAmountW : amountW);
   return [
-    { key: "institution", label: "Institution", w: instW + instExtra, align: "left" as const },
-    { key: "currentRating", label: "Current Rating", w: ratingW, align: "center" as const, headerAlign: "center" as const },
+    { key: "institution", label: "Institution", w: instW, align: "left" as const },
+    { key: "currentRating", label: "Current Rating", w: currentW, align: "center" as const, headerAlign: "center" as const },
     { key: "agreedRating", label: "Agreed Rating", w: agreedW, align: "center" as const, headerAlign: "center" as const },
-    { key: "total", label: "Total Investments Rs.", w: amountW, align: "right" as const },
-    { key: "fixedDeposit", label: "Fixed Deposit Rs.", w: amountW, align: "right" as const },
-    { key: "debenture", label: "Debenture Rs.", w: amountW, align: "right" as const },
-    { key: "repo", label: "Repo Rs.", w: amountW, align: "right" as const },
-    { key: "moneyMarket", label: "Money Market Rs.", w: amountW, align: "right" as const },
+    { key: "total", label: "Total Investments Rs.", w: amount(0), align: "right" as const },
+    { key: "fixedDeposit", label: "Fixed Deposit Rs.", w: amount(1), align: "right" as const },
+    { key: "debenture", label: "Debenture Rs.", w: amount(2), align: "right" as const },
+    { key: "repo", label: "Repo Rs.", w: amount(3), align: "right" as const },
+    { key: "treasuryBond", label: "Treasury Bond Rs.", w: amount(4), align: "right" as const },
+    { key: "moneyMarket", label: "Money Market Rs.", w: amount(5), align: "right" as const },
+    { key: "loansToMembers", label: "Loans To Members Rs.", w: amount(6), align: "right" as const },
     { key: "share", label: "As a % of Investment Portfolio", w: pctW, align: "right" as const },
   ];
 }
@@ -55,7 +59,9 @@ function rowCells(row: {
   fixedDeposit: Money;
   debenture: Money;
   repo: Money;
+  treasuryBond: Money;
   moneyMarket: Money;
+  loansToMembers: Money;
   share: number;
 }) {
   return {
@@ -66,9 +72,41 @@ function rowCells(row: {
     fixedDeposit: moneyCell(row.fixedDeposit),
     debenture: moneyCell(row.debenture),
     repo: moneyCell(row.repo),
+    treasuryBond: moneyCell(row.treasuryBond),
     moneyMarket: moneyCell(row.moneyMarket),
+    loansToMembers: moneyCell(row.loansToMembers),
     share: formatPercent(row.share),
   };
+}
+
+/** Type-share line sits under the table, aligned to the amount columns, with no cell borders. */
+function drawTypeShareLine(
+  doc: ReturnType<typeof createA4PdfDocument>,
+  y: number,
+  cols: ReturnType<typeof buildColumns>,
+  cells: Record<string, string>,
+): number {
+  const labelKeys = new Set(["institution", "currentRating", "agreedRating", "total"]);
+  const labelW = cols.filter((c) => labelKeys.has(c.key)).reduce((s, c) => s + c.w, 0);
+  doc.font("Helvetica").fontSize(6.5).fillColor("black");
+  doc.text("As a percentage of Investment", MARGIN + 2, y + 3, {
+    width: labelW - 4,
+    align: "left",
+    lineBreak: false,
+  });
+  let x = MARGIN;
+  for (const col of cols) {
+    const text = labelKeys.has(col.key) ? "" : (cells[col.key] ?? "");
+    if (text) {
+      doc.text(text, x + 2, y + 3, {
+        width: col.w - 4,
+        align: "right",
+        lineBreak: false,
+      });
+    }
+    x += col.w;
+  }
+  return y + ROW_H;
 }
 
 export async function renderInstitutionRatingPdfBuffer(report: InstitutionRatingReport): Promise<Buffer> {
@@ -124,35 +162,29 @@ async function renderInstitutionRatingPdfToStream(
         institution: "Total",
         currentRating: "",
         agreedRating: "",
-        total: formatMoney(report.columnTotals.total),
-        fixedDeposit: formatMoney(report.columnTotals.fixedDeposit),
-        debenture: formatMoney(report.columnTotals.debenture),
-        repo: formatMoney(report.columnTotals.repo),
-        moneyMarket: formatMoney(report.columnTotals.moneyMarket),
-        share: formatPercent(1),
+        total: formatWhole(report.columnTotals.total),
+        fixedDeposit: formatWhole(report.columnTotals.fixedDeposit),
+        debenture: formatWhole(report.columnTotals.debenture),
+        repo: formatWhole(report.columnTotals.repo),
+        treasuryBond: formatWhole(report.columnTotals.treasuryBond),
+        moneyMarket: formatWhole(report.columnTotals.moneyMarket),
+        loansToMembers: formatWhole(report.columnTotals.loansToMembers),
+        share: "100%",
       },
       ROW_H,
       true,
     );
-
-    y = drawBorderedDataRow(
-      doc,
-      y,
-      cols,
-      {
-        institution: "As a percentage of Investment",
-        currentRating: "",
-        agreedRating: "",
-        total: "",
-        fixedDeposit: formatPortfolioShare(report.typeShares.fixedDeposit),
-        debenture: formatPortfolioShare(report.typeShares.debenture),
-        repo: formatPortfolioShare(report.typeShares.repo),
-        moneyMarket: formatPortfolioShare(report.typeShares.moneyMarket),
-        share: "",
-      },
-      ROW_H,
-    );
     drawDoubleTableRule(doc, y, tableW);
+    const typeShare = (share: number, amount: Money) =>
+      amount.isZero() ? "" : formatPortfolioShare(share);
+    y = drawTypeShareLine(doc, y + 4, cols, {
+      fixedDeposit: typeShare(report.typeShares.fixedDeposit, report.columnTotals.fixedDeposit),
+      debenture: typeShare(report.typeShares.debenture, report.columnTotals.debenture),
+      repo: typeShare(report.typeShares.repo, report.columnTotals.repo),
+      treasuryBond: typeShare(report.typeShares.treasuryBond, report.columnTotals.treasuryBond),
+      moneyMarket: typeShare(report.typeShares.moneyMarket, report.columnTotals.moneyMarket),
+      loansToMembers: typeShare(report.typeShares.loansToMembers, report.columnTotals.loansToMembers),
+    });
     y += CHART_GAP;
 
     if (report.rows.length > 0) {

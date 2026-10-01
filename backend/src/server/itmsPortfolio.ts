@@ -637,6 +637,7 @@ function institutionRatingPreviewPayload(
       currentRating: r.currentRating ?? "",
       total: r.total.toFixed(2),
       share: r.share.toFixed(6),
+      rateable: r.rateable,
     })),
   };
 }
