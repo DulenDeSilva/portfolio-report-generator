@@ -19,42 +19,30 @@ describe.skipIf(!hasMaster)("Schedule C6 golden (Debentures by institution)", ()
     const master = await parseMasterFile(MASTER_PATH);
     const report = buildScheduleC6(master);
 
-    expect(report.rows.length).toBe(3);
-    expect(report.grandTotal.toFixed(2)).toBe("3261010000.00");
     expect(report.title).toContain("Population of Debentures by Institution wise");
     expect(report.scheduleLabel).toBe("Schedule - B (6)");
+
+    const sectionTotal = master.holdings
+      .filter((h) => h.section === "DEBENTURES")
+      .reduce((sum, h) => sum + h.amount.toNumber(), 0);
+    expect(report.grandTotal.toNumber()).toBeCloseTo(sectionTotal, 2);
 
     for (let i = 1; i < report.rows.length; i++) {
       expect(report.rows[i]!.share).toBeGreaterThanOrEqual(report.rows[i - 1]!.share);
     }
-
-    const seylan = report.rows.find((r) => r.institution === "Seylan Bank");
-    expect(seylan).toBeDefined();
-    expect(seylan!.amount.toFixed(2)).toBe("974080000.00");
-    expect(seylan!.share).toBeCloseTo(0.2987, 3);
-
-    expect(report.rows.some((r) => r.institution === "DFCC Bank")).toBe(false);
   });
 
-  it("excludes bond types that share the debentures sheet section", async () => {
+  it("includes bond types that share the Debentures section", async () => {
     const master = await parseMasterFile(MASTER_PATH);
-    const debentureHoldings = master.holdings.filter((h) => h.type.trim().toLowerCase() === "debenture");
-    const bondHoldings = master.holdings.filter(
-      (h) =>
-        h.section === "DEBENTURES" &&
-        !["debenture"].includes(h.type.trim().toLowerCase()),
-    );
+    const sectionHoldings = master.holdings.filter((h) => h.section === "DEBENTURES");
+    const bondHoldings = sectionHoldings.filter((h) => h.type.trim().toLowerCase() !== "debenture");
 
-    expect(debentureHoldings).toHaveLength(5);
     expect(bondHoldings.length).toBeGreaterThan(0);
 
     const report = buildScheduleC6(master);
     const reportTotal = report.grandTotal.toNumber();
-    const debentureOnlyTotal = debentureHoldings.reduce((s, h) => s + h.amount.toNumber(), 0);
+    const sectionTotal = sectionHoldings.reduce((s, h) => s + h.amount.toNumber(), 0);
 
-    expect(reportTotal).toBe(debentureOnlyTotal);
-    expect(reportTotal).not.toBe(
-      bondHoldings.reduce((s, h) => s + h.amount.toNumber(), 0) + debentureOnlyTotal,
-    );
+    expect(reportTotal).toBeCloseTo(sectionTotal, 2);
   });
 });

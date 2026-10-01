@@ -17,7 +17,7 @@ import { buildScheduleC5 } from "../reports/scheduleC5/build.js";
 import { buildScheduleC6 } from "../reports/scheduleC6/build.js";
 import { buildScheduleC6i } from "../reports/scheduleC6i/build.js";
 import { buildInstitutionRating } from "../reports/institutionRating/build.js";
-import { isDebentureType } from "../reports/shared/classify.js";
+import { isDebentureHolding } from "../reports/shared/classify.js";
 import { money } from "../core/money.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -223,14 +223,14 @@ async function main(): Promise<void> {
   }
   const debSection = master.sections.find((s) => /debenture/i.test(s.label));
   if (debSection) {
-    const pureDebTotal = master.holdings
-      .filter((h) => isDebentureType(h.type))
+    const sectionTotal = master.holdings
+      .filter((h) => isDebentureHolding(h))
       .reduce((acc, h) => acc.plus(h.amount), money(0));
-    const ok = fmt(c6.grandTotal) === fmt(pureDebTotal);
+    const ok = fmt(c6.grandTotal) === fmt(sectionTotal);
     checks.push({
-      name: "C6 total = pure Debenture holdings (excl. Blue/GSS/Sustainable)",
+      name: "C6 total = Debentures section (incl. GSS+/Blue/Sustainable/Green)",
       ok,
-      detail: `C6=${fmt(c6.grandTotal)} pureDeb=${fmt(pureDebTotal)} sectionAll=${fmt(debSection.declaredTotal)}`,
+      detail: `C6=${fmt(c6.grandTotal)} section=${fmt(sectionTotal)} declared=${fmt(debSection.declaredTotal)}`,
     });
   }
 

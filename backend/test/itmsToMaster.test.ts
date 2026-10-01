@@ -225,8 +225,10 @@ describe("ITMS multi-product master", () => {
     expect(gss?.institution).toBe("National Development Bank");
 
     const c6 = buildScheduleC6(master);
-    // C6 is Debenture-type only (excludes GSS+/Blue/Sustainable).
-    expect(c6.grandTotal.toFixed(2)).toBe("254300000.00");
-    expect(c6.rows[0]?.institution).toBe("Hatton National Bank");
+    expect(c6.grandTotal.toFixed(2)).toBe("1254300000.00");
+    expect(c6.rows.map((r) => r.institution)).toEqual([
+      "Hatton National Bank",
+      "National Development Bank",
+    ]);
   });
 });

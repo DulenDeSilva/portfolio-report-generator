@@ -1,6 +1,6 @@
 import { sum } from "../../core/money.js";
 import type { Holding, MasterPortfolio } from "../../core/types.js";
-import { isDebentureType } from "../shared/classify.js";
+import { isDebentureHolding } from "../shared/classify.js";
 import { yearOf } from "../shared/dates.js";
 import { institutionName } from "../shared/institutions.js";
 import { effectiveRatePercent } from "../shared/rates.js";
@@ -11,13 +11,13 @@ const DEFAULT_PAGE = 26;
 
 function debentureHoldings(master: MasterPortfolio): Holding[] {
   return master.holdings
-    .filter((h) => isDebentureType(h.type) && h.maturityDate)
+    .filter((h) => isDebentureHolding(h) && h.maturityDate)
     .sort((a, b) => a.maturityDate!.getTime() - b.maturityDate!.getTime());
 }
 
 /**
  * Debentures sorted by maturity date, grouped by maturity year with annual
- * subtotals. Only TYPE OF INVESTMENT = "Debenture" (not bond variants).
+ * subtotals. Includes every holding in the Debentures section.
  */
 export function buildScheduleC6i(
   master: MasterPortfolio,
