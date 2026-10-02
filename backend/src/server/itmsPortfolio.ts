@@ -50,6 +50,7 @@ import {
   buildScheduleC4,
   renderScheduleC4ExcelBuffer,
   renderScheduleC4PdfBuffer,
+  scheduleC4LoansParams,
 } from "../reports/scheduleC4/index.js";
 import {
   buildPortfolioShare,
@@ -558,7 +559,7 @@ function scheduleC4PreviewPayload(
     pageNumber: number;
     scheduleLabel: string | undefined;
     chartColors: ReturnType<typeof chartColorsFromBody>;
-  },
+  } & ReturnType<typeof scheduleC4LoansParams>,
 ) {
   const report = buildScheduleC4(master, params);
   const recon = reconcileMaster(master);
@@ -878,12 +879,14 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         pageNumber: Number(req.body.pageNumber ?? 23),
         scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
         chartColors: chartColorsFromBody(req.body),
+        ...scheduleC4LoansParams(req.body),
       }),
     generate: async (req, master, format) => {
       const report = buildScheduleC4(master, {
         pageNumber: Number(req.body.pageNumber ?? 23),
         scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
         chartColors: chartColorsFromBody(req.body),
+        ...scheduleC4LoansParams(req.body),
       });
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
       const filename = `Total-Investments-Period-wise.${ext}`;

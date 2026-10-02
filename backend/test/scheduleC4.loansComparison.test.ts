@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { money } from "../src/core/money.js";
+import type { Holding, MasterPortfolio } from "../src/core/types.js";
+import { buildScheduleC4 } from "../src/reports/scheduleC4/build.js";
+import { renderScheduleC4ExcelBuffer } from "../src/reports/scheduleC4/renderExcel.js";
+import { renderScheduleC4PdfBuffer } from "../src/reports/scheduleC4/renderPdf.js";
+
+function master(): MasterPortfolio {
+  const holding: Holding = {
+    fileNo: "",
+    institution: "Bank of Ceylon",
+    type: "FD",
+    amount: money("100"),
+    section: "FIXED_DEPOSITS",
+    sourceRow: 1,
+    maturityDate: new Date(Date.UTC(2027, 5, 30)),
+  };
+  return {
+    entity: "The Mercantile Service Provident Society",
+    asAtLabel: "15th June 2026",
+    asAtDate: new Date(Date.UTC(2026, 5, 15)),
+    sheetName: "Schedule - B",
+    holdings: [holding],
+    blockSubtotals: [],
+    couponRules: [],
+    sections: [],
+    summary: { comparisons: [] },
+  };
+}
+
+describe("Schedule C4 loans to members comparison", () => {
+  it("labels a higher as-at balance as an increase", () => {
+    const report = buildScheduleC4(master(), {
+      loansAsAtDate: "2026-08-31",
+      loansAsAtAmount: "6,480,221,631.22",
+      loansCompareDate: "2026-06-15",
+      loansCompareAmount: "6401188443",
+    });
+
+    expect(report.loansComparison?.asAtLabel).toBe("31.08.2026");
+    expect(report.loansComparison?.compareLabel).toBe("15.06.2026");
+    expect(report.loansComparison?.direction).toBe("Increase");
+    expect(report.loansComparison?.difference.toFixed(2)).toBe("79033188.22");
+  });
+
+  it("labels a lower as-at balance as a decrease", () => {
+    const report = buildScheduleC4(master(), {
+      loansAsAtAmount: "100",
+      loansCompareDate: "2025-12-31",
+      loansCompareAmount: "250.50",
+    });
+
+    expect(report.loansComparison?.asAtLabel).toBe("15.06.2026");
+    expect(report.loansComparison?.compareLabel).toBe("31.12.2025");
+    expect(report.loansComparison?.direction).toBe("Decrease");
+    expect(report.loansComparison?.difference.toFixed(2)).toBe("150.50");
+  });
+
+  it("omits the comparison when either balance is blank", () => {
+    expect(buildScheduleC4(master()).loansComparison).toBeUndefined();
+    expect(
+      buildScheduleC4(master(), { loansAsAtAmount: "10" }).loansComparison,
+    ).toBeUndefined();
+  });
+
+  it("renders the comparison under the chart in PDF and Excel", async () => {
+    const report = buildScheduleC4(master(), {
+      loansAsAtDate: "2026-02-28",
+      loansAsAtAmount: "6261934140",
+      loansCompareDate: "2025-12-31",
+      loansCompareAmount: "6051920826",
+    });
+    const pdf = await renderScheduleC4PdfBuffer(report);
+    const xlsx = await renderScheduleC4ExcelBuffer(report);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(xlsx.length).toBeGreaterThan(100);
+  });
+});

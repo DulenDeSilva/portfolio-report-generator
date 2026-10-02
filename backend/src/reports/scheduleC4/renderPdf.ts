@@ -21,6 +21,46 @@ const HEADER_H = 22;
 const CHART_GAP = 18;
 const YEAR_COL_W = 100;
 
+function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: number): number {
+  const cmp = report.loansComparison;
+  if (!cmp) return startY;
+
+  const labelW = 200;
+  const amountW = 130;
+  const width = labelW + amountW;
+  const rowH = 16;
+  const blockH = 18 + rowH * 3 + 10;
+  let y = ensureBlockFits(doc, startY + 16, blockH);
+
+  doc.font("Helvetica-Bold").fontSize(10).fillColor("black");
+  doc.text("Loans to Members", MARGIN, y, { width: labelW, underline: true });
+  doc.text("Rs.", MARGIN + labelW, y, { width: amountW, align: "right", underline: true });
+  y += 18;
+
+  doc.font("Helvetica").fontSize(9);
+  for (const row of [
+    { label: `As at ${cmp.asAtLabel}`, amount: formatMoney(cmp.asAtAmount) },
+    { label: `As at ${cmp.compareLabel}`, amount: formatMoney(cmp.compareAmount) },
+  ]) {
+    doc.text(row.label, MARGIN, y, { width: labelW, lineBreak: false });
+    doc.text(row.amount, MARGIN + labelW, y, { width: amountW, align: "right", lineBreak: false });
+    y += rowH;
+  }
+
+  doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.6).stroke();
+  y += 4;
+  doc.font("Helvetica-Bold").fontSize(9);
+  doc.text(cmp.direction, MARGIN, y, { width: labelW, lineBreak: false });
+  doc.text(formatMoney(cmp.difference), MARGIN + labelW, y, {
+    width: amountW,
+    align: "right",
+    lineBreak: false,
+  });
+  y += rowH;
+  drawDoubleTableRule(doc, y, width);
+  return y + 4;
+}
+
 function buildColumns(tableW: number) {
   return [
     { key: "year", label: "Maturing in", w: YEAR_COL_W, align: "left" as const },
@@ -130,7 +170,10 @@ async function renderScheduleC4PdfToStream(
       y = ensureBlockFits(doc, y, chart.height);
       const chartX = MARGIN + (tableW - chart.width) / 2;
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      y += chart.height;
     }
+
+    y = drawLoansComparison(doc, report, y);
 
     if (report.pageNumber > 0) {
       drawPageNumber(doc, report.pageNumber, tableW);
