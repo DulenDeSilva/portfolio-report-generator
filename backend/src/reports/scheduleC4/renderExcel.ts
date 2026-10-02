@@ -124,10 +124,11 @@ function writeLoansComparison(ws: ExcelJS.Worksheet, report: ScheduleC4Report, s
 
   const title = ws.getRow(rowIdx);
   title.getCell(labelCol).value = "Loans to Members";
-  title.getCell(labelCol).font = { bold: true, underline: true, size: 11 };
   title.getCell(amountCol).value = "Rs.";
-  title.getCell(amountCol).font = { bold: true, underline: true, size: 11 };
-  title.getCell(amountCol).alignment = { horizontal: "right" };
+  styleHeader(title.getCell(labelCol));
+  styleHeader(title.getCell(amountCol));
+  title.getCell(labelCol).alignment = { horizontal: "left", vertical: "middle" };
+  title.getCell(amountCol).alignment = { horizontal: "right", vertical: "middle" };
   rowIdx++;
 
   for (const row of [
@@ -136,20 +137,19 @@ function writeLoansComparison(ws: ExcelJS.Worksheet, report: ScheduleC4Report, s
   ]) {
     const r = ws.getRow(rowIdx);
     r.getCell(labelCol).value = row.label;
-    r.getCell(labelCol).font = { size: 10 };
+    styleBody(r.getCell(labelCol), "left");
     moneyCell(r.getCell(amountCol), row.amount);
+    r.getCell(amountCol).border = TABLE_BORDER;
     rowIdx++;
   }
 
   const change = ws.getRow(rowIdx);
   change.getCell(labelCol).value = cmp.direction;
-  change.getCell(labelCol).font = { bold: true, size: 10 };
+  change.getCell(labelCol).font = { bold: true };
+  styleBody(change.getCell(labelCol), "left");
   moneyCell(change.getCell(amountCol), cmp.difference.toNumber(), true);
   for (const col of [labelCol, amountCol]) {
-    change.getCell(col).border = {
-      top: THIN,
-      bottom: { style: "double" as const },
-    };
+    change.getCell(col).border = { ...TABLE_BORDER, ...DOUBLE_BOTTOM };
   }
 }
 

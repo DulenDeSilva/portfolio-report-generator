@@ -10,6 +10,7 @@ import {
   drawDoubleTableRule,
   drawPageNumber,
   drawReportHeader,
+  drawSingleRowTableHeaders,
   drawTableHeadersBelowReportHeader,
   ensureBlockFits,
   type PdfDoc,
@@ -25,38 +26,37 @@ function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: numb
   const cmp = report.loansComparison;
   if (!cmp) return startY;
 
-  const labelW = 200;
-  const amountW = 130;
-  const width = labelW + amountW;
+  const cols = [
+    {
+      key: "label",
+      label: "Loans to Members",
+      w: 180,
+      align: "left" as const,
+      headerAlign: "left" as const,
+    },
+    { key: "amount", label: "Rs.", w: 130, align: "right" as const, headerAlign: "right" as const },
+  ];
+  const width = cols.reduce((sum, col) => sum + col.w, 0);
   const rowH = 16;
-  const blockH = 18 + rowH * 3 + 10;
+  const blockH = rowH * 4 + 8;
   let y = ensureBlockFits(doc, startY + 16, blockH);
 
-  doc.font("Helvetica-Bold").fontSize(10).fillColor("black");
-  doc.text("Loans to Members", MARGIN, y, { width: labelW, underline: true });
-  doc.text("Rs.", MARGIN + labelW, y, { width: amountW, align: "right", underline: true });
-  y += 18;
-
-  doc.font("Helvetica").fontSize(9);
+  y = drawSingleRowTableHeaders(doc, y, cols, width, { rowH, fontSize: 9 });
   for (const row of [
     { label: `As at ${cmp.asAtLabel}`, amount: formatMoney(cmp.asAtAmount) },
     { label: `As at ${cmp.compareLabel}`, amount: formatMoney(cmp.compareAmount) },
   ]) {
-    doc.text(row.label, MARGIN, y, { width: labelW, lineBreak: false });
-    doc.text(row.amount, MARGIN + labelW, y, { width: amountW, align: "right", lineBreak: false });
-    y += rowH;
+    y = drawBorderedDataRow(doc, y, cols, row, rowH, false, 9);
   }
-
-  doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(0.6).stroke();
-  y += 4;
-  doc.font("Helvetica-Bold").fontSize(9);
-  doc.text(cmp.direction, MARGIN, y, { width: labelW, lineBreak: false });
-  doc.text(formatMoney(cmp.difference), MARGIN + labelW, y, {
-    width: amountW,
-    align: "right",
-    lineBreak: false,
-  });
-  y += rowH;
+  y = drawBorderedDataRow(
+    doc,
+    y,
+    cols,
+    { label: cmp.direction, amount: formatMoney(cmp.difference) },
+    rowH,
+    true,
+    9,
+  );
   drawDoubleTableRule(doc, y, width);
   return y + 4;
 }
