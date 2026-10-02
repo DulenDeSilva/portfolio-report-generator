@@ -27,10 +27,10 @@ function moneyCell(value: Money): string {
 
 function buildColumns() {
   const tableW = CONTENT_W_LANDSCAPE;
-  const instW = 86;
-  const currentW = 42;
-  const agreedW = 48;
-  const pctW = 58;
+  const instW = 112;
+  const currentW = 44;
+  const agreedW = 50;
+  const pctW = 52;
   const amountCount = 7;
   const amountBudget = tableW - instW - currentW - agreedW - pctW;
   const amountW = Math.floor((amountBudget / amountCount) * 100) / 100;

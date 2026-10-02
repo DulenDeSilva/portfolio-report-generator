@@ -2,15 +2,18 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { money } from "../src/core/money.js";
 import { parseMasterFile } from "../src/core/parseMaster.js";
+import type { Holding, MasterPortfolio, SectionKind } from "../src/core/types.js";
 import { buildScheduleC3, resolvePortfolioYear } from "../src/reports/scheduleC3/build.js";
-import { summaryTypeLabel } from "../src/reports/scheduleC3/summaryLabels.js";
+import { summaryTypeKey, summaryTypeLabel } from "../src/reports/scheduleC3/summaryLabels.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MASTER_PATH = resolve(here, "../../samples/Inv Portfolio 28.02.2026.xlsx");
 const hasMaster = existsSync(MASTER_PATH);
 
-// Golden values from `Page 22 - Sch C3.xlsx` Schedule C3 sheet.
+// Full-year figures from `Page 22 - Sch C3.xlsx`, before the as-at cutoff.
+// The report now keeps only maturities in the year on or before the as-at date.
 const GOLDEN_2026 = {
   grandTotal: "8422495449.95",
   rowCount: 18,
@@ -41,6 +44,65 @@ describe("summaryTypeLabel", () => {
     expect(summaryTypeLabel("FD")).toBe("Fixed Deposits");
     expect(summaryTypeLabel("Repo")).toBe("Repos");
     expect(summaryTypeLabel("Debenture")).toBe("Debentures");
+  });
+
+  it("rolls debenture variants into the Debentures column", () => {
+    expect(summaryTypeKey("FD")).toBe("FD");
+    expect(summaryTypeKey("Repo")).toBe("Repo");
+    expect(summaryTypeKey("Debenture")).toBe("Debenture");
+    expect(summaryTypeKey("GSS+ Bond")).toBe("Debenture");
+    expect(summaryTypeKey("Blue Bond")).toBe("Debenture");
+    expect(summaryTypeKey("Sustainable Bond")).toBe("Debenture");
+    expect(summaryTypeKey("Green Bond")).toBe("Debenture");
+  });
+});
+
+function holding(maturity: string, amount: string): Holding {
+  const [y, m, d] = maturity.split("-").map(Number);
+  return {
+    fileNo: "1",
+    institution: "DFCC Bank",
+    type: "FD",
+    amount: money(amount),
+    maturityDate: new Date(Date.UTC(y, m - 1, d)),
+    section: "FIXED_DEPOSITS" as SectionKind,
+    sourceRow: 1,
+  };
+}
+
+function master(asAt: string, holdings: Holding[]): MasterPortfolio {
+  const [y, m, d] = asAt.split("-").map(Number);
+  return {
+    entity: "The Mercantile Service Provident Society",
+    asAtLabel: "15th June 2026",
+    asAtDate: new Date(Date.UTC(y, m - 1, d)),
+    sheetName: "Schedule - B",
+    holdings,
+    blockSubtotals: [],
+    couponRules: [],
+    sections: [],
+    summary: { comparisons: [] },
+  };
+}
+
+describe("Schedule C3 maturity window", () => {
+  it("keeps this year's maturities on or before the as-at date", () => {
+    const report = buildScheduleC3(
+      master("2026-06-15", [
+        holding("2026-06-10", "100"),
+        holding("2026-06-15", "50"),
+        holding("2026-06-30", "80"),
+        holding("2025-06-01", "10"),
+        holding("2027-01-01", "10"),
+      ]),
+    );
+
+    expect(report.rows.map((r) => r.maturityDate.toISOString().slice(0, 10))).toEqual([
+      "2026-06-10",
+      "2026-06-15",
+    ]);
+    expect(report.grandTotal.toFixed(2)).toBe("150.00");
+    expect(report.summary.months.map((m) => m.monthName)).toEqual(["June"]);
   });
 });
 

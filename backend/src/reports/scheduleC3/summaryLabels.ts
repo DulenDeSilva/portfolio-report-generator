@@ -14,6 +14,29 @@ export function summaryTypeLabel(type: string): string {
   return SUMMARY_TYPE_LABELS[type] ?? type;
 }
 
+/**
+ * Board summary columns. Debenture variants (GSS+ Bond, Blue Bond, and so on)
+ * share the Debentures column.
+ */
+export function summaryTypeKey(type: string): string {
+  const t = type.trim().toLowerCase();
+  if (t === "fd" || /fixed\s*deposit/.test(t)) return "FD";
+  if (/\brepo\b/.test(t)) return "Repo";
+  if (t === "t/bond" || t === "t-bond" || /treasury\s*bond/.test(t)) return "T/Bond";
+  if (t === "t-bill" || t === "t/bill" || /treasury\s*bill/.test(t)) return "T-Bill";
+  if (
+    t === "debenture" ||
+    t.includes("debenture") ||
+    t.includes("gss") ||
+    /blue\s*bond/.test(t) ||
+    /green\s*bond/.test(t) ||
+    /sustainable/.test(t)
+  ) {
+    return "Debenture";
+  }
+  return type.trim();
+}
+
 export function sortSummaryTypes(types: string[]): string[] {
   return [...types].sort((a, b) => {
     const ia = SUMMARY_TYPE_ORDER.indexOf(a);

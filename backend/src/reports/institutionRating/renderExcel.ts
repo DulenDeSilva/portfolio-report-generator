@@ -51,9 +51,9 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Institution Wise", { pageSetup: PAGE_SETUP_A4_LANDSCAPE });
 
-  ws.getColumn(COL.institution).width = 18;
+  ws.getColumn(COL.institution).width = 26;
   ws.getColumn(COL.currentRating).width = 12;
-  ws.getColumn(COL.agreedRating).width = 13;
+  ws.getColumn(COL.agreedRating).width = 14;
   for (let c = COL.total; c <= COL.loansToMembers; c++) ws.getColumn(c).width = 16;
   ws.getColumn(COL.share).width = 14;
 
@@ -82,12 +82,16 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
 
   for (const row of report.rows) {
     const r = ws.getRow(rowIdx);
-    r.getCell(COL.institution).value = row.institution;
-    styleBody(r.getCell(COL.institution), "left");
-    r.getCell(COL.currentRating).value = row.currentRating ?? "";
-    styleBody(r.getCell(COL.currentRating), "center");
-    r.getCell(COL.agreedRating).value = row.agreedRating;
-    styleBody(r.getCell(COL.agreedRating), "center");
+    r.height = 18;
+    const institution = r.getCell(COL.institution);
+    institution.value = row.institution;
+    styleBody(institution, "left");
+    const current = r.getCell(COL.currentRating);
+    current.value = row.rateable ? (row.currentRating ?? "") : "";
+    styleBody(current, "center");
+    const agreed = r.getCell(COL.agreedRating);
+    agreed.value = row.rateable ? row.agreedRating : "";
+    styleBody(agreed, "center");
     optionalMoneyCell(r.getCell(COL.total), row.total);
     optionalMoneyCell(r.getCell(COL.fixedDeposit), row.fixedDeposit);
     optionalMoneyCell(r.getCell(COL.debenture), row.debenture);
@@ -96,6 +100,8 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
     optionalMoneyCell(r.getCell(COL.moneyMarket), row.moneyMarket);
     optionalMoneyCell(r.getCell(COL.loansToMembers), row.loansToMembers);
     pctCell(r.getCell(COL.share), row.share);
+    r.getCell(COL.share).border = TABLE_BORDER;
+    r.getCell(COL.share).alignment = { horizontal: "right", vertical: "middle" };
     rowIdx++;
   }
 
@@ -160,7 +166,7 @@ function styleHeader(cell: ExcelJS.Cell): void {
 }
 
 function styleBody(cell: ExcelJS.Cell, align: "left" | "right" | "center"): void {
-  cell.alignment = { horizontal: align, vertical: "middle" };
+  cell.alignment = { horizontal: align, vertical: "middle", wrapText: false };
   cell.border = TABLE_BORDER;
 }
 
@@ -171,6 +177,8 @@ function optionalMoneyCell(cell: ExcelJS.Cell, value: { isZero(): boolean; toNum
   }
   moneyCell(cell, value.toNumber());
   cell.numFmt = WHOLE_FMT;
+  cell.border = TABLE_BORDER;
+  cell.alignment = { horizontal: "right", vertical: "middle" };
 }
 
 function typeShareCell(

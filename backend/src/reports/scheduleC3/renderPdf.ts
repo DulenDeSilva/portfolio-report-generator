@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatMoney } from "../../core/money.js";
+import { formatWhole } from "../../core/money.js";
 import { maturityMonthBarChartPng } from "../shared/chartImage.js";
 import { formatDate, monthOf } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
@@ -67,8 +67,8 @@ function rowToCells(row: ScheduleC3Row): Record<string, string> {
     rate: formatRate(row.interestRate),
     period: row.period ?? "",
     maturity: formatDate(row.maturityDate),
-    amount: formatMoney(row.amount),
-    total: row.monthSubtotal !== undefined ? formatMoney(row.monthSubtotal) : "",
+    amount: formatWhole(row.amount),
+    total: row.monthSubtotal !== undefined ? formatWhole(row.monthSubtotal) : "",
   };
 }
 
@@ -147,7 +147,7 @@ async function renderScheduleC3PdfToStream(
       TABLE_COLS,
       7,
       "Total (Rs.)",
-      formatMoney(report.grandTotal),
+      formatWhole(report.grandTotal),
       ROW_H,
       "left",
     );
