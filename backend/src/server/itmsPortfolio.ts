@@ -8,6 +8,7 @@ import {
 } from "../integrations/itmsClient.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
+import { buildDashboard } from "../reports/dashboard/build.js";
 import {
   buildScheduleC5,
   renderScheduleC5ExcelBuffer,
@@ -678,6 +679,15 @@ export function registerItmsPortfolioRoutes(app: Express): void {
     try {
       const { master } = await loadMasterFromRequest(req);
       res.json(inspectPayload(master));
+    } catch (err) {
+      res.status(422).json({ error: errorMessage(err) });
+    }
+  });
+
+  app.post("/api/portfolio/itms/dashboard", async (req: Request, res: Response) => {
+    try {
+      const { master } = await loadMasterFromRequest(req);
+      res.json(buildDashboard(master));
     } catch (err) {
       res.status(422).json({ error: errorMessage(err) });
     }
