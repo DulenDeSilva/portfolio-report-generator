@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatMoney } from "../../core/money.js";
+import { formatWhole } from "../../core/money.js";
 import { maturityMonthBarChartPng } from "../shared/chartImage.js";
 import { formatDate, monthOf } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
@@ -19,6 +19,7 @@ import {
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { layoutPx } from "../shared/reportFont.js";
 import type { ScheduleC3Report, ScheduleC3Row } from "./types.js";
 import { drawScheduleC3Summary } from "./renderSummary.js";
 
@@ -66,8 +67,8 @@ function rowToCells(row: ScheduleC3Row): Record<string, string> {
     rate: formatRate(row.interestRate),
     period: row.period ?? "",
     maturity: formatDate(row.maturityDate),
-    amount: formatMoney(row.amount),
-    total: row.monthSubtotal !== undefined ? formatMoney(row.monthSubtotal) : "",
+    amount: formatWhole(row.amount),
+    total: row.monthSubtotal !== undefined ? formatWhole(row.monthSubtotal) : "",
   };
 }
 
@@ -128,7 +129,7 @@ async function renderScheduleC3PdfToStream(
     });
 
     for (const group of groupRowsByMonth(report.rows)) {
-      const blockH = group.length * ROW_H;
+      const blockH = group.length * layoutPx(ROW_H);
       y = ensureSpace(doc, y, blockH + 2, redrawTableHeaders);
       y = drawMonthTableBlock(
         doc,
@@ -139,14 +140,14 @@ async function renderScheduleC3PdfToStream(
       );
     }
 
-    y = ensureSpace(doc, y, ROW_H + 2, redrawTableHeaders);
+    y = ensureSpace(doc, y, layoutPx(ROW_H) + 2, redrawTableHeaders);
     y = drawBorderedSummaryRow(
       doc,
       y,
       TABLE_COLS,
       7,
       "Total (Rs.)",
-      formatMoney(report.grandTotal),
+      formatWhole(report.grandTotal),
       ROW_H,
       "left",
     );

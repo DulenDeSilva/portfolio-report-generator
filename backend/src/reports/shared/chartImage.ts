@@ -7,7 +7,7 @@ import {
   resolveBarPlotBackground,
 } from "./charts.js";
 import { registerChartFonts } from "./chartFonts.js";
-import { canvasFont, canvasFontFamily } from "./reportFont.js";
+import { canvasFont, canvasFontFamily, currentFontSizeScale, layoutPx, scaleFontSize } from "./reportFont.js";
 
 registerChartFonts();
 
@@ -102,7 +102,14 @@ export function pieChartPng(
   opts: { width?: number; height?: number; title?: string } & ChartColorOpts = {},
 ): { buffer: Buffer; width: number; height: number } {
   const width = opts.width ?? 420;
-  const height = opts.height ?? 240;
+  const legendStep = layoutPx(18);
+  const titleBlock = opts.title ? layoutPx(20) : 0;
+  const legendH = Math.max(data.length, 1) * legendStep;
+  const designedHeight = opts.height ?? 240;
+  const height =
+    currentFontSizeScale() > 1
+      ? Math.max(designedHeight, PIE_BOX_PAD * 2 + titleBlock + legendH + 12)
+      : designedHeight;
   const canvas = createCanvas(width * SCALE, height * SCALE);
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
@@ -117,7 +124,7 @@ export function pieChartPng(
     ctx.font = canvasFont(13, true);
     ctx.textBaseline = "top";
     ctx.fillText(opts.title, inset + 4, top);
-    top += 20;
+    top += titleBlock || 20;
   }
 
   const total = data.reduce((s, d) => s + d.value, 0);
@@ -152,7 +159,7 @@ export function pieChartPng(
     ctx.fillStyle = "#000000";
     const share = total > 0 ? PCT.format(d.value / total) : "";
     ctx.fillText(`${d.label}  ${share}`, lx + 16, ly + 8);
-    ly += 18;
+    ly += legendStep;
   });
 
   // Box around the full pie chart (title, pie, and legend).
@@ -244,10 +251,10 @@ export function portfolioBarChartPng(
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
 
-  const marginL = 52;
-  const marginR = 16;
-  const marginT = 36;
-  const marginB = 52;
+  const marginL = layoutPx(52);
+  const marginR = layoutPx(16);
+  const marginT = layoutPx(36);
+  const marginB = layoutPx(52);
   const plotW = width - marginL - marginR;
   const plotH = height - marginT - marginB;
   const plotX = marginL;
@@ -358,10 +365,10 @@ export function maturityMonthBarChartPng(
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
 
-  const marginL = 72;
-  const marginR = 16;
-  const marginT = 36;
-  const marginB = 56;
+  const marginL = layoutPx(72);
+  const marginR = layoutPx(16);
+  const marginT = layoutPx(36);
+  const marginB = layoutPx(56);
   const plotW = width - marginL - marginR;
   const plotH = height - marginT - marginB;
   const plotX = marginL;
@@ -480,10 +487,10 @@ export function periodWiseMaturityBarChartPng(
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
 
-  const marginL = 72;
-  const marginR = 16;
-  const marginT = 44;
-  const marginB = 64;
+  const marginL = layoutPx(72);
+  const marginR = layoutPx(16);
+  const marginT = layoutPx(44);
+  const marginB = layoutPx(64);
   const plotW = width - marginL - marginR;
   const plotH = height - marginT - marginB;
   const plotX = marginL;
@@ -591,10 +598,10 @@ export function debentureMaturitiesBarChartPng(
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
 
-  const marginL = 78;
-  const marginR = 20;
-  const marginT = 40;
-  const marginB = 52;
+  const marginL = layoutPx(78);
+  const marginR = layoutPx(20);
+  const marginT = layoutPx(40);
+  const marginB = layoutPx(52);
   const plotW = width - marginL - marginR;
   const plotH = height - marginT - marginB;
   const plotX = marginL;
@@ -745,11 +752,12 @@ function drawFittedCenteredText(
   },
 ): void {
   const family = opts.fontFamily ?? canvasFontFamily();
-  let size = opts.maxSize;
+  let size = scaleFontSize(opts.maxSize);
+  const minSize = scaleFontSize(opts.minSize);
   ctx.fillStyle = "#000000";
   ctx.textAlign = "center";
   ctx.textBaseline = opts.baseline;
-  while (size > opts.minSize) {
+  while (size > minSize) {
     ctx.font = `${size}px ${family}`;
     if (ctx.measureText(text).width <= maxWidth) break;
     size -= 0.5;

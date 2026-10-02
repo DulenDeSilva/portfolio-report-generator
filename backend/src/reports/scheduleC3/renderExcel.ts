@@ -8,7 +8,6 @@ import {
   embedChart,
   moneyCell,
   rateCell,
-  wholeCell,
   wholeFormulaCell,
   writeExcelBuffer,
   writeExcelFile,
@@ -17,6 +16,7 @@ import {
 import type { ScheduleC3Report } from "./types.js";
 
 const MAIN_LAST_COL = 9;
+const WHOLE_FMT = "#,##0";
 const TABLE_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 const DOUBLE_BOTTOM = { bottom: { style: "double" as const } };
 
@@ -102,9 +102,9 @@ function buildScheduleC3Workbook(report: ScheduleC3Report): ExcelJS.Workbook {
     styleBodyCell(r.getCell(6), "center", { top: isFirstInMonth, bottom: isLastInMonth });
     r.getCell(7).value = formatDate(row.maturityDate);
     styleBodyCell(r.getCell(7), "center", { top: isFirstInMonth, bottom: isLastInMonth });
-    moneyCell(r.getCell(8), row.amount.toNumber());
+    wholeAmount(r.getCell(8), row.amount.toNumber());
     styleBodyCell(r.getCell(8), "right", { top: isFirstInMonth, bottom: isLastInMonth });
-    if (row.monthSubtotal !== undefined) moneyCell(r.getCell(9), row.monthSubtotal.toNumber());
+    if (row.monthSubtotal !== undefined) wholeAmount(r.getCell(9), row.monthSubtotal.toNumber());
     styleBodyCell(r.getCell(9), "right", { top: isFirstInMonth, bottom: isLastInMonth });
     rowIdx++;
   }
@@ -114,7 +114,7 @@ function buildScheduleC3Workbook(report: ScheduleC3Report): ExcelJS.Workbook {
   ws.getCell(`B${rowIdx}`).alignment = { horizontal: "left", vertical: "middle" };
   ws.getCell(`B${rowIdx}`).font = { bold: true };
   ws.getCell(`B${rowIdx}`).border = TABLE_BORDER;
-  moneyCell(ws.getCell(`I${rowIdx}`), report.grandTotal.toNumber(), true);
+  wholeAmount(ws.getCell(`I${rowIdx}`), report.grandTotal.toNumber(), true);
   styleBodyCell(ws.getCell(`I${rowIdx}`), "right");
   rowIdx = writeSummaryBlock(ws, report, rowIdx + 2);
 
@@ -187,11 +187,11 @@ function writeSummaryBlock(ws: ExcelJS.Worksheet, report: ScheduleC3Report, star
     c = typeStartCol;
     for (const t of summary.types) {
       const amt = m.byType[t.type];
-      if (!amt.isZero()) wholeCell(r.getCell(c), amt.toNumber());
+      if (!amt.isZero()) wholeAmount(r.getCell(c), amt.toNumber());
       styleBodyCell(r.getCell(c), "right", { top: true, bottom: true });
       c++;
     }
-    wholeFormulaCell(
+    wholeAmountFormula(
       r.getCell(lastCol),
       `SUM(${typeStartLetter}${rowIdx}:${typeEndLetter}${rowIdx})`,
     );
@@ -207,18 +207,18 @@ function writeSummaryBlock(ws: ExcelJS.Worksheet, report: ScheduleC3Report, star
   c = typeStartCol;
   for (const t of summary.types) {
     const letter = colLetter(c);
-    wholeFormulaCell(
+    wholeAmountFormula(
       totalRow.getCell(c),
       `SUM(${letter}${dataStartRow}:${letter}${dataEndRow})`,
-      { bold: true },
+      true,
     );
     styleBodyCell(totalRow.getCell(c), "right", { top: true, bottom: true });
     c++;
   }
-  wholeFormulaCell(
+  wholeAmountFormula(
     totalRow.getCell(lastCol),
     `SUM(${totalLetter}${dataStartRow}:${totalLetter}${dataEndRow})`,
-    { bold: true },
+    true,
   );
   const totalValCell = totalRow.getCell(lastCol);
   styleBodyCell(totalValCell, "right", { top: true, bottom: true });
@@ -230,6 +230,16 @@ function writeSummaryBlock(ws: ExcelJS.Worksheet, report: ScheduleC3Report, star
   }
 
   return rowIdx + 2;
+}
+
+function wholeAmount(cell: ExcelJS.Cell, value: number, bold = false): void {
+  moneyCell(cell, value, bold);
+  cell.numFmt = WHOLE_FMT;
+}
+
+function wholeAmountFormula(cell: ExcelJS.Cell, formula: string, bold = false): void {
+  wholeFormulaCell(cell, formula, { bold });
+  cell.numFmt = WHOLE_FMT;
 }
 
 function colLetter(col: number): string {

@@ -28,6 +28,7 @@ import {
   buildScheduleC4,
   renderScheduleC4ExcelBuffer,
   renderScheduleC4PdfBuffer,
+  scheduleC4LoansParams,
 } from "../reports/scheduleC4/index.js";
 import {
   buildScheduleC5,
@@ -980,6 +981,7 @@ function registerInstitutionRatingRoutes(
             currentRating: r.currentRating ?? "",
             total: r.total.toFixed(2),
             share: r.share.toFixed(6),
+            rateable: r.rateable,
           })),
         });
       } catch (err) {
@@ -1075,6 +1077,7 @@ function registerScheduleC4Routes(
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
           chartColors: chartColorsFromBody(req.body),
+          ...scheduleC4LoansParams(req.body),
         });
         const recon = reconcileMaster(master);
 
@@ -1123,6 +1126,7 @@ function registerScheduleC4Routes(
           pageNumber,
           scheduleLabel: scheduleLabelFromBody(req.body, "schedule-c4"),
           chartColors: chartColorsFromBody(req.body),
+          ...scheduleC4LoansParams(req.body),
         });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Total-Investments-Period-wise.${ext}`;

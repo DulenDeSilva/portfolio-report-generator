@@ -5,11 +5,17 @@ const FD = new Set(["fd"]);
 const REPO = new Set(["repo"]);
 
 /**
- * True when the master sheet TYPE OF INVESTMENT is a debenture (not a bond variant).
- * The Debentures *section* also lists Sustainable Bond, Blue Bond, GSS Bond, etc.
+ * True when the master sheet TYPE OF INVESTMENT is exactly "Debenture".
+ * Bond variants in the same section (GSS+ Bond, Blue Bond, Sustainable Bond, Green Bond)
+ * are not this type. Report population uses {@link isDebentureHolding}.
  */
 export function isDebentureType(type: string): boolean {
   return type.trim().toLowerCase() === "debenture";
+}
+
+/** Every holding placed in the Debentures section, including bond variants. */
+export function isDebentureHolding(holding: { section: string }): boolean {
+  return holding.section === "DEBENTURES";
 }
 
 /**

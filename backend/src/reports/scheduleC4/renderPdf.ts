@@ -10,6 +10,7 @@ import {
   drawDoubleTableRule,
   drawPageNumber,
   drawReportHeader,
+  drawSingleRowTableHeaders,
   drawTableHeadersBelowReportHeader,
   ensureBlockFits,
   type PdfDoc,
@@ -20,6 +21,45 @@ const ROW_H = 14;
 const HEADER_H = 22;
 const CHART_GAP = 18;
 const YEAR_COL_W = 100;
+
+function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: number): number {
+  const cmp = report.loansComparison;
+  if (!cmp) return startY;
+
+  const cols = [
+    {
+      key: "label",
+      label: "Loans to Members",
+      w: 180,
+      align: "left" as const,
+      headerAlign: "left" as const,
+    },
+    { key: "amount", label: "Rs.", w: 130, align: "right" as const, headerAlign: "right" as const },
+  ];
+  const width = cols.reduce((sum, col) => sum + col.w, 0);
+  const rowH = 16;
+  const blockH = rowH * 4 + 8;
+  let y = ensureBlockFits(doc, startY + 16, blockH);
+
+  y = drawSingleRowTableHeaders(doc, y, cols, width, { rowH, fontSize: 9 });
+  for (const row of [
+    { label: `As at ${cmp.asAtLabel}`, amount: formatMoney(cmp.asAtAmount) },
+    { label: `As at ${cmp.compareLabel}`, amount: formatMoney(cmp.compareAmount) },
+  ]) {
+    y = drawBorderedDataRow(doc, y, cols, row, rowH, false, 9);
+  }
+  y = drawBorderedDataRow(
+    doc,
+    y,
+    cols,
+    { label: cmp.direction, amount: formatMoney(cmp.difference) },
+    rowH,
+    true,
+    9,
+  );
+  drawDoubleTableRule(doc, y, width);
+  return y + 4;
+}
 
 function buildColumns(tableW: number) {
   return [
@@ -130,7 +170,10 @@ async function renderScheduleC4PdfToStream(
       y = ensureBlockFits(doc, y, chart.height);
       const chartX = MARGIN + (tableW - chart.width) / 2;
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      y += chart.height;
     }
+
+    y = drawLoansComparison(doc, report, y);
 
     if (report.pageNumber > 0) {
       drawPageNumber(doc, report.pageNumber, tableW);

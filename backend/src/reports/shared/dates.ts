@@ -40,3 +40,28 @@ export function yearOf(d: Date): number {
 export function monthOf(d: Date): number {
   return d.getUTCMonth() + 1;
 }
+
+/**
+ * Calendar day for date-only values. Master dates are UTC midnight; ITMS dates
+ * are local midnight, so a single getUTC* read would shift those by a day.
+ */
+export function calendarParts(d: Date): { year: number; month: number; day: number } {
+  const utcMidnight =
+    d.getUTCHours() === 0 &&
+    d.getUTCMinutes() === 0 &&
+    d.getUTCSeconds() === 0 &&
+    d.getUTCMilliseconds() === 0;
+  if (utcMidnight) {
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  }
+  return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+}
+
+/** True when `date` falls on or before `cutoff`, comparing calendar days. */
+export function isOnOrBeforeCalendarDay(date: Date, cutoff: Date): boolean {
+  const a = calendarParts(date);
+  const b = calendarParts(cutoff);
+  if (a.year !== b.year) return a.year < b.year;
+  if (a.month !== b.month) return a.month < b.month;
+  return a.day <= b.day;
+}

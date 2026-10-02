@@ -107,9 +107,50 @@ function buildWorkbook(report: ScheduleC4Report): ExcelJS.Workbook {
       { width: 540, height: 320, colors: report.chartColors },
     );
     embedChart(wb, ws, chart, firstCol - 1, rowIdx - 1);
+    rowIdx += Math.ceil(chart.height / 18) + 2;
   }
 
+  writeLoansComparison(ws, report, rowIdx);
   return wb;
+}
+
+function writeLoansComparison(ws: ExcelJS.Worksheet, report: ScheduleC4Report, startRow: number): void {
+  const cmp = report.loansComparison;
+  if (!cmp) return;
+
+  const labelCol = 2;
+  const amountCol = 3;
+  let rowIdx = startRow;
+
+  const title = ws.getRow(rowIdx);
+  title.getCell(labelCol).value = "Loans to Members";
+  title.getCell(amountCol).value = "Rs.";
+  styleHeader(title.getCell(labelCol));
+  styleHeader(title.getCell(amountCol));
+  title.getCell(labelCol).alignment = { horizontal: "left", vertical: "middle" };
+  title.getCell(amountCol).alignment = { horizontal: "right", vertical: "middle" };
+  rowIdx++;
+
+  for (const row of [
+    { label: `As at ${cmp.asAtLabel}`, amount: cmp.asAtAmount.toNumber() },
+    { label: `As at ${cmp.compareLabel}`, amount: cmp.compareAmount.toNumber() },
+  ]) {
+    const r = ws.getRow(rowIdx);
+    r.getCell(labelCol).value = row.label;
+    styleBody(r.getCell(labelCol), "left");
+    moneyCell(r.getCell(amountCol), row.amount);
+    r.getCell(amountCol).border = TABLE_BORDER;
+    rowIdx++;
+  }
+
+  const change = ws.getRow(rowIdx);
+  change.getCell(labelCol).value = cmp.direction;
+  change.getCell(labelCol).font = { bold: true };
+  styleBody(change.getCell(labelCol), "left");
+  moneyCell(change.getCell(amountCol), cmp.difference.toNumber(), true);
+  for (const col of [labelCol, amountCol]) {
+    change.getCell(col).border = { ...TABLE_BORDER, ...DOUBLE_BOTTOM };
+  }
 }
 
 function styleHeader(cell: ExcelJS.Cell): void {

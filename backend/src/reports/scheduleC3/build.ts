@@ -1,7 +1,7 @@
 import { money, sum } from "../../core/money.js";
 import type { Holding, MasterPortfolio } from "../../core/types.js";
-import { monthName, monthOf, yearOf } from "../shared/dates.js";
-import { summaryTypeLabel, sortSummaryTypes } from "./summaryLabels.js";
+import { calendarParts, isOnOrBeforeCalendarDay, monthName, monthOf, yearOf } from "../shared/dates.js";
+import { summaryTypeKey, summaryTypeLabel, sortSummaryTypes } from "./summaryLabels.js";
 import type {
   ScheduleC3MonthSummary,
   ScheduleC3Params,
@@ -32,9 +32,14 @@ export function buildScheduleC3(
   const pageNumber = params.pageNumber ?? DEFAULT_PAGE;
   const asAtLabel = params.asAtLabel ?? master.asAtLabel;
 
+  const asAtCutoff = maturityCutoff(master.asAtDate, year);
+
   const eligible = master.holdings
     .filter((h): h is Holding & { maturityDate: Date } => {
-      return h.maturityDate !== undefined && yearOf(h.maturityDate) === year;
+      if (h.maturityDate === undefined) return false;
+      if (calendarParts(h.maturityDate).year !== year) return false;
+      if (asAtCutoff && isOnOrBeforeCalendarDay(h.maturityDate, asAtCutoff)) return false;
+      return true;
     })
     .sort((a, b) => a.maturityDate.getTime() - b.maturityDate.getTime());
 
@@ -54,6 +59,14 @@ export function buildScheduleC3(
     summary,
     chartColors: params.chartColors,
   };
+}
+
+/** As-at day in the report year. Maturities on or before this day are left out. */
+function maturityCutoff(asAt: Date | undefined, year: number): Date | undefined {
+  if (!asAt) return undefined;
+  const { month, day } = calendarParts(asAt);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1, Math.min(day, lastDay)));
 }
 
 function toRow(h: Holding): ScheduleC3Row {
@@ -94,7 +107,7 @@ function attachMonthSubtotals(holdings: (Holding & { maturityDate: Date })[]): S
 /** Investment types that mature this year (portfolio section order). */
 function collectSummaryTypes(rows: ScheduleC3Row[]): ScheduleC3SummaryType[] {
   const seen = new Set<string>();
-  for (const row of rows) seen.add(row.type);
+  for (const row of rows) seen.add(summaryTypeKey(row.type));
   return sortSummaryTypes([...seen]).map((type) => ({
     type,
     label: summaryTypeLabel(type),
@@ -114,7 +127,8 @@ function buildMonthSummary(rows: ScheduleC3Row[], year: number): ScheduleC3Summa
       bucket = Object.fromEntries(typeKeys.map((k) => [k, money(0)]));
       byMonth.set(m, bucket);
     }
-    bucket[row.type] = bucket[row.type].plus(row.amount);
+    const key = summaryTypeKey(row.type);
+    bucket[key] = bucket[key].plus(row.amount);
   }
 
   const months: ScheduleC3MonthSummary[] = [...byMonth.entries()]
