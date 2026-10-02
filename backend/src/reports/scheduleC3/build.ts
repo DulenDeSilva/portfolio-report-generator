@@ -38,7 +38,7 @@ export function buildScheduleC3(
     .filter((h): h is Holding & { maturityDate: Date } => {
       if (h.maturityDate === undefined) return false;
       if (calendarParts(h.maturityDate).year !== year) return false;
-      if (asAtCutoff && !isOnOrBeforeCalendarDay(h.maturityDate, asAtCutoff)) return false;
+      if (asAtCutoff && isOnOrBeforeCalendarDay(h.maturityDate, asAtCutoff)) return false;
       return true;
     })
     .sort((a, b) => a.maturityDate.getTime() - b.maturityDate.getTime());
@@ -61,7 +61,7 @@ export function buildScheduleC3(
   };
 }
 
-/** As-at day in the report year. Maturities after this day are left out. */
+/** As-at day in the report year. Maturities on or before this day are left out. */
 function maturityCutoff(asAt: Date | undefined, year: number): Date | undefined {
   if (!asAt) return undefined;
   const { month, day } = calendarParts(asAt);

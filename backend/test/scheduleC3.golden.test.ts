@@ -13,7 +13,7 @@ const MASTER_PATH = resolve(here, "../../samples/Inv Portfolio 28.02.2026.xlsx")
 const hasMaster = existsSync(MASTER_PATH);
 
 // Full-year figures from `Page 22 - Sch C3.xlsx`, before the as-at cutoff.
-// The report now keeps only maturities in the year on or before the as-at date.
+// The report keeps maturities after the as-at date through the end of that year.
 const GOLDEN_2026 = {
   grandTotal: "8422495449.95",
   rowCount: 18,
@@ -86,23 +86,24 @@ function master(asAt: string, holdings: Holding[]): MasterPortfolio {
 }
 
 describe("Schedule C3 maturity window", () => {
-  it("keeps this year's maturities on or before the as-at date", () => {
+  it("keeps this year's maturities after the as-at date through year end", () => {
     const report = buildScheduleC3(
       master("2026-06-15", [
         holding("2026-06-10", "100"),
         holding("2026-06-15", "50"),
         holding("2026-06-30", "80"),
-        holding("2025-06-01", "10"),
+        holding("2026-12-31", "20"),
+        holding("2025-12-01", "10"),
         holding("2027-01-01", "10"),
       ]),
     );
 
     expect(report.rows.map((r) => r.maturityDate.toISOString().slice(0, 10))).toEqual([
-      "2026-06-10",
-      "2026-06-15",
+      "2026-06-30",
+      "2026-12-31",
     ]);
-    expect(report.grandTotal.toFixed(2)).toBe("150.00");
-    expect(report.summary.months.map((m) => m.monthName)).toEqual(["June"]);
+    expect(report.grandTotal.toFixed(2)).toBe("100.00");
+    expect(report.summary.months.map((m) => m.monthName)).toEqual(["June", "December"]);
   });
 });
 
