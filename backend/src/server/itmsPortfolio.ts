@@ -10,6 +10,11 @@ import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
 import { buildDashboard } from "../reports/dashboard/build.js";
 import {
+  buildInvestmentPortfolio,
+  renderInvestmentPortfolioExcelBuffer,
+  renderInvestmentPortfolioPdfBuffer,
+} from "../reports/investmentPortfolio/index.js";
+import {
   buildScheduleC5,
   renderScheduleC5ExcelBuffer,
   renderScheduleC5PdfBuffer,
@@ -880,6 +885,57 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         return { filename, ext, xlsx: await renderPortfolioShareExcelBuffer(report) };
       }
       return { filename, ext, pdf: await renderPortfolioSharePdfBuffer(report) };
+    },
+  });
+
+  registerPreviewAndGenerate("investment-portfolio", {
+    preview: (_req, master) => {
+      const report = buildInvestmentPortfolio(master);
+      const recon = reconcileMaster(master);
+      const investments = report.sections.reduce(
+        (sum, section) =>
+          sum +
+          section.groups.reduce(
+            (inner, group) => inner + group.rows.reduce((n, row) => n + row.amount.toNumber(), 0),
+            0,
+          ),
+        0,
+      );
+      return {
+        entity: master.entity,
+        asAtLabel: report.asAtLabel,
+        sheetName: report.sheetName,
+        holdingsCount: master.holdings.length,
+        title: report.title,
+        portfolioKind: "investment-portfolio" as const,
+        totalInvestments: investments.toFixed(2),
+        totalPortfolio: (investments + (report.savings?.toNumber() ?? 0) + (report.loans?.toNumber() ?? 0)).toFixed(2),
+        reconciliation: {
+          ok: recon.ok,
+          failures: recon.failures.map((f) => ({
+            name: f.name,
+            difference: f.difference.toFixed(2),
+          })),
+        },
+        sections: report.sections.map((section) => ({
+          label: section.summaryLabel,
+          amount: section.groups
+            .reduce(
+              (sum, group) => sum + group.rows.reduce((inner, row) => inner + row.amount.toNumber(), 0),
+              0,
+            )
+            .toFixed(2),
+        })),
+      };
+    },
+    generate: async (_req, master, format) => {
+      const report = buildInvestmentPortfolio(master);
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Investment-Portfolio.${ext}`;
+      if (ext === "xlsx") {
+        return { filename, ext, xlsx: await renderInvestmentPortfolioExcelBuffer(report) };
+      }
+      return { filename, ext, pdf: await renderInvestmentPortfolioPdfBuffer(report) };
     },
   });
 
