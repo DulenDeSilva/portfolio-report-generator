@@ -36,6 +36,7 @@ Thumbs.db
 /samples/*
 !/samples/.gitkeep
 !/samples/README.md
+/inv portfolios/
 /output/
 
 # --- Local MSPS Portfolio Manager clones (MSPS branch, reference only) ---
