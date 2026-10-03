@@ -5,12 +5,27 @@ import {
   CONTENT_W_LANDSCAPE,
   MARGIN,
   createA4PdfDocument,
+  drawBorderedDataRow,
+  drawTwoRowTableHeaders,
   ensureBlockFits,
+  type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
-import type { InvestmentPortfolioReport } from "./types.js";
+import type { InvestmentPortfolioLine, InvestmentPortfolioReport } from "./types.js";
 
-const ROW_H = 13;
+const ROW_H = 14;
+const TABLE_W = CONTENT_W_LANDSCAPE;
+
+const COLS: PdfColumn[] = [
+  { key: "file", label: "FILE", label2: "NO.", w: 48, align: "left", headerAlign: "center" },
+  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 175, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 95, align: "left", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT", label2: "(Rs.)", w: 108, align: "right", headerAlign: "center" },
+  { key: "rate", label: "INT.", label2: "RATE (%)", w: 58, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 90, align: "center", headerAlign: "center" },
+  { key: "start", label: "START", label2: "DATE", w: 106, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY", label2: "DATE", w: 105.89, align: "center", headerAlign: "center" },
+];
 
 export async function renderInvestmentPortfolioPdfBuffer(
   report: InvestmentPortfolioReport,
@@ -35,77 +50,86 @@ export async function renderInvestmentPortfolioPdfBuffer(
 }
 
 function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
-  const width = CONTENT_W_LANDSCAPE;
   let y = MARGIN;
   doc.font("Helvetica-Bold").fontSize(12).fillColor("black");
-  doc.text(report.entity, MARGIN, y, { width, align: "center" });
+  doc.text(report.entity, MARGIN, y, { width: TABLE_W, align: "center" });
   y += 16;
-  doc.fontSize(11).text(report.title, MARGIN, y, { width, align: "center" });
-  y += 22;
-  y = drawHeader(doc, y);
+  doc.fontSize(11).text(report.title, MARGIN, y, { width: TABLE_W, align: "center" });
+  y += 20;
+  y = drawTwoRowTableHeaders(doc, y, COLS, TABLE_W);
 
   for (const section of report.sections) {
     let sectionTotal = 0;
     for (const group of section.groups) {
       for (const line of group.rows) {
-        y = ensureBlockFits(doc, y, ROW_H);
-        if (y === MARGIN) y = drawHeader(doc, y);
-        writeRow(doc, y, [
-          line.fileNo,
-          line.institution,
-          line.type,
-          formatMoney(line.amount),
-          line.interestRate !== undefined ? line.interestRate.toFixed(2) : "",
-          line.period ?? "",
-          line.maturityDate ? formatCalendar(line.maturityDate) : "",
-        ]);
-        y += ROW_H;
+        y = nextRow(doc, y);
+        y = drawBorderedDataRow(doc, y, COLS, lineCells(line), ROW_H);
         sectionTotal += line.amount.toNumber();
       }
     }
-    y = ensureBlockFits(doc, y, ROW_H);
-    doc.font("Helvetica-Bold").fontSize(8);
-    writeRow(doc, y, ["", section.totalLabel, "", formatMoney(money(sectionTotal)), "", "", ""], true);
-    y += ROW_H + 6;
+    y = nextRow(doc, y);
+    y = drawBorderedDataRow(
+      doc,
+      y,
+      COLS,
+      totalCells(section.totalLabel, sectionTotal),
+      ROW_H,
+      true,
+    );
   }
 
   const investments = report.sections.reduce(
     (sum, section) =>
-      sum + section.groups.reduce((inner, group) => inner + group.rows.reduce((n, row) => n + row.amount.toNumber(), 0), 0),
+      sum +
+      section.groups.reduce(
+        (inner, group) => inner + group.rows.reduce((n, row) => n + row.amount.toNumber(), 0),
+        0,
+      ),
     0,
   );
   const savings = report.savings?.toNumber() ?? 0;
   const loans = report.loans?.toNumber() ?? 0;
-  const footer = [
+  const footer: [string, number][] = [
     ["Total Investments", investments],
     ["Savings A/C - DFCC BANK", savings],
     ["Sub Total", investments + savings],
     ["Loans to Members", loans],
     ["Total Portfolio", investments + savings + loans],
-  ] as const;
+  ];
   for (const [label, amount] of footer) {
-    y = ensureBlockFits(doc, y, ROW_H);
-    doc.font("Helvetica-Bold").fontSize(8);
-    writeRow(doc, y, ["", label, "", formatMoney(money(amount)), "", "", ""], true);
-    y += ROW_H;
+    y = nextRow(doc, y);
+    y = drawBorderedDataRow(doc, y, COLS, totalCells(label, amount), ROW_H, true);
   }
 }
 
-function drawHeader(doc: PdfDoc, y: number): number {
-  doc.font("Helvetica-Bold").fontSize(8).fillColor("black");
-  writeRow(doc, y, ["File", "Institution", "Type", "Amount (Rs.)", "Rate", "Period", "Maturity"], true);
-  return y + ROW_H;
+function nextRow(doc: PdfDoc, y: number): number {
+  return ensureBlockFits(doc, y, ROW_H, (page) => drawTwoRowTableHeaders(page, MARGIN, COLS, TABLE_W));
 }
 
-function writeRow(doc: PdfDoc, y: number, cells: string[], bold = false): void {
-  const cols = [46, 170, 110, 100, 55, 80, 80];
-  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(8);
-  let x = MARGIN;
-  cells.forEach((value, index) => {
-    const align = index === 3 || index === 4 ? "right" : "left";
-    doc.text(value, x, y, { width: cols[index]! - 4, align, lineBreak: false });
-    x += cols[index]!;
-  });
+function lineCells(line: InvestmentPortfolioLine): Record<string, string> {
+  return {
+    file: line.fileNo,
+    institution: line.institution,
+    type: line.type,
+    amount: formatMoney(line.amount),
+    rate: line.interestRate !== undefined ? line.interestRate.toFixed(2) : "",
+    period: line.period ?? "",
+    start: line.startDate ? formatCalendar(line.startDate) : "",
+    maturity: line.maturityDate ? formatCalendar(line.maturityDate) : "",
+  };
+}
+
+function totalCells(label: string, amount: number): Record<string, string> {
+  return {
+    file: "",
+    institution: label,
+    type: "",
+    amount: formatMoney(money(amount)),
+    rate: "",
+    period: "",
+    start: "",
+    maturity: "",
+  };
 }
 
 function formatCalendar(date: Date): string {
