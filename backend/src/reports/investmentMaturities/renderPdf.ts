@@ -102,10 +102,9 @@ async function renderInvestmentMaturitiesPdfToStream(
 
     for (let si = 0; si < report.sections.length; si++) {
       const section = report.sections[si];
-      if (si > 0) {
-        doc.addPage();
-        y = MARGIN;
-      }
+      if (si > 0) y += 18;
+      // Keep the month title with its table. A new page starts only when this block does not fit.
+      y = ensureBlockFits(doc, y, TITLE_GAP + 28 + ROW_H);
 
       y = drawSectionTitle(doc, section.title, y);
       y = redrawHeaders(doc, y);

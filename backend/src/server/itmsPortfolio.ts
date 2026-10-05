@@ -10,6 +10,11 @@ import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
 import { buildDashboard } from "../reports/dashboard/build.js";
 import {
+  buildInvestmentPortfolio,
+  renderInvestmentPortfolioExcelBuffer,
+  renderInvestmentPortfolioPdfBuffer,
+} from "../reports/investmentPortfolio/index.js";
+import {
   buildScheduleC5,
   renderScheduleC5ExcelBuffer,
   renderScheduleC5PdfBuffer,
@@ -58,6 +63,12 @@ import {
   renderPortfolioShareExcelBuffer,
   renderPortfolioSharePdfBuffer,
 } from "../reports/portfolioShare/index.js";
+import {
+  buildRatewise,
+  ratewisePreviewBody,
+  renderRatewiseExcelBuffer,
+  renderRatewisePdfBuffer,
+} from "../reports/ratewise/index.js";
 import {
   buildInstitutionRating,
   renderInstitutionRatingExcelBuffer,
@@ -319,36 +330,25 @@ function parseYearParam(req: Request): number {
   return year;
 }
 
-function parseInvestmentMaturitiesParams(req: Request): {
-  year: number;
-  month?: number;
-  scope: InvestmentMaturitiesScope;
-} {
-  const year = parseYearParam(req);
-  const monthRaw = req.body.month ?? req.query.month;
-  const month = monthRaw !== undefined && monthRaw !== "" ? Number(monthRaw) : undefined;
-  const scope = String(req.body.scope ?? req.query.scope ?? "month") as InvestmentMaturitiesScope;
-
-  if (scope !== "month" && scope !== "all-months") {
-    throw new ItmsClientError('scope must be "month" or "all-months".');
+function parseMonthwiseParams(req: Request): { sort: "all" | "year"; year: number } {
+  const sort = String(req.body.sort ?? req.query.sort ?? "year");
+  if (sort !== "all" && sort !== "year") {
+    throw new ItmsClientError('sort must be "all" or "year".');
   }
-  if (scope === "month") {
-    if (month === undefined || !Number.isFinite(month) || month < 1 || month > 12) {
-      throw new ItmsClientError('A valid month (1–12) is required when scope is "month".');
-    }
-  }
-  return { year, month, scope };
+  if (sort === "all") return { sort, year: 0 };
+  return { sort, year: parseYearParam(req) };
 }
 
-function investmentMaturitiesFilename(
-  year: number,
-  scope: InvestmentMaturitiesScope,
-  month?: number,
-  ext = "pdf",
-): string {
-  if (scope === "all-months") {
-    return `Investment-Maturities-${year}-All-Months.${ext}`;
+function parseInvestmentMaturitiesParams(req: Request): { year: number; month: number } {
+  const year = parseYearParam(req);
+  const month = Number(req.body.month ?? req.query.month);
+  if (!Number.isFinite(month) || month < 1 || month > 12) {
+    throw new ItmsClientError("A valid month (1–12) is required.");
   }
+  return { year, month };
+}
+
+function investmentMaturitiesFilename(year: number, month: number, ext = "pdf"): string {
   const names = [
     "January",
     "February",
@@ -363,8 +363,7 @@ function investmentMaturitiesFilename(
     "November",
     "December",
   ];
-  const mName = month ? names[month - 1] : "Month";
-  return `Investment-Maturities-${mName}-${year}.${ext}`;
+  return `Investment-Maturities-${names[month - 1]}-${year}.${ext}`;
 }
 
 function parseScheduleC3Body(req: Request): {
@@ -455,7 +454,7 @@ function monthMaturitySummaryPreviewPayload(
 
 function investmentMaturitiesPreviewPayload(
   master: Awaited<ReturnType<typeof loadMasterFromItms>>,
-  params: { year: number; month?: number; scope: InvestmentMaturitiesScope },
+  params: { year: number; month?: number; scope: InvestmentMaturitiesScope; sort?: "all" | "year" },
 ) {
   const report = buildInvestmentMaturities(master, params);
   const recon = reconcileMaster(master);
@@ -466,6 +465,7 @@ function investmentMaturitiesPreviewPayload(
     holdingsCount: master.holdings.length,
     year: report.year,
     scope: report.scope,
+    sort: report.sort,
     sectionCount: report.sections.length,
     reconciliation: {
       ok: recon.ok,
@@ -818,20 +818,37 @@ export function registerItmsPortfolioRoutes(app: Express): void {
 
   registerPreviewAndGenerate("investment-maturities", {
     preview: (req, master) => {
-      const { year, month, scope } = parseInvestmentMaturitiesParams(req);
-      const previewScope = scope === "all-months" ? "all-months" : "month";
-      const previewMonth = previewScope === "month" ? month : undefined;
-      return investmentMaturitiesPreviewPayload(master, {
-        year,
-        month: previewMonth ?? month,
-        scope: previewScope,
-      });
+      const { year, month } = parseInvestmentMaturitiesParams(req);
+      return investmentMaturitiesPreviewPayload(master, { year, month, scope: "month" });
     },
     generate: async (req, master, format) => {
-      const { year, month, scope } = parseInvestmentMaturitiesParams(req);
-      const report = buildInvestmentMaturities(master, { year, month, scope });
+      const { year, month } = parseInvestmentMaturitiesParams(req);
+      const report = buildInvestmentMaturities(master, { year, month, scope: "month" });
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
-      const filename = investmentMaturitiesFilename(year, scope, month, ext);
+      const filename = investmentMaturitiesFilename(year, month, ext);
+      if (ext === "xlsx") {
+        return { filename, ext, xlsx: await renderInvestmentMaturitiesExcelBuffer(report) };
+      }
+      return { filename, ext, pdf: await renderInvestmentMaturitiesPdfBuffer(report) };
+    },
+  });
+
+  registerPreviewAndGenerate("investment-maturities-monthwise", {
+    preview: (req, master) => {
+      const { sort, year } = parseMonthwiseParams(req);
+      return {
+        ...investmentMaturitiesPreviewPayload(master, { year, scope: "all-months", sort }),
+        monthwise: true as const,
+      };
+    },
+    generate: async (req, master, format) => {
+      const { sort, year } = parseMonthwiseParams(req);
+      const report = buildInvestmentMaturities(master, { year, scope: "all-months", sort });
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename =
+        sort === "all"
+          ? `Investment-Maturities-Monthwise.${ext}`
+          : `Investment-Maturities-Monthwise-${year}.${ext}`;
       if (ext === "xlsx") {
         return { filename, ext, xlsx: await renderInvestmentMaturitiesExcelBuffer(report) };
       }
@@ -861,6 +878,42 @@ export function registerItmsPortfolioRoutes(app: Express): void {
     },
   });
 
+  registerPreviewAndGenerate("ratewise", {
+    preview: (req, master) => {
+      const report = buildRatewise(master, {
+        pageNumber: Number(req.body.pageNumber ?? 0),
+        scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
+        chartColors: chartColorsFromBody(req.body),
+      });
+      const recon = reconcileMaster(master);
+      return {
+        ...ratewisePreviewBody(report),
+        sheetName: master.sheetName,
+        holdingsCount: master.holdings.length,
+        reconciliation: {
+          ok: recon.ok,
+          failures: recon.failures.map((f) => ({
+            name: f.name,
+            difference: f.difference.toFixed(2),
+          })),
+        },
+      };
+    },
+    generate: async (req, master, format) => {
+      const report = buildRatewise(master, {
+        pageNumber: Number(req.body.pageNumber ?? 0),
+        scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
+        chartColors: chartColorsFromBody(req.body),
+      });
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Total-Investments-Rate-wise.${ext}`;
+      if (ext === "xlsx") {
+        return { filename, ext, xlsx: await renderRatewiseExcelBuffer(report) };
+      }
+      return { filename, ext, pdf: await renderRatewisePdfBuffer(report) };
+    },
+  });
+
   registerPreviewAndGenerate("portfolio-share", {
     preview: (req, master) =>
       portfolioSharePreviewPayload(master, {
@@ -880,6 +933,57 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         return { filename, ext, xlsx: await renderPortfolioShareExcelBuffer(report) };
       }
       return { filename, ext, pdf: await renderPortfolioSharePdfBuffer(report) };
+    },
+  });
+
+  registerPreviewAndGenerate("investment-portfolio", {
+    preview: (_req, master) => {
+      const report = buildInvestmentPortfolio(master);
+      const recon = reconcileMaster(master);
+      const investments = report.sections.reduce(
+        (sum, section) =>
+          sum +
+          section.groups.reduce(
+            (inner, group) => inner + group.rows.reduce((n, row) => n + row.amount.toNumber(), 0),
+            0,
+          ),
+        0,
+      );
+      return {
+        entity: master.entity,
+        asAtLabel: report.asAtLabel,
+        sheetName: report.sheetName,
+        holdingsCount: master.holdings.length,
+        title: report.title,
+        portfolioKind: "investment-portfolio" as const,
+        totalInvestments: investments.toFixed(2),
+        totalPortfolio: (investments + (report.savings?.toNumber() ?? 0) + (report.loans?.toNumber() ?? 0)).toFixed(2),
+        reconciliation: {
+          ok: recon.ok,
+          failures: recon.failures.map((f) => ({
+            name: f.name,
+            difference: f.difference.toFixed(2),
+          })),
+        },
+        sections: report.sections.map((section) => ({
+          label: section.summaryLabel,
+          amount: section.groups
+            .reduce(
+              (sum, group) => sum + group.rows.reduce((inner, row) => inner + row.amount.toNumber(), 0),
+              0,
+            )
+            .toFixed(2),
+        })),
+      };
+    },
+    generate: async (_req, master, format) => {
+      const report = buildInvestmentPortfolio(master);
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Investment-Portfolio.${ext}`;
+      if (ext === "xlsx") {
+        return { filename, ext, xlsx: await renderInvestmentPortfolioExcelBuffer(report) };
+      }
+      return { filename, ext, pdf: await renderInvestmentPortfolioPdfBuffer(report) };
     },
   });
 

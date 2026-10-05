@@ -43,6 +43,11 @@ export function formatMoney(value: Money): string {
   return `${negative ? "-" : ""}${withSep}.${decPart}`;
 }
 
+/** Nearest whole rupee, half up. */
+export function wholeRupees(value: Money): number {
+  return value.toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+}
+
 /** Format a money value rounded to a whole rupee: 1,234,568 */
 export function formatWhole(value: Money): string {
   const rounded = value.toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toFixed(0);

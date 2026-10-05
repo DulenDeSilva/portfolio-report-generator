@@ -239,6 +239,100 @@ export function barChartPng(
   return { buffer: canvas.toBuffer("image/png"), width, height };
 }
 
+/** Rate-wise totals: y-axis in Rs. billions and a two-line rate label under each bar. */
+export function ratewiseBarChartPng(
+  data: ChartDatum[],
+  opts: { width?: number; height?: number; title?: string; color?: string } & ChartColorOpts = {},
+): { buffer: Buffer; width: number; height: number } {
+  const width = opts.width ?? 640;
+  const height = opts.height ?? 360;
+  const fallbackColor = opts.color ?? "#2F5597";
+  const canvas = createCanvas(width * SCALE, height * SCALE);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(SCALE, SCALE);
+
+  const marginL = layoutPx(72);
+  const marginR = layoutPx(16);
+  const marginT = layoutPx(40);
+  const marginB = layoutPx(52);
+  const plotW = width - marginL - marginR;
+  const plotH = height - marginT - marginB;
+  const plotX = marginL;
+  const plotY = marginT;
+  const bg = paintBarChartFrame(
+    ctx,
+    width,
+    height,
+    { x: plotX, y: plotY, w: plotW, h: plotH },
+    opts.colors,
+    opts.plotBackground,
+  );
+
+  ctx.fillStyle = "#000000";
+  ctx.font = canvasFont(13, true);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  ctx.fillText(opts.title ?? "Total Investments", width / 2, 8);
+
+  const maxVal = Math.max(...data.map((d) => d.value), 1);
+  const yMax = niceMoneyAxisMax(maxVal);
+  const step = pickMoneyTickStep(yMax);
+  const n = data.length || 1;
+  const gap = Math.max(8, Math.min(16, Math.floor(plotW / (n * 6))));
+  const barW = Math.max(4, (plotW - gap * (n + 1)) / n);
+
+  ctx.strokeStyle = bg.gridColor;
+  ctx.lineWidth = 1;
+  ctx.font = canvasFont(9);
+  ctx.fillStyle = "#000000";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let tick = 0; tick <= yMax; tick += step) {
+    const ty = plotY + plotH - (tick / yMax) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(plotX, ty);
+    ctx.lineTo(plotX + plotW, ty);
+    ctx.stroke();
+    ctx.fillText(formatAxisBillions(tick), plotX - 6, ty);
+  }
+
+  ctx.save();
+  ctx.translate(16, plotY + plotH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = canvasFont(10);
+  ctx.fillText("Amount (Rs. Billions)", 0, 0);
+  ctx.restore();
+
+  data.forEach((d, i) => {
+    const barH = (d.value / yMax) * plotH;
+    const bx = plotX + gap + i * (barW + gap);
+    const by = plotY + plotH - barH;
+    ctx.fillStyle = opts.colors ? colorForChartSegment(i, d.label, opts.colors) : fallbackColor;
+    if (barH > 0) ctx.fillRect(bx, by, barW, barH);
+
+    const [top, bottom] = ratewiseAxisLines(d.label);
+    ctx.fillStyle = "#000000";
+    ctx.font = canvasFont(8);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const labelX = bx + barW / 2;
+    ctx.fillText(top, labelX, plotY + plotH + 6);
+    if (bottom) ctx.fillText(bottom, labelX, plotY + plotH + 18);
+  });
+
+  return { buffer: canvas.toBuffer("image/png"), width, height };
+}
+
+function ratewiseAxisLines(label: string): [string, string] {
+  const open = label.match(/^(\d+)%<=$/);
+  if (open) return [`${open[1]}%`, "<="];
+  const pair = label.match(/^(\d+)-(\d+)$/);
+  if (pair) return [`${pair[1]}%`, `${pair[2]}%`];
+  return [label, ""];
+}
+
 /** Board-style portfolio bar chart (green bars, light-blue plot, red border). Values in billions. */
 export function portfolioBarChartPng(
   data: ChartDatum[],

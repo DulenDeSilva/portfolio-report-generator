@@ -180,25 +180,32 @@ function debentureToHolding(row: ItmsDebentureRow, index: number): Holding {
   };
 }
 
+function gsecFileNo(row: ItmsGsecRow): string {
+  const raw = row.fileNumber ?? row.file_number ?? row.dealNumber ?? row.deal_number ?? "";
+  return String(raw).trim();
+}
+
 function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
   const startDate = parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
   const amount = money(firstPositiveAmount(row.holdingAmount, row.faceValue));
-  const coupon = toNumber(row.couponRate);
+  const coupon = toNumber(row.couponRate ?? row.coupon_rate);
+  const yieldRate = toNumber(row.yield ?? row.yieldRate ?? row.yield_rate);
   const institution = institutionName(
     row.counterpartyName?.trim() || row.counterparty_name?.trim() || "Unknown",
   );
   const isin = row.isinNumber?.trim() || row.isin?.trim() || undefined;
 
-  // Board file numbers are not persisted on ITMS GSec deals yet — leave blank.
+  // ITMS has no separate board file number on GSec deals. The deal number is the identifier.
   return {
-    fileNo: "",
+    fileNo: gsecFileNo(row),
     institution,
     type: "T/Bond",
     amount,
     isin,
     accountOrIsin: isin,
-    // Maturity-wise leaves T/Bond INT RATE blank; coupon sits on couponRate.
+    // Board portfolio: INT. RATE is the deal yield; COUPON RATE is the bond coupon.
+    interestRate: yieldRate,
     couponRate: coupon,
     period: formatPeriod(undefined, startDate, maturityDate),
     startDate,

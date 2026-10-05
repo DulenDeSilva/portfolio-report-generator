@@ -155,6 +155,8 @@ describe("ITMS multi-product master", () => {
           counterpartyName: "CBSL",
           holdingAmount: 500_000_000,
           couponRate: 12,
+          yield: 11.25,
+          deal_number: "20240101/GSEC/0001",
           valueDate: "2024-01-01",
           maturityDate: "2030-03-15",
           status: "final_approved",
@@ -217,7 +219,9 @@ describe("ITMS multi-product master", () => {
     const deb = master.holdings.find((h) => h.fileNo === "701");
     const gss = master.holdings.find((h) => h.fileNo === "706");
     expect(repo?.fileNo).toBe("");
-    expect(gsec?.fileNo).toBe("");
+    expect(gsec?.fileNo).toBe("20240101/GSEC/0001");
+    expect(gsec?.interestRate).toBe(11.25);
+    expect(gsec?.couponRate).toBe(12);
     expect(deb?.type).toBe("Debenture");
     expect(deb?.institution).toBe("Hatton National Bank");
     expect(gss?.type).toBe("GSS+ Bond");

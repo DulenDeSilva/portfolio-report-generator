@@ -1,5 +1,15 @@
 import type { Holding } from "../../core/types.js";
 
+/** 0.12 and 12 both become 12. Rates already above 1 are left as percent points. */
+export function ratePercentPoints(rate: number): number {
+  return rate > 0 && rate <= 1 ? rate * 100 : rate;
+}
+
+/** 12 and 0.12 both become 0.12, for an Excel percent format. */
+export function rateFraction(rate: number): number {
+  return rate > 1 ? rate / 100 : rate;
+}
+
 /** Interest rate as a whole-number percent (e.g. 8.05), from INT. or COUPON columns. */
 export function effectiveRatePercent(h: Holding): number | undefined {
   let r = h.interestRate;

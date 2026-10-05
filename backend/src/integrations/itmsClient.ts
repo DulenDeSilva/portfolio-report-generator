@@ -72,7 +72,9 @@ export interface ItmsDebentureRow {
 export interface ItmsGsecRow {
   id?: number | string | null;
   fileNumber?: string | null;
+  file_number?: string | null;
   dealNumber?: string | null;
+  deal_number?: string | null;
   isin?: string | null;
   isinNumber?: string | null;
   counterpartyName?: string | null;
@@ -84,7 +86,10 @@ export interface ItmsGsecRow {
   faceValue?: number | string | null;
   holdingAmount?: number | string | null;
   yield?: number | string | null;
+  yieldRate?: number | string | null;
+  yield_rate?: number | string | null;
   couponRate?: number | string | null;
+  coupon_rate?: number | string | null;
   status?: string | null;
   approvalStatus?: string | null;
 }

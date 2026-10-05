@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { money } from "../src/core/money.js";
+import type { Holding, MasterPortfolio, SectionKind } from "../src/core/types.js";
+import { buildRatewise } from "../src/reports/ratewise/build.js";
+import { renderRatewiseExcelBuffer } from "../src/reports/ratewise/renderExcel.js";
+import { renderRatewisePdfBuffer } from "../src/reports/ratewise/renderPdf.js";
+
+function holding(
+  amount: string,
+  interestRate: number | undefined,
+  section: SectionKind = "FIXED_DEPOSITS",
+  type = "FD",
+  couponRate?: number,
+): Holding {
+  return {
+    fileNo: "1",
+    institution: "Bank",
+    type,
+    amount: money(amount),
+    section,
+    sourceRow: 1,
+    interestRate,
+    couponRate,
+  };
+}
+
+function master(holdings: Holding[]): MasterPortfolio {
+  return {
+    entity: "The Mercantile Service Provident Society",
+    asAtLabel: "15th September 2026",
+    sheetName: "Schedule - B",
+    holdings,
+    blockSubtotals: [],
+    couponRules: [],
+    sections: [],
+    summary: { comparisons: [] },
+  };
+}
+
+describe("total investments rate wise", () => {
+  it("bands holdings by yield and ignores the coupon", () => {
+    const report = buildRatewise(
+      master([
+        holding("100.40", 8.5),
+        holding("50.60", 10),
+        holding("80", 11.25, "TREASURY_BONDS", "T/Bond", 12),
+        holding("30", 29.2),
+        holding("40", 30),
+        holding("15", 14.2),
+        holding("999", undefined, "TREASURY_BONDS", "T/Bond", 9),
+      ]),
+    );
+
+    expect(report.bands.map((b) => b.label)).toEqual([
+      "8% <= 9%",
+      "10% <= 11%",
+      "11% <= 12%",
+      "14% <= 15%",
+      "29% <= 30%",
+      "30% <=",
+    ]);
+    expect(report.bands.map((b) => b.amount)).toEqual([100, 51, 80, 15, 30, 40]);
+    expect(report.grandTotal).toBe(316);
+    expect(report.unratedCount).toBe(1);
+    expect(report.groups.map((g) => g.label)).toEqual([
+      "5% <= 10%",
+      "10% <= 14%",
+      "14% <= 15%",
+      "26% <= 30%",
+      "30% <=",
+    ]);
+    expect(report.groups.find((g) => g.label === "10% <= 14%")?.amount).toBe(131);
+    expect(report.groups.find((g) => g.label === "5% <= 10%")?.share).toBeCloseTo(100 / 316, 5);
+  });
+
+  it("renders pdf and excel", async () => {
+    const report = buildRatewise(master([holding("100", 8.2), holding("200", 30)]));
+    const pdf = await renderRatewisePdfBuffer(report);
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
+    const xlsx = await renderRatewiseExcelBuffer(report);
+    expect(xlsx.subarray(0, 2).toString()).toBe("PK");
+  });
+});
