@@ -1,6 +1,6 @@
 import { Writable } from "node:stream";
 import { PLOT_BG_KEYS } from "../shared/charts.js";
-import { barChartPng } from "../shared/chartImage.js";
+import { ratewiseBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
   MARGIN,
@@ -96,11 +96,11 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
   y += 16;
 
   if (report.bands.length > 0) {
-    const chart = barChartPng(
+    const chart = ratewiseBarChartPng(
       report.bands.map((band) => ({ label: band.chartLabel, value: band.amount })),
       {
         width: 520,
-        height: 280,
+        height: 340,
         title: "Total Investments",
         color: "#2F5597",
         colors: chartColors(report),

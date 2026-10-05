@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { PLOT_BG_KEYS } from "../shared/charts.js";
-import { barChartPng } from "../shared/chartImage.js";
+import { ratewiseBarChartPng } from "../shared/chartImage.js";
 import {
   PAGE_SETUP,
   THIN,
@@ -68,11 +68,11 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   }
 
   if (report.bands.length > 0) {
-    const chart = barChartPng(
+    const chart = ratewiseBarChartPng(
       report.bands.map((band) => ({ label: band.chartLabel, value: band.amount })),
       {
-        width: 640,
-        height: 320,
+        width: 680,
+        height: 380,
         title: "Total Investments",
         color: "#2F5597",
         colors: chartColors(report),
