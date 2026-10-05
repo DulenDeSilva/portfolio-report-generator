@@ -8,7 +8,7 @@ import type { SectionKind } from "../../core/types.js";
 const THIN_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 const MONEY = NUM_FMT;
 
-/** Colour-portfolio column layout: amount in D, institution and section totals in F. */
+/** Amount in D, totals in the next column (E), matching the September portfolio. */
 export async function renderInvestmentPortfolioExcelBuffer(
   report: InvestmentPortfolioReport,
 ): Promise<Buffer> {
@@ -39,15 +39,13 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   ws.getColumn(2).width = 28;
   ws.getColumn(3).width = 18;
   ws.getColumn(4).width = 18;
-  ws.getColumn(5).width = 3;
-  ws.getColumn(6).width = 18;
-  ws.getColumn(7).width = 18;
+  ws.getColumn(5).width = 18;
+  ws.getColumn(6).width = 12;
+  ws.getColumn(7).width = 14;
   ws.getColumn(8).width = 12;
   ws.getColumn(9).width = 14;
-  ws.getColumn(10).width = 12;
-  ws.getColumn(11).width = 14;
-  ws.getColumn(12).width = 14;
-  ws.getColumn(13).width = 16;
+  ws.getColumn(10).width = 14;
+  ws.getColumn(11).width = 16;
 
   ws.mergeCells(2, 1, 2, 12);
   ws.mergeCells(3, 1, 3, 12);
@@ -74,12 +72,12 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
       }
       const formula = `SUM(D${start}:D${row - 1})`;
       const result = group.rows.reduce((sum, line) => sum + line.amount.toNumber(), 0);
-      moneyFormula(ws.getCell(row, 6), formula, result, true);
-      paintTotalRow(ws, row, { height: 22, amountCols: [6], fullRow: false });
+      moneyFormula(ws.getCell(row, 5), formula, result, true);
+      paintTotalRow(ws, row, { height: 22, amountCols: [5], fullRow: false });
       subtotalRows.push(row);
       row++;
     }
-    const totalFormula = subtotalRows.map((r) => `F${r}`).join("+");
+    const totalFormula = subtotalRows.map((r) => `E${r}`).join("+");
     const totalResult = section.groups.reduce(
       (sum, group) => sum + group.rows.reduce((inner, line) => inner + line.amount.toNumber(), 0),
       0,
@@ -88,50 +86,47 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
     const label = ws.getCell(row, 2);
     label.value = section.totalLabel;
     label.font = { bold: true, size: 11 };
-    moneyFormula(ws.getCell(row, 6), totalFormula, totalResult, true);
-    moneyFormula(ws.getCell(row, 7), `F${row}`, totalResult, true);
-    paintTotalRow(ws, row, { height: 26 });
+    moneyFormula(ws.getCell(row, 5), totalFormula, totalResult, true);
+    paintTotalRow(ws, row, { height: 26, amountCols: [5] });
     sectionRows.set(section.kind, row);
     row += 2;
   }
 
-  const investmentsFormula = [...sectionRows.values()].map((r) => `F${r}`).join("+");
+  const investmentsFormula = [...sectionRows.values()].map((r) => `E${r}`).join("+");
   const investmentsResult = [...sectionRows.values()].reduce((sum, r) => {
-    const value = ws.getCell(r, 6).value;
+    const value = ws.getCell(r, 5).value;
     const result = value && typeof value === "object" && "result" in value ? Number(value.result) : 0;
     return sum + result;
   }, 0);
   writeFooterLabel(ws, row, "Total Investments");
-  moneyFormula(ws.getCell(row, 6), investmentsFormula || "0", investmentsResult, true);
-  paintTotalRow(ws, row, { height: 30, strong: true, amountCols: [6] });
+  moneyFormula(ws.getCell(row, 5), investmentsFormula || "0", investmentsResult, true);
+  paintTotalRow(ws, row, { height: 30, strong: true, amountCols: [5] });
   const investmentsRow = row;
   row += 2;
 
   writeFooterLabel(ws, row, "Savings A/C - DFCC BANK");
   const savings = report.savings?.toNumber() ?? 0;
-  moneyValue(ws.getCell(row, 6), savings, true);
-  paintTotalRow(ws, row, { height: 26, amountCols: [6] });
+  moneyValue(ws.getCell(row, 5), savings, true);
+  paintTotalRow(ws, row, { height: 26, amountCols: [5] });
   const savingsRow = row;
   row += 2;
 
   writeFooterLabel(ws, row, "Sub Total");
-  moneyFormula(ws.getCell(row, 6), `F${investmentsRow}+F${savingsRow}`, investmentsResult + savings, true);
-  moneyFormula(ws.getCell(row, 7), `F${row}`, investmentsResult + savings, true);
-  paintTotalRow(ws, row, { height: 30, strong: true });
+  moneyFormula(ws.getCell(row, 5), `E${investmentsRow}+E${savingsRow}`, investmentsResult + savings, true);
+  paintTotalRow(ws, row, { height: 30, strong: true, amountCols: [5] });
   const subTotalRow = row;
   row += 1;
 
   writeFooterLabel(ws, row, "Loans to Members");
   const loans = report.loans?.toNumber() ?? 0;
-  moneyValue(ws.getCell(row, 6), loans, true);
-  paintTotalRow(ws, row, { height: 26, amountCols: [6] });
+  moneyValue(ws.getCell(row, 5), loans, true);
+  paintTotalRow(ws, row, { height: 26, amountCols: [5] });
   const loansRow = row;
   row += 2;
 
   writeFooterLabel(ws, row, "Total Portfolio");
-  moneyFormula(ws.getCell(row, 6), `F${subTotalRow}+F${loansRow}`, investmentsResult + savings + loans, true);
-  moneyFormula(ws.getCell(row, 7), `F${row}`, investmentsResult + savings + loans, true);
-  paintTotalRow(ws, row, { height: 30, strong: true });
+  moneyFormula(ws.getCell(row, 5), `E${subTotalRow}+E${loansRow}`, investmentsResult + savings + loans, true);
+  paintTotalRow(ws, row, { height: 30, strong: true, amountCols: [5] });
   const portfolioRow = row;
   row += 3;
 
@@ -143,9 +138,9 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   row += 2;
 
   ws.getCell(row, 3).value = "Type of Investment";
-  ws.getCell(row, 6).value = "Amount (Rs.)";
+  ws.getCell(row, 5).value = "Amount (Rs.)";
   ws.getCell(row, 8).value = "% of Total Portfolio";
-  for (const col of [3, 6, 8]) {
+  for (const col of [3, 5, 8]) {
     ws.getCell(row, col).font = { bold: true };
     ws.getCell(row, col).border = THIN_BORDER;
   }
@@ -156,16 +151,16 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
     lineFor(report, sectionRows, "REPOS", "Repo"),
     lineFor(report, sectionRows, "TREASURY_BONDS", "Treasury Bonds"),
     lineFor(report, sectionRows, "DEBENTURES", "Debentures"),
-    { label: "Loans to Members", source: `F${loansRow}`, result: loans },
-    { label: "Savings A/C", source: `F${savingsRow}`, result: savings },
+    { label: "Loans to Members", source: `E${loansRow}`, result: loans },
+    { label: "Savings A/C", source: `E${savingsRow}`, result: savings },
   ];
   const summaryStart = row;
   for (const line of summaryLines) {
     ws.getCell(row, 3).value = line.label;
     ws.getCell(row, 3).border = THIN_BORDER;
-    moneyFormula(ws.getCell(row, 6), line.source, line.result);
+    moneyFormula(ws.getCell(row, 5), line.source, line.result);
     const share = ws.getCell(row, 8);
-    share.value = { formula: `IF(F${portfolioRow}=0,0,F${row}/F${portfolioRow})`, result: portfolioShare(line.result, investmentsResult + savings + loans) };
+    share.value = { formula: `IF(E${portfolioRow}=0,0,E${row}/E${portfolioRow})`, result: portfolioShare(line.result, investmentsResult + savings + loans) };
     share.numFmt = "0.00%";
     share.alignment = { horizontal: "right" };
     share.border = THIN_BORDER;
@@ -174,7 +169,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   ws.getCell(row, 3).value = "Total Portfolio";
   ws.getCell(row, 3).font = { bold: true };
   ws.getCell(row, 3).border = THIN_BORDER;
-  moneyFormula(ws.getCell(row, 6), `SUM(F${summaryStart}:F${row - 1})`, investmentsResult + savings + loans, true);
+  moneyFormula(ws.getCell(row, 5), `SUM(E${summaryStart}:E${row - 1})`, investmentsResult + savings + loans, true);
   const shareTotal = ws.getCell(row, 8);
   shareTotal.value = { formula: `SUM(H${summaryStart}:H${row - 1})`, result: 1 };
   shareTotal.numFmt = "0.00%";
@@ -200,7 +195,7 @@ function lineFor(
         0,
       )
     : 0;
-  return { label, source: sourceRow ? `F${sourceRow}` : "0", result };
+  return { label, source: sourceRow ? `E${sourceRow}` : "0", result };
 }
 
 function portfolioShare(amount: number, total: number): number {
@@ -213,24 +208,24 @@ function writeHeaders(ws: ExcelJS.Worksheet, row: number): void {
     2: "NAME OF",
     3: "TYPE OF",
     4: "AMOUNT",
-    6: "TOTAL",
-    8: "INT.",
-    9: "PERIOD",
-    10: "COUPON",
-    11: "START",
-    12: "MATURITY",
-    13: "ISIN No.",
+    5: "TOTAL",
+    6: "INT.",
+    7: "PERIOD",
+    8: "COUPON",
+    9: "START",
+    10: "MATURITY",
+    11: "ISIN No.",
   };
   const bottom: Record<number, string> = {
     1: "NO.",
     2: "INSTITUTION",
     3: "INVESTMENT",
     4: "(Rs)",
-    6: "(Rs)",
+    5: "(Rs)",
+    6: "RATE (%)",
     8: "RATE (%)",
-    10: "RATE (%)",
-    11: "DATE",
-    12: "DATE",
+    9: "DATE",
+    10: "DATE",
   };
   for (const [col, value] of Object.entries(top)) {
     const cell = ws.getCell(row, Number(col));
@@ -257,13 +252,13 @@ function writeHolding(
   ws.getCell(row, 2).value = line.institution;
   ws.getCell(row, 3).value = line.type;
   moneyValue(ws.getCell(row, 4), line.amount.toNumber());
-  if (line.interestRate !== undefined) rateValue(ws.getCell(row, 8), ratePercentPoints(line.interestRate));
-  if (line.period) ws.getCell(row, 9).value = line.period;
-  if (line.couponRate !== undefined) couponValue(ws.getCell(row, 10), rateFraction(line.couponRate));
-  if (line.startDate) ws.getCell(row, 11).value = formatCalendar(line.startDate);
-  if (line.maturityDate) ws.getCell(row, 12).value = formatCalendar(line.maturityDate);
-  if (line.isin) ws.getCell(row, 13).value = line.isin;
-  for (const col of [1, 2, 3, 4, 8, 9, 10, 11, 12, 13]) {
+  if (line.interestRate !== undefined) rateValue(ws.getCell(row, 6), ratePercentPoints(line.interestRate));
+  if (line.period) ws.getCell(row, 7).value = line.period;
+  if (line.couponRate !== undefined) couponValue(ws.getCell(row, 8), rateFraction(line.couponRate));
+  if (line.startDate) ws.getCell(row, 9).value = formatCalendar(line.startDate);
+  if (line.maturityDate) ws.getCell(row, 10).value = formatCalendar(line.maturityDate);
+  if (line.isin) ws.getCell(row, 11).value = line.isin;
+  for (const col of [1, 2, 3, 4, 6, 7, 8, 9, 10, 11]) {
     if (ws.getCell(row, col).value != null) ws.getCell(row, col).border = THIN_BORDER;
   }
 }
@@ -273,7 +268,7 @@ function paintTotalRow(
   row: number,
   opts: { height: number; strong?: boolean; amountCols?: number[]; fullRow?: boolean },
 ): void {
-  const amountCols = opts.amountCols ?? [6, 7];
+  const amountCols = opts.amountCols ?? [5];
   const fullRow = opts.fullRow !== false;
   const excelRow = ws.getRow(row);
   excelRow.height = opts.height;
@@ -287,7 +282,7 @@ function paintTotalRow(
     pattern: "solid",
     fgColor: { argb: opts.strong ? "FF1F4E78" : "FFC5D8F0" },
   };
-  for (let col = 1; col <= 7; col++) {
+  for (let col = 1; col <= 5; col++) {
     if (!fullRow && !amountCols.includes(col)) continue;
     const cell = ws.getCell(row, col);
     const isAmount = amountCols.includes(col) && cell.value != null;

@@ -87,7 +87,7 @@ describe("investment portfolio from ITMS", () => {
     expect(bond?.interestRate).toBeCloseTo(11.25, 2);
     expect(bond?.couponRate).toBeCloseTo(0.12, 5);
     const bondRow = wb.getWorksheet("Schedule - B")!.getRow(bond!.sourceRow);
-    expect(bondRow.getCell(10).numFmt).toBe("0.00%");
+    expect(bondRow.getCell(8).numFmt).toBe("0.00%");
   });
 
   it("renders a pdf", async () => {
