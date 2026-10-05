@@ -5,7 +5,9 @@ import {
   CONTENT_W_LANDSCAPE,
   MARGIN,
   createA4PdfDocument,
+  FONT,
   drawBorderedDataRow,
+  drawTableDataCells,
   drawTwoRowTableHeaders,
   ensureBlockFits,
   type PdfColumn,
@@ -14,7 +16,14 @@ import {
 import type { InvestmentPortfolioLine, InvestmentPortfolioReport } from "./types.js";
 
 const ROW_H = 14;
+const TOTAL_ROW_H = 26;
+const GRAND_ROW_H = 30;
+const TOTAL_GAP = 8;
 const TABLE_W = CONTENT_W_LANDSCAPE;
+const SECTION_FILL = "#E8F0FA";
+const SECTION_AMOUNT_FILL = "#C5D8F0";
+const GRAND_FILL = "#D6E3F0";
+const GRAND_AMOUNT_FILL = "#1F4E78";
 
 const COLS: PdfColumn[] = [
   { key: "file", label: "FILE", label2: "NO.", w: 48, align: "left", headerAlign: "center" },
@@ -67,15 +76,7 @@ function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
         sectionTotal += line.amount.toNumber();
       }
     }
-    y = nextRow(doc, y);
-    y = drawBorderedDataRow(
-      doc,
-      y,
-      COLS,
-      totalCells(section.totalLabel, sectionTotal),
-      ROW_H,
-      true,
-    );
+    y = drawTotalRow(doc, y, totalCells(section.totalLabel, sectionTotal), "section");
   }
 
   const investments = report.sections.reduce(
@@ -89,17 +90,59 @@ function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
   );
   const savings = report.savings?.toNumber() ?? 0;
   const loans = report.loans?.toNumber() ?? 0;
-  const footer: [string, number][] = [
-    ["Total Investments", investments],
-    ["Savings A/C - DFCC BANK", savings],
-    ["Sub Total", investments + savings],
-    ["Loans to Members", loans],
-    ["Total Portfolio", investments + savings + loans],
+  const footer: [string, number, TotalKind][] = [
+    ["Total Investments", investments, "grand"],
+    ["Savings A/C - DFCC BANK", savings, "section"],
+    ["Sub Total", investments + savings, "grand"],
+    ["Loans to Members", loans, "section"],
+    ["Total Portfolio", investments + savings + loans, "grand"],
   ];
-  for (const [label, amount] of footer) {
-    y = nextRow(doc, y);
-    y = drawBorderedDataRow(doc, y, COLS, totalCells(label, amount), ROW_H, true);
+  for (const [label, amount, kind] of footer) {
+    y = drawTotalRow(doc, y, totalCells(label, amount), kind);
   }
+}
+
+type TotalKind = "section" | "grand";
+
+function drawTotalRow(
+  doc: PdfDoc,
+  y: number,
+  cells: Record<string, string>,
+  kind: TotalKind,
+): number {
+  const rowH = kind === "grand" ? GRAND_ROW_H : TOTAL_ROW_H;
+  y = ensureBlockFits(doc, y, TOTAL_GAP + rowH, (page) => drawTwoRowTableHeaders(page, MARGIN, COLS, TABLE_W));
+  y += TOTAL_GAP;
+
+  const amountX = MARGIN + COLS[0].w + COLS[1].w + COLS[2].w;
+  const amountW = COLS[3].w;
+  doc.save();
+  doc.rect(MARGIN, y, TABLE_W, rowH).fill(kind === "grand" ? GRAND_FILL : SECTION_FILL);
+  doc.rect(amountX, y, amountW, rowH).fill(kind === "grand" ? GRAND_AMOUNT_FILL : SECTION_AMOUNT_FILL);
+  doc.restore();
+
+  doc.save();
+  doc.lineWidth(kind === "grand" ? 1 : 0.6).strokeColor("black");
+  doc.rect(MARGIN, y, TABLE_W, rowH).stroke();
+  let x = MARGIN;
+  for (let i = 0; i < COLS.length - 1; i++) {
+    x += COLS[i].w;
+    doc.moveTo(x, y).lineTo(x, y + rowH).stroke();
+  }
+  doc.restore();
+
+  drawTableDataCells(doc, y, COLS, cells, rowH, true, kind === "grand" ? 9 : FONT.tableData + 1);
+  if (kind === "grand" && cells.amount) {
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("white");
+    const textH = doc.heightOfString(cells.amount, { width: amountW - 6, align: "right", lineBreak: false });
+    doc.text(cells.amount, amountX + 3, y + Math.max(3, (rowH - textH) / 2), {
+      width: amountW - 6,
+      align: "right",
+      lineBreak: false,
+    });
+    doc.fillColor("black");
+  }
+  return y + rowH;
 }
 
 function nextRow(doc: PdfDoc, y: number): number {
