@@ -330,36 +330,16 @@ function parseYearParam(req: Request): number {
   return year;
 }
 
-function parseInvestmentMaturitiesParams(req: Request): {
-  year: number;
-  month?: number;
-  scope: InvestmentMaturitiesScope;
-} {
+function parseInvestmentMaturitiesParams(req: Request): { year: number; month: number } {
   const year = parseYearParam(req);
-  const monthRaw = req.body.month ?? req.query.month;
-  const month = monthRaw !== undefined && monthRaw !== "" ? Number(monthRaw) : undefined;
-  const scope = String(req.body.scope ?? req.query.scope ?? "month") as InvestmentMaturitiesScope;
-
-  if (scope !== "month" && scope !== "all-months") {
-    throw new ItmsClientError('scope must be "month" or "all-months".');
+  const month = Number(req.body.month ?? req.query.month);
+  if (!Number.isFinite(month) || month < 1 || month > 12) {
+    throw new ItmsClientError("A valid month (1–12) is required.");
   }
-  if (scope === "month") {
-    if (month === undefined || !Number.isFinite(month) || month < 1 || month > 12) {
-      throw new ItmsClientError('A valid month (1–12) is required when scope is "month".');
-    }
-  }
-  return { year, month, scope };
+  return { year, month };
 }
 
-function investmentMaturitiesFilename(
-  year: number,
-  scope: InvestmentMaturitiesScope,
-  month?: number,
-  ext = "pdf",
-): string {
-  if (scope === "all-months") {
-    return `Investment-Maturities-${year}-All-Months.${ext}`;
-  }
+function investmentMaturitiesFilename(year: number, month: number, ext = "pdf"): string {
   const names = [
     "January",
     "February",
@@ -374,8 +354,7 @@ function investmentMaturitiesFilename(
     "November",
     "December",
   ];
-  const mName = month ? names[month - 1] : "Month";
-  return `Investment-Maturities-${mName}-${year}.${ext}`;
+  return `Investment-Maturities-${names[month - 1]}-${year}.${ext}`;
 }
 
 function parseScheduleC3Body(req: Request): {
@@ -829,20 +808,34 @@ export function registerItmsPortfolioRoutes(app: Express): void {
 
   registerPreviewAndGenerate("investment-maturities", {
     preview: (req, master) => {
-      const { year, month, scope } = parseInvestmentMaturitiesParams(req);
-      const previewScope = scope === "all-months" ? "all-months" : "month";
-      const previewMonth = previewScope === "month" ? month : undefined;
-      return investmentMaturitiesPreviewPayload(master, {
-        year,
-        month: previewMonth ?? month,
-        scope: previewScope,
-      });
+      const { year, month } = parseInvestmentMaturitiesParams(req);
+      return investmentMaturitiesPreviewPayload(master, { year, month, scope: "month" });
     },
     generate: async (req, master, format) => {
-      const { year, month, scope } = parseInvestmentMaturitiesParams(req);
-      const report = buildInvestmentMaturities(master, { year, month, scope });
+      const { year, month } = parseInvestmentMaturitiesParams(req);
+      const report = buildInvestmentMaturities(master, { year, month, scope: "month" });
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
-      const filename = investmentMaturitiesFilename(year, scope, month, ext);
+      const filename = investmentMaturitiesFilename(year, month, ext);
+      if (ext === "xlsx") {
+        return { filename, ext, xlsx: await renderInvestmentMaturitiesExcelBuffer(report) };
+      }
+      return { filename, ext, pdf: await renderInvestmentMaturitiesPdfBuffer(report) };
+    },
+  });
+
+  registerPreviewAndGenerate("investment-maturities-monthwise", {
+    preview: (req, master) => ({
+      ...investmentMaturitiesPreviewPayload(master, {
+        year: parseYearParam(req),
+        scope: "all-months",
+      }),
+      monthwise: true as const,
+    }),
+    generate: async (req, master, format) => {
+      const year = parseYearParam(req);
+      const report = buildInvestmentMaturities(master, { year, scope: "all-months" });
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Investment-Maturities-Monthwise-${year}.${ext}`;
       if (ext === "xlsx") {
         return { filename, ext, xlsx: await renderInvestmentMaturitiesExcelBuffer(report) };
       }

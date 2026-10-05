@@ -11,7 +11,6 @@ import {
   buildInvestmentMaturities,
   renderInvestmentMaturitiesExcelBuffer,
   renderInvestmentMaturitiesPdfBuffer,
-  type InvestmentMaturitiesScope,
 } from "../reports/investmentMaturities/index.js";
 import {
   buildMaturityWise,
@@ -76,6 +75,7 @@ export function registerScheduleRoutes(
   registerScheduleC3Routes(app, upload, loadMaster);
   registerMaturityWiseRoutes(app, upload, loadMaster);
   registerInvestmentMaturitiesRoutes(app, upload, loadMaster);
+  registerInvestmentMaturitiesMonthwiseRoutes(app, upload, loadMaster);
   registerMonthMaturitySummaryRoutes(app, upload, loadMaster);
   registerScheduleC5Routes(app, upload, loadMaster);
   registerScheduleC6Routes(app, upload, loadMaster);
@@ -277,6 +277,7 @@ export const REPORT_SLUGS = [
   "schedule-c3",
   "maturity-wise",
   "investment-maturities",
+  "investment-maturities-monthwise",
   "month-maturity-summary",
   "schedule-c5",
   "schedule-c6",
@@ -295,36 +296,16 @@ function parseYearParam(req: Request): number {
   return year;
 }
 
-function parseInvestmentMaturitiesParams(req: Request): {
-  year: number;
-  month?: number;
-  scope: InvestmentMaturitiesScope;
-} {
+function parseInvestmentMaturitiesParams(req: Request): { year: number; month: number } {
   const year = parseYearParam(req);
-  const monthRaw = req.body.month ?? req.query.month;
-  const month = monthRaw !== undefined && monthRaw !== "" ? Number(monthRaw) : undefined;
-  const scope = String(req.body.scope ?? req.query.scope ?? "month") as InvestmentMaturitiesScope;
-
-  if (scope !== "month" && scope !== "all-months") {
-    throw new Error('scope must be "month" or "all-months".');
+  const month = Number(req.body.month ?? req.query.month);
+  if (!Number.isFinite(month) || month < 1 || month > 12) {
+    throw new Error("A valid month (1–12) is required.");
   }
-  if (scope === "month") {
-    if (month === undefined || !Number.isFinite(month) || month < 1 || month > 12) {
-      throw new Error("A valid month (1–12) is required when scope is \"month\".");
-    }
-  }
-  return { year, month, scope };
+  return { year, month };
 }
 
-function investmentMaturitiesFilename(
-  year: number,
-  scope: InvestmentMaturitiesScope,
-  month?: number,
-  ext = "pdf",
-): string {
-  if (scope === "all-months") {
-    return `Investment-Maturities-${year}-All-Months.${ext}`;
-  }
+function investmentMaturitiesFilename(year: number, month: number, ext = "pdf"): string {
   const names = [
     "January",
     "February",
@@ -339,8 +320,7 @@ function investmentMaturitiesFilename(
     "November",
     "December",
   ];
-  const mName = month ? names[month - 1] : "Month";
-  return `Investment-Maturities-${mName}-${year}.${ext}`;
+  return `Investment-Maturities-${names[month - 1]}-${year}.${ext}`;
 }
 
 function registerInvestmentMaturitiesRoutes(
@@ -356,16 +336,10 @@ function registerInvestmentMaturitiesRoutes(
         if (!req.file) {
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
-        const { year, month, scope } = parseInvestmentMaturitiesParams(req);
-        const previewScope = scope === "all-months" ? "all-months" : "month";
-        const previewMonth = previewScope === "month" ? month : undefined;
+        const { year, month } = parseInvestmentMaturitiesParams(req);
 
         const master = await loadMaster(req.file.buffer);
-        const report = buildInvestmentMaturities(master, {
-          year,
-          month: previewMonth ?? month,
-          scope: previewScope === "all-months" ? "all-months" : "month",
-        });
+        const report = buildInvestmentMaturities(master, { year, month, scope: "month" });
         const recon = reconcileMaster(master);
 
         res.json({
@@ -405,14 +379,14 @@ function registerInvestmentMaturitiesRoutes(
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
         const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
-        const { year, month, scope } = parseInvestmentMaturitiesParams(req);
+        const { year, month } = parseInvestmentMaturitiesParams(req);
 
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildInvestmentMaturities(master, { year, month, scope });
+        const report = buildInvestmentMaturities(master, { year, month, scope: "month" });
 
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
-        const filename = investmentMaturitiesFilename(year, scope, month, ext);
+        const filename = investmentMaturitiesFilename(year, month, ext);
 
         if (ext === "xlsx") {
           const buf = await usingRequestFont(req, () => renderInvestmentMaturitiesExcelBuffer(report));
@@ -424,6 +398,87 @@ function registerInvestmentMaturitiesRoutes(
           return res.send(buf);
         }
 
+        const buf = await usingRequestFont(req, () => renderInvestmentMaturitiesPdfBuffer(report));
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function registerInvestmentMaturitiesMonthwiseRoutes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/investment-maturities-monthwise/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const year = parseYearParam(req);
+        const master = await loadMaster(req.file.buffer);
+        const report = buildInvestmentMaturities(master, { year, scope: "all-months" });
+        const recon = reconcileMaster(master);
+        res.json({
+          entity: master.entity,
+          asAtLabel: master.asAtLabel,
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          year: report.year,
+          scope: report.scope,
+          monthwise: true,
+          sectionCount: report.sections.length,
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+          sections: report.sections.map((s) => ({
+            month: s.month,
+            monthName: s.monthName,
+            title: s.title,
+            rowCount: s.rows.length,
+          })),
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/investment-maturities-monthwise",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const year = parseYearParam(req);
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildInvestmentMaturities(master, { year, scope: "all-months" });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Investment-Maturities-Monthwise-${year}.${ext}`;
+        if (ext === "xlsx") {
+          const buf = await usingRequestFont(req, () => renderInvestmentMaturitiesExcelBuffer(report));
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
         const buf = await usingRequestFont(req, () => renderInvestmentMaturitiesPdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
