@@ -31,6 +31,12 @@ import {
   scheduleC4LoansParams,
 } from "../reports/scheduleC4/index.js";
 import {
+  buildRatewise,
+  ratewisePreviewBody,
+  renderRatewiseExcelBuffer,
+  renderRatewisePdfBuffer,
+} from "../reports/ratewise/index.js";
+import {
   buildScheduleC5,
   renderScheduleC5ExcelBuffer,
   renderScheduleC5PdfBuffer,
@@ -77,6 +83,7 @@ export function registerScheduleRoutes(
   registerPortfolioShareRoutes(app, upload, loadMaster);
   registerInstitutionRatingRoutes(app, upload, loadMaster);
   registerScheduleC4Routes(app, upload, loadMaster);
+  registerRatewiseRoutes(app, upload, loadMaster);
 }
 
 function registerScheduleC3Routes(
@@ -277,6 +284,7 @@ export const REPORT_SLUGS = [
   "portfolio-share",
   "institution-rating",
   "schedule-c4",
+  "ratewise",
 ];
 
 function parseYearParam(req: Request): number {
@@ -924,6 +932,82 @@ function registerPortfolioShareRoutes(
         }
 
         const buf = await usingRequestFont(req, () => renderPortfolioSharePdfBuffer(report));
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        return res.send(buf);
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+}
+
+function registerRatewiseRoutes(
+  app: Express,
+  upload: multer.Multer,
+  loadMaster: LoadMaster,
+): void {
+  app.post(
+    "/api/reports/ratewise/preview",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const master = await loadMaster(req.file.buffer);
+        const report = buildRatewise(master, {
+          pageNumber: Number(req.body.pageNumber ?? 0),
+          scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
+          chartColors: chartColorsFromBody(req.body),
+        });
+        const recon = reconcileMaster(master);
+        res.json({
+          ...ratewisePreviewBody(report),
+          sheetName: master.sheetName,
+          holdingsCount: master.holdings.length,
+          reconciliation: {
+            ok: recon.ok,
+            failures: recon.failures.map((f) => ({
+              name: f.name,
+              difference: f.difference.toFixed(2),
+            })),
+          },
+        });
+      } catch (err) {
+        res.status(422).json({ error: errorMessage(err) });
+      }
+    },
+  );
+
+  app.post(
+    "/api/reports/ratewise",
+    upload.single("master"),
+    async (req: Request, res: Response) => {
+      try {
+        if (!req.file) {
+          return res.status(400).json({ error: "No master file uploaded (field 'master')." });
+        }
+        const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+        const master = await loadMaster(req.file.buffer);
+        if (!isPreviewRequest(req)) assertReconciled(master);
+        const report = buildRatewise(master, {
+          pageNumber: Number(req.body.pageNumber ?? 0),
+          scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
+          chartColors: chartColorsFromBody(req.body),
+        });
+        const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+        const filename = `Total-Investments-Rate-wise.${ext}`;
+        if (ext === "xlsx") {
+          const buf = await usingRequestFont(req, () => renderRatewiseExcelBuffer(report));
+          res.setHeader(
+            "Content-Type",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          );
+          res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+          return res.send(buf);
+        }
+        const buf = await usingRequestFont(req, () => renderRatewisePdfBuffer(report));
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
         return res.send(buf);

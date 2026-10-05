@@ -72,7 +72,9 @@ export interface ItmsDebentureRow {
 export interface ItmsGsecRow {
   id?: number | string | null;
   fileNumber?: string | null;
+  file_number?: string | null;
   dealNumber?: string | null;
+  deal_number?: string | null;
   isin?: string | null;
   isinNumber?: string | null;
   counterpartyName?: string | null;

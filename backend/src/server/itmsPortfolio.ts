@@ -64,6 +64,12 @@ import {
   renderPortfolioSharePdfBuffer,
 } from "../reports/portfolioShare/index.js";
 import {
+  buildRatewise,
+  ratewisePreviewBody,
+  renderRatewiseExcelBuffer,
+  renderRatewisePdfBuffer,
+} from "../reports/ratewise/index.js";
+import {
   buildInstitutionRating,
   renderInstitutionRatingExcelBuffer,
   renderInstitutionRatingPdfBuffer,
@@ -863,6 +869,42 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         return { filename, ext, xlsx: await renderMaturityWiseExcelBuffer(report) };
       }
       return { filename, ext, pdf: await renderMaturityWisePdfBuffer(report) };
+    },
+  });
+
+  registerPreviewAndGenerate("ratewise", {
+    preview: (req, master) => {
+      const report = buildRatewise(master, {
+        pageNumber: Number(req.body.pageNumber ?? 0),
+        scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
+        chartColors: chartColorsFromBody(req.body),
+      });
+      const recon = reconcileMaster(master);
+      return {
+        ...ratewisePreviewBody(report),
+        sheetName: master.sheetName,
+        holdingsCount: master.holdings.length,
+        reconciliation: {
+          ok: recon.ok,
+          failures: recon.failures.map((f) => ({
+            name: f.name,
+            difference: f.difference.toFixed(2),
+          })),
+        },
+      };
+    },
+    generate: async (req, master, format) => {
+      const report = buildRatewise(master, {
+        pageNumber: Number(req.body.pageNumber ?? 0),
+        scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
+        chartColors: chartColorsFromBody(req.body),
+      });
+      const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
+      const filename = `Total-Investments-Rate-wise.${ext}`;
+      if (ext === "xlsx") {
+        return { filename, ext, xlsx: await renderRatewiseExcelBuffer(report) };
+      }
+      return { filename, ext, pdf: await renderRatewisePdfBuffer(report) };
     },
   });
 

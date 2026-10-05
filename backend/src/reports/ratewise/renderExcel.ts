@@ -1,0 +1,122 @@
+import ExcelJS from "exceljs";
+import { PLOT_BG_KEYS } from "../shared/charts.js";
+import { barChartPng } from "../shared/chartImage.js";
+import {
+  PAGE_SETUP,
+  THIN,
+  WHOLE_FMT,
+  embedChart,
+  writeExcelBuffer,
+  writeExcelFile,
+} from "../shared/excelStyle.js";
+import type { RatewiseReport } from "./types.js";
+
+const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
+
+export async function renderRatewiseExcelBuffer(report: RatewiseReport): Promise<Buffer> {
+  return writeExcelBuffer(buildWorkbook(report));
+}
+
+export async function renderRatewiseExcel(report: RatewiseReport, outputPath: string): Promise<void> {
+  await writeExcelFile(buildWorkbook(report), outputPath);
+}
+
+function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Rate wise", { pageSetup: PAGE_SETUP, views: [{ showGridLines: false }] });
+  ws.getColumn(1).width = 22;
+  ws.getColumn(2).width = 28;
+  ws.getColumn(4).width = 12;
+  ws.getColumn(5).width = 16;
+  ws.getColumn(6).width = 22;
+
+  ws.mergeCells(1, 1, 1, 2);
+  const title = ws.getCell(1, 1);
+  title.value = report.title;
+  title.font = { bold: true, size: 14 };
+  title.alignment = { horizontal: "center" };
+  if (report.scheduleLabel) {
+    ws.getCell(1, 6).value = report.scheduleLabel;
+    ws.getCell(1, 6).font = { bold: true };
+    ws.getCell(1, 6).alignment = { horizontal: "right" };
+  }
+
+  header(ws, 3, 1, "Interest Rate");
+  header(ws, 3, 2, "Total Investments - Rs.");
+  header(ws, 3, 4, "");
+  header(ws, 3, 5, "");
+  header(ws, 3, 6, "Rs.");
+
+  let row = 4;
+  for (const band of report.bands) {
+    text(ws, row, 1, band.label, false);
+    money(ws, row, 2, band.amount, false);
+    row++;
+  }
+  text(ws, row, 1, "Grand Total", true);
+  money(ws, row, 2, report.grandTotal, true);
+  const totalCell = ws.getCell(row, 2);
+  totalCell.border = { ...BORDER, bottom: { style: "double" } };
+  text(ws, row, 3, "100.00%", true);
+
+  let groupRow = 4;
+  for (const group of report.groups) {
+    text(ws, groupRow, 4, `${(group.share * 100).toFixed(2)}%`, false);
+    text(ws, groupRow, 5, group.label, false);
+    money(ws, groupRow, 6, group.amount, false);
+    groupRow++;
+  }
+
+  if (report.bands.length > 0) {
+    const chart = barChartPng(
+      report.bands.map((band) => ({ label: band.chartLabel, value: band.amount })),
+      {
+        width: 640,
+        height: 320,
+        title: "Total Investments",
+        color: "#2F5597",
+        colors: chartColors(report),
+      },
+    );
+    const chartRow = Math.max(row, groupRow) + 2;
+    embedChart(wb, ws, chart, 0, chartRow - 1);
+  }
+
+  return wb;
+}
+
+function chartColors(report: RatewiseReport): Record<string, string> {
+  const colors: Record<string, string> = {
+    [PLOT_BG_KEYS.outer]: "#F4E4B0",
+    [PLOT_BG_KEYS.top]: "#F8E7A0",
+    [PLOT_BG_KEYS.bottom]: "#E6C35C",
+    [PLOT_BG_KEYS.border]: "#8B4513",
+  };
+  for (const band of report.bands) colors[band.chartLabel] = "#2F5597";
+  return { ...colors, ...report.chartColors };
+}
+
+function header(ws: ExcelJS.Worksheet, row: number, col: number, value: string): void {
+  const cell = ws.getCell(row, col);
+  cell.value = value;
+  cell.font = { bold: true, size: 10 };
+  cell.alignment = { horizontal: "center", vertical: "middle" };
+  cell.border = BORDER;
+}
+
+function text(ws: ExcelJS.Worksheet, row: number, col: number, value: string, bold: boolean): void {
+  const cell = ws.getCell(row, col);
+  cell.value = value;
+  cell.font = { bold, size: 10 };
+  cell.alignment = { horizontal: col === 2 || col === 6 || col === 4 ? "right" : "center" };
+  cell.border = BORDER;
+}
+
+function money(ws: ExcelJS.Worksheet, row: number, col: number, value: number, bold: boolean): void {
+  const cell = ws.getCell(row, col);
+  cell.value = value;
+  cell.numFmt = WHOLE_FMT;
+  cell.font = { bold, size: 10 };
+  cell.alignment = { horizontal: "right" };
+  cell.border = BORDER;
+}

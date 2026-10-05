@@ -27,16 +27,16 @@ const GRAND_FILL = "#D6E3F0";
 const GRAND_AMOUNT_FILL = "#1F4E78";
 
 const COLS: PdfColumn[] = [
-  { key: "file", label: "FILE", label2: "NO.", w: 46, align: "left", headerAlign: "center" },
-  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 136, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 88, align: "left", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT", label2: "(Rs)", w: 86, align: "right", headerAlign: "center" },
-  { key: "total", label: "TOTAL", label2: "(Rs)", w: 86, align: "right", headerAlign: "center" },
-  { key: "rate", label: "INT.", label2: "RATE (%)", w: 64, align: "right", headerAlign: "center" },
-  { key: "period", label: "PERIOD", w: 58, align: "center", headerAlign: "center" },
-  { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 64, align: "right", headerAlign: "center" },
-  { key: "start", label: "START", label2: "DATE", w: 78, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY", label2: "DATE", w: 79.89, align: "center", headerAlign: "center" },
+  { key: "file", label: "FILE", label2: "NO.", w: 100, align: "left", headerAlign: "center" },
+  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 112, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 80, align: "left", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT", label2: "(Rs)", w: 82, align: "right", headerAlign: "center" },
+  { key: "total", label: "TOTAL", label2: "(Rs)", w: 82, align: "right", headerAlign: "center" },
+  { key: "rate", label: "INT.", label2: "RATE (%)", w: 58, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 54, align: "center", headerAlign: "center" },
+  { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 58, align: "right", headerAlign: "center" },
+  { key: "start", label: "START", label2: "DATE", w: 70, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY", label2: "DATE", w: 89.89, align: "center", headerAlign: "center" },
 ];
 
 export async function renderInvestmentPortfolioPdfBuffer(

@@ -11,6 +11,7 @@ export const SCHEDULE_LABEL_DEFAULTS = {
   "portfolio-share": "",
   "institution-rating": "",
   "schedule-c4": "Schedule - B (4)",
+  ratewise: "",
 } as const;
 
 export type ScheduleLabelReportSlug = keyof typeof SCHEDULE_LABEL_DEFAULTS;

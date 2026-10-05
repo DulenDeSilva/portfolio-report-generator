@@ -36,7 +36,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
     views: [{ showGridLines: false }],
   });
 
-  ws.getColumn(1).width = 12;
+  ws.getColumn(1).width = 22;
   ws.getColumn(2).width = 28;
   ws.getColumn(3).width = 20;
   ws.getColumn(4).width = 18;

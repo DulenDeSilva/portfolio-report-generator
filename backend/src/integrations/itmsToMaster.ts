@@ -180,6 +180,11 @@ function debentureToHolding(row: ItmsDebentureRow, index: number): Holding {
   };
 }
 
+function gsecFileNo(row: ItmsGsecRow): string {
+  const raw = row.fileNumber ?? row.file_number ?? row.dealNumber ?? row.deal_number ?? "";
+  return String(raw).trim();
+}
+
 function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
   const startDate = parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
@@ -191,9 +196,9 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
   );
   const isin = row.isinNumber?.trim() || row.isin?.trim() || undefined;
 
-  // Board file numbers are not persisted on ITMS GSec deals yet — leave blank.
+  // ITMS has no separate board file number on GSec deals. The deal number is the identifier.
   return {
-    fileNo: "",
+    fileNo: gsecFileNo(row),
     institution,
     type: "T/Bond",
     amount,
