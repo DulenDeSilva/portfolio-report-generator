@@ -330,6 +330,15 @@ function parseYearParam(req: Request): number {
   return year;
 }
 
+function parseMonthwiseParams(req: Request): { sort: "all" | "year"; year: number } {
+  const sort = String(req.body.sort ?? req.query.sort ?? "year");
+  if (sort !== "all" && sort !== "year") {
+    throw new ItmsClientError('sort must be "all" or "year".');
+  }
+  if (sort === "all") return { sort, year: 0 };
+  return { sort, year: parseYearParam(req) };
+}
+
 function parseInvestmentMaturitiesParams(req: Request): { year: number; month: number } {
   const year = parseYearParam(req);
   const month = Number(req.body.month ?? req.query.month);
@@ -445,7 +454,7 @@ function monthMaturitySummaryPreviewPayload(
 
 function investmentMaturitiesPreviewPayload(
   master: Awaited<ReturnType<typeof loadMasterFromItms>>,
-  params: { year: number; month?: number; scope: InvestmentMaturitiesScope },
+  params: { year: number; month?: number; scope: InvestmentMaturitiesScope; sort?: "all" | "year" },
 ) {
   const report = buildInvestmentMaturities(master, params);
   const recon = reconcileMaster(master);
@@ -456,6 +465,7 @@ function investmentMaturitiesPreviewPayload(
     holdingsCount: master.holdings.length,
     year: report.year,
     scope: report.scope,
+    sort: report.sort,
     sectionCount: report.sections.length,
     reconciliation: {
       ok: recon.ok,
@@ -824,18 +834,21 @@ export function registerItmsPortfolioRoutes(app: Express): void {
   });
 
   registerPreviewAndGenerate("investment-maturities-monthwise", {
-    preview: (req, master) => ({
-      ...investmentMaturitiesPreviewPayload(master, {
-        year: parseYearParam(req),
-        scope: "all-months",
-      }),
-      monthwise: true as const,
-    }),
+    preview: (req, master) => {
+      const { sort, year } = parseMonthwiseParams(req);
+      return {
+        ...investmentMaturitiesPreviewPayload(master, { year, scope: "all-months", sort }),
+        monthwise: true as const,
+      };
+    },
     generate: async (req, master, format) => {
-      const year = parseYearParam(req);
-      const report = buildInvestmentMaturities(master, { year, scope: "all-months" });
+      const { sort, year } = parseMonthwiseParams(req);
+      const report = buildInvestmentMaturities(master, { year, scope: "all-months", sort });
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
-      const filename = `Investment-Maturities-Monthwise-${year}.${ext}`;
+      const filename =
+        sort === "all"
+          ? `Investment-Maturities-Monthwise.${ext}`
+          : `Investment-Maturities-Monthwise-${year}.${ext}`;
       if (ext === "xlsx") {
         return { filename, ext, xlsx: await renderInvestmentMaturitiesExcelBuffer(report) };
       }

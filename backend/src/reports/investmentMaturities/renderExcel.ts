@@ -37,7 +37,9 @@ function buildWorkbook(report: InvestmentMaturitiesReport): ExcelJS.Workbook {
   const sheetName =
     report.scope === "month"
       ? report.sections[0]?.monthName ?? "Month"
-      : `Maturities ${report.year}`;
+      : report.sort === "all"
+        ? "All maturities"
+        : `Maturities ${report.year}`;
   const ws = wb.addWorksheet(sheetName, { pageSetup: PAGE_SETUP });
 
   ws.getColumn(1).width = 2;

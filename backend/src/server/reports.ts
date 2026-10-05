@@ -296,6 +296,15 @@ function parseYearParam(req: Request): number {
   return year;
 }
 
+function parseMonthwiseParams(req: Request): { sort: "all" | "year"; year: number } {
+  const sort = String(req.body.sort ?? req.query.sort ?? "year");
+  if (sort !== "all" && sort !== "year") {
+    throw new Error('sort must be "all" or "year".');
+  }
+  if (sort === "all") return { sort, year: 0 };
+  return { sort, year: parseYearParam(req) };
+}
+
 function parseInvestmentMaturitiesParams(req: Request): { year: number; month: number } {
   const year = parseYearParam(req);
   const month = Number(req.body.month ?? req.query.month);
@@ -422,9 +431,9 @@ function registerInvestmentMaturitiesMonthwiseRoutes(
         if (!req.file) {
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
-        const year = parseYearParam(req);
+        const { sort, year } = parseMonthwiseParams(req);
         const master = await loadMaster(req.file.buffer);
-        const report = buildInvestmentMaturities(master, { year, scope: "all-months" });
+        const report = buildInvestmentMaturities(master, { year, scope: "all-months", sort });
         const recon = reconcileMaster(master);
         res.json({
           entity: master.entity,
@@ -433,6 +442,7 @@ function registerInvestmentMaturitiesMonthwiseRoutes(
           holdingsCount: master.holdings.length,
           year: report.year,
           scope: report.scope,
+          sort: report.sort,
           monthwise: true,
           sectionCount: report.sections.length,
           reconciliation: {
@@ -464,12 +474,15 @@ function registerInvestmentMaturitiesMonthwiseRoutes(
           return res.status(400).json({ error: "No master file uploaded (field 'master')." });
         }
         const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
-        const year = parseYearParam(req);
+        const { sort, year } = parseMonthwiseParams(req);
         const master = await loadMaster(req.file.buffer);
         if (!isPreviewRequest(req)) assertReconciled(master);
-        const report = buildInvestmentMaturities(master, { year, scope: "all-months" });
+        const report = buildInvestmentMaturities(master, { year, scope: "all-months", sort });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
-        const filename = `Investment-Maturities-Monthwise-${year}.${ext}`;
+        const filename =
+          sort === "all"
+            ? `Investment-Maturities-Monthwise.${ext}`
+            : `Investment-Maturities-Monthwise-${year}.${ext}`;
         if (ext === "xlsx") {
           const buf = await usingRequestFont(req, () => renderInvestmentMaturitiesExcelBuffer(report));
           res.setHeader(

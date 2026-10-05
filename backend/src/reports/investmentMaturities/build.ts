@@ -6,6 +6,7 @@ import type {
   InvestmentMaturitiesParams,
   InvestmentMaturitiesReport,
   InvestmentMaturityRow,
+  MonthwiseSort,
 } from "./types.js";
 
 export function sectionTitle(month: number, year: number): string {
@@ -17,6 +18,7 @@ export function buildInvestmentMaturities(
   params: InvestmentMaturitiesParams,
 ): InvestmentMaturitiesReport {
   const scope = params.scope ?? "month";
+  const sort: MonthwiseSort = scope === "all-months" && params.sort === "all" ? "all" : "year";
   const year = params.year;
 
   if (scope === "month" && params.month === undefined) {
@@ -25,40 +27,54 @@ export function buildInvestmentMaturities(
 
   const eligible = master.holdings
     .filter((h): h is Holding & { maturityDate: Date } => {
-      return h.maturityDate !== undefined && yearOf(h.maturityDate) === year;
+      if (h.maturityDate === undefined) return false;
+      if (sort === "all") return true;
+      return yearOf(h.maturityDate) === year;
     })
     .sort((a, b) => a.maturityDate.getTime() - b.maturityDate.getTime());
 
-  const byMonth = new Map<number, InvestmentMaturityRow[]>();
+  const groups = new Map<string, InvestmentMaturitiesMonthSection>();
   for (const h of eligible) {
-    const m = monthOf(h.maturityDate);
-    let bucket = byMonth.get(m);
-    if (!bucket) {
-      bucket = [];
-      byMonth.set(m, bucket);
+    const rowYear = yearOf(h.maturityDate);
+    const rowMonth = monthOf(h.maturityDate);
+    if (scope === "month" && rowMonth !== params.month) continue;
+    const key = `${rowYear}-${rowMonth}`;
+    let section = groups.get(key);
+    if (!section) {
+      section = {
+        month: rowMonth,
+        year: rowYear,
+        monthName: monthName(rowMonth),
+        title: sectionTitle(rowMonth, rowYear),
+        rows: [],
+      };
+      groups.set(key, section);
     }
-    bucket.push(toRow(h));
+    section.rows.push(toRow(h));
   }
 
-  let monthNumbers: number[];
+  let sections: InvestmentMaturitiesMonthSection[];
   if (scope === "month") {
-    monthNumbers = [params.month!];
+    const key = `${year}-${params.month}`;
+    sections = [
+      groups.get(key) ?? {
+        month: params.month!,
+        year,
+        monthName: monthName(params.month!),
+        title: sectionTitle(params.month!, year),
+        rows: [],
+      },
+    ];
   } else {
-    monthNumbers = [...byMonth.keys()].sort((a, b) => a - b);
+    sections = [...groups.values()].sort((a, b) => a.year - b.year || a.month - b.month);
   }
-
-  const sections: InvestmentMaturitiesMonthSection[] = monthNumbers.map((month) => ({
-    month,
-    monthName: monthName(month),
-    title: sectionTitle(month, year),
-    rows: byMonth.get(month) ?? [],
-  }));
 
   return {
     entity: master.entity,
     asAtLabel: master.asAtLabel,
-    year,
+    year: sort === "all" ? 0 : year,
     scope,
+    sort,
     sections,
   };
 }
