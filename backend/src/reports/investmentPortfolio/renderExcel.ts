@@ -1,12 +1,13 @@
 import ExcelJS from "exceljs";
-import { NUM_FMT, PCT_FMT, RATE_FMT, THIN, writeExcelBuffer, writeExcelFile } from "../shared/excelStyle.js";
+import { wholeRupees } from "../../core/money.js";
+import { PCT_FMT, RATE_FMT, THIN, WHOLE_FMT, writeExcelBuffer, writeExcelFile } from "../shared/excelStyle.js";
 import { rateFraction, ratePercentPoints } from "../shared/rates.js";
 import { calendarParts } from "../shared/dates.js";
 import type { InvestmentPortfolioReport } from "./types.js";
 import type { SectionKind } from "../../core/types.js";
 
 const THIN_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
-const MONEY = NUM_FMT;
+const MONEY = WHOLE_FMT;
 
 /** Amount in D, totals in the next column (E), matching the September portfolio. */
 export async function renderInvestmentPortfolioExcelBuffer(
@@ -71,7 +72,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
         row++;
       }
       const formula = `SUM(D${start}:D${row - 1})`;
-      const result = group.rows.reduce((sum, line) => sum + line.amount.toNumber(), 0);
+      const result = group.rows.reduce((sum, line) => sum + wholeRupees(line.amount), 0);
       moneyFormula(ws.getCell(row, 5), formula, result, true);
       paintTotalRow(ws, row, { height: 22, amountCols: [5], fullRow: false });
       subtotalRows.push(row);
@@ -79,7 +80,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
     }
     const totalFormula = subtotalRows.map((r) => `E${r}`).join("+");
     const totalResult = section.groups.reduce(
-      (sum, group) => sum + group.rows.reduce((inner, line) => inner + line.amount.toNumber(), 0),
+      (sum, group) => sum + group.rows.reduce((inner, line) => inner + wholeRupees(line.amount), 0),
       0,
     );
     ws.mergeCells(row, 2, row, 4);
@@ -105,7 +106,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   row += 2;
 
   writeFooterLabel(ws, row, "Savings A/C - DFCC BANK");
-  const savings = report.savings?.toNumber() ?? 0;
+  const savings = report.savings ? wholeRupees(report.savings) : 0;
   moneyValue(ws.getCell(row, 5), savings, true);
   paintTotalRow(ws, row, { height: 26, amountCols: [5] });
   const savingsRow = row;
@@ -118,7 +119,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   row += 1;
 
   writeFooterLabel(ws, row, "Loans to Members");
-  const loans = report.loans?.toNumber() ?? 0;
+  const loans = report.loans ? wholeRupees(report.loans) : 0;
   moneyValue(ws.getCell(row, 5), loans, true);
   paintTotalRow(ws, row, { height: 26, amountCols: [5] });
   const loansRow = row;
@@ -191,7 +192,7 @@ function lineFor(
   const section = report.sections.find((s) => s.kind === kind);
   const result = section
     ? section.groups.reduce(
-        (sum, group) => sum + group.rows.reduce((inner, line) => inner + line.amount.toNumber(), 0),
+        (sum, group) => sum + group.rows.reduce((inner, line) => inner + wholeRupees(line.amount), 0),
         0,
       )
     : 0;
@@ -251,7 +252,7 @@ function writeHolding(
   file.value = line.fileNo && Number.isFinite(numericFile) ? numericFile : line.fileNo || null;
   ws.getCell(row, 2).value = line.institution;
   ws.getCell(row, 3).value = line.type;
-  moneyValue(ws.getCell(row, 4), line.amount.toNumber());
+  moneyValue(ws.getCell(row, 4), wholeRupees(line.amount));
   if (line.interestRate !== undefined) rateValue(ws.getCell(row, 6), ratePercentPoints(line.interestRate));
   if (line.period) ws.getCell(row, 7).value = line.period;
   if (line.couponRate !== undefined) couponValue(ws.getCell(row, 8), rateFraction(line.couponRate));

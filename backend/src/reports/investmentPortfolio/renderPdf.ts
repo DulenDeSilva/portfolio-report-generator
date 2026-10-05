@@ -1,5 +1,5 @@
 import { Writable } from "node:stream";
-import { formatMoney, money } from "../../core/money.js";
+import { formatWhole, money, wholeRupees } from "../../core/money.js";
 import { calendarParts } from "../shared/dates.js";
 import {
   CONTENT_W_LANDSCAPE,
@@ -77,8 +77,9 @@ function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
       for (const line of group.rows) {
         y = nextRow(doc, y);
         y = drawBorderedDataRow(doc, y, COLS, lineCells(line), ROW_H);
-        groupTotal += line.amount.toNumber();
-        sectionTotal += line.amount.toNumber();
+        const rupees = wholeRupees(line.amount);
+        groupTotal += rupees;
+        sectionTotal += rupees;
       }
       y = drawTotalRow(doc, y, totalCells("", groupTotal), "group");
     }
@@ -89,13 +90,13 @@ function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
     (sum, section) =>
       sum +
       section.groups.reduce(
-        (inner, group) => inner + group.rows.reduce((n, row) => n + row.amount.toNumber(), 0),
+        (inner, group) => inner + group.rows.reduce((n, row) => n + wholeRupees(row.amount), 0),
         0,
       ),
     0,
   );
-  const savings = report.savings?.toNumber() ?? 0;
-  const loans = report.loans?.toNumber() ?? 0;
+  const savings = report.savings ? wholeRupees(report.savings) : 0;
+  const loans = report.loans ? wholeRupees(report.loans) : 0;
   const footer: [string, number, TotalKind][] = [
     ["Total Investments", investments, "grand"],
     ["Savings A/C - DFCC BANK", savings, "section"],
@@ -171,7 +172,7 @@ function lineCells(line: InvestmentPortfolioLine): Record<string, string> {
     file: line.fileNo,
     institution: line.institution,
     type: line.type,
-    amount: formatMoney(line.amount),
+    amount: formatWhole(line.amount),
     total: "",
     rate: line.interestRate !== undefined ? ratePercentPoints(line.interestRate).toFixed(2) : "",
     period: line.period ?? "",
@@ -187,7 +188,7 @@ function totalCells(label: string, amount: number): Record<string, string> {
     institution: label,
     type: "",
     amount: "",
-    total: formatMoney(money(amount)),
+    total: formatWhole(money(amount)),
     rate: "",
     period: "",
     coupon: "",

@@ -28,7 +28,7 @@ function holding(
 
 function master(): MasterPortfolio {
   const holdings = [
-    holding("FIXED_DEPOSITS", "DFCC Bank", "50", "2", "FD"),
+    holding("FIXED_DEPOSITS", "DFCC Bank", "50.60", "2", "FD"),
     holding("FIXED_DEPOSITS", "Bank of Ceylon", "100", "1", "FD"),
     holding("REPOS", "National Savings Bank", "40", "3", "Repo"),
     {
@@ -77,11 +77,13 @@ describe("investment portfolio from ITMS", () => {
 
     expect(parsed.asAtLabel).toBe("15th June 2026");
     expect(parsed.holdings).toHaveLength(5);
-    expect(parsed.summary.totalInvestments?.toFixed(2)).toBe("300.00");
+    expect(parsed.summary.totalInvestments?.toFixed(2)).toBe("301.00");
     expect(parsed.summary.savings?.toFixed(2)).toBe("10.00");
     expect(parsed.summary.loans?.toFixed(2)).toBe("5.00");
-    expect(parsed.summary.totalPortfolio?.toFixed(2)).toBe("315.00");
-    expect(parsed.sections.find((s) => s.kind === "FIXED_DEPOSITS")?.computedTotal.toFixed(2)).toBe("150.00");
+    expect(parsed.summary.totalPortfolio?.toFixed(2)).toBe("316.00");
+    expect(parsed.sections.find((s) => s.kind === "FIXED_DEPOSITS")?.computedTotal.toFixed(2)).toBe("151.00");
+    const dfcc = parsed.sections.find((s) => s.kind === "FIXED_DEPOSITS")?.holdings.find((h) => h.fileNo === "2");
+    expect(dfcc?.amount.toFixed(2)).toBe("51.00");
     const bond = parsed.sections.find((s) => s.kind === "TREASURY_BONDS")?.holdings[0];
     expect(bond?.type).toBe("T/Bond");
     expect(bond?.interestRate).toBeCloseTo(11.25, 2);
