@@ -184,7 +184,8 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
   const startDate = parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
   const amount = money(firstPositiveAmount(row.holdingAmount, row.faceValue));
-  const coupon = toNumber(row.couponRate);
+  const coupon = toNumber(row.couponRate ?? row.coupon_rate);
+  const yieldRate = toNumber(row.yield ?? row.yieldRate ?? row.yield_rate);
   const institution = institutionName(
     row.counterpartyName?.trim() || row.counterparty_name?.trim() || "Unknown",
   );
@@ -198,7 +199,8 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
     amount,
     isin,
     accountOrIsin: isin,
-    // Maturity-wise leaves T/Bond INT RATE blank; coupon sits on couponRate.
+    // Board portfolio: INT. RATE is the deal yield; COUPON RATE is the bond coupon.
+    interestRate: yieldRate,
     couponRate: coupon,
     period: formatPeriod(undefined, startDate, maturityDate),
     startDate,

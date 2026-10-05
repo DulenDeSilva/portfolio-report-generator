@@ -84,7 +84,10 @@ export interface ItmsGsecRow {
   faceValue?: number | string | null;
   holdingAmount?: number | string | null;
   yield?: number | string | null;
+  yieldRate?: number | string | null;
+  yield_rate?: number | string | null;
   couponRate?: number | string | null;
+  coupon_rate?: number | string | null;
   status?: string | null;
   approvalStatus?: string | null;
 }

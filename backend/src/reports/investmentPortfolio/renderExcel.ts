@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
-import { NUM_FMT, RATE_FMT, THIN, writeExcelBuffer, writeExcelFile } from "../shared/excelStyle.js";
+import { NUM_FMT, PCT_FMT, RATE_FMT, THIN, writeExcelBuffer, writeExcelFile } from "../shared/excelStyle.js";
+import { rateFraction, ratePercentPoints } from "../shared/rates.js";
 import { calendarParts } from "../shared/dates.js";
 import type { InvestmentPortfolioReport } from "./types.js";
 import type { SectionKind } from "../../core/types.js";
@@ -256,9 +257,9 @@ function writeHolding(
   ws.getCell(row, 2).value = line.institution;
   ws.getCell(row, 3).value = line.type;
   moneyValue(ws.getCell(row, 4), line.amount.toNumber());
-  if (line.interestRate !== undefined) rateValue(ws.getCell(row, 8), line.interestRate);
+  if (line.interestRate !== undefined) rateValue(ws.getCell(row, 8), ratePercentPoints(line.interestRate));
   if (line.period) ws.getCell(row, 9).value = line.period;
-  if (line.couponRate !== undefined) rateValue(ws.getCell(row, 10), line.couponRate);
+  if (line.couponRate !== undefined) couponValue(ws.getCell(row, 10), rateFraction(line.couponRate));
   if (line.startDate) ws.getCell(row, 11).value = formatCalendar(line.startDate);
   if (line.maturityDate) ws.getCell(row, 12).value = formatCalendar(line.maturityDate);
   if (line.isin) ws.getCell(row, 13).value = line.isin;
@@ -329,6 +330,12 @@ function moneyFormula(cell: ExcelJS.Cell, formula: string, result: number, bold 
 function rateValue(cell: ExcelJS.Cell, value: number): void {
   cell.value = value;
   cell.numFmt = RATE_FMT;
+  cell.alignment = { horizontal: "right" };
+}
+
+function couponValue(cell: ExcelJS.Cell, fraction: number): void {
+  cell.value = fraction;
+  cell.numFmt = PCT_FMT;
   cell.alignment = { horizontal: "right" };
 }
 

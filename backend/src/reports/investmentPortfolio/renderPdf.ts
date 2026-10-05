@@ -13,6 +13,7 @@ import {
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { ratePercentPoints } from "../shared/rates.js";
 import type { InvestmentPortfolioLine, InvestmentPortfolioReport } from "./types.js";
 
 const ROW_H = 14;
@@ -26,14 +27,15 @@ const GRAND_FILL = "#D6E3F0";
 const GRAND_AMOUNT_FILL = "#1F4E78";
 
 const COLS: PdfColumn[] = [
-  { key: "file", label: "FILE", label2: "NO.", w: 48, align: "left", headerAlign: "center" },
-  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 175, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 95, align: "left", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT", label2: "(Rs.)", w: 108, align: "right", headerAlign: "center" },
-  { key: "rate", label: "INT.", label2: "RATE (%)", w: 58, align: "right", headerAlign: "center" },
-  { key: "period", label: "PERIOD", w: 90, align: "center", headerAlign: "center" },
-  { key: "start", label: "START", label2: "DATE", w: 106, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY", label2: "DATE", w: 105.89, align: "center", headerAlign: "center" },
+  { key: "file", label: "FILE", label2: "NO.", w: 42, align: "left", headerAlign: "center" },
+  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 180, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 72, align: "left", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT", label2: "(Rs.)", w: 100, align: "right", headerAlign: "center" },
+  { key: "rate", label: "INT.", label2: "RATE (%)", w: 52, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 85, align: "center", headerAlign: "center" },
+  { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 58, align: "right", headerAlign: "center" },
+  { key: "start", label: "START", label2: "DATE", w: 88, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY", label2: "DATE", w: 108.89, align: "center", headerAlign: "center" },
 ];
 
 export async function renderInvestmentPortfolioPdfBuffer(
@@ -155,8 +157,9 @@ function lineCells(line: InvestmentPortfolioLine): Record<string, string> {
     institution: line.institution,
     type: line.type,
     amount: formatMoney(line.amount),
-    rate: line.interestRate !== undefined ? line.interestRate.toFixed(2) : "",
+    rate: line.interestRate !== undefined ? ratePercentPoints(line.interestRate).toFixed(2) : "",
     period: line.period ?? "",
+    coupon: line.couponRate !== undefined ? `${ratePercentPoints(line.couponRate).toFixed(2)}%` : "",
     start: line.startDate ? formatCalendar(line.startDate) : "",
     maturity: line.maturityDate ? formatCalendar(line.maturityDate) : "",
   };
@@ -170,6 +173,7 @@ function totalCells(label: string, amount: number): Record<string, string> {
     amount: formatMoney(money(amount)),
     rate: "",
     period: "",
+    coupon: "",
     start: "",
     maturity: "",
   };

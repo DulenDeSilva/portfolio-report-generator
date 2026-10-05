@@ -31,7 +31,11 @@ function master(): MasterPortfolio {
     holding("FIXED_DEPOSITS", "DFCC Bank", "50", "2", "FD"),
     holding("FIXED_DEPOSITS", "Bank of Ceylon", "100", "1", "FD"),
     holding("REPOS", "National Savings Bank", "40", "3", "Repo"),
-    holding("TREASURY_BONDS", "Central Bank", "80", "4", "T/Bond"),
+    {
+      ...holding("TREASURY_BONDS", "Central Bank", "80", "4", "T/Bond"),
+      interestRate: 11.25,
+      couponRate: 12,
+    },
     holding("DEBENTURES", "DFCC Bank", "30", "5", "Debenture"),
   ];
   return {
@@ -78,7 +82,12 @@ describe("investment portfolio from ITMS", () => {
     expect(parsed.summary.loans?.toFixed(2)).toBe("5.00");
     expect(parsed.summary.totalPortfolio?.toFixed(2)).toBe("315.00");
     expect(parsed.sections.find((s) => s.kind === "FIXED_DEPOSITS")?.computedTotal.toFixed(2)).toBe("150.00");
-    expect(parsed.sections.find((s) => s.kind === "TREASURY_BONDS")?.holdings[0]?.type).toBe("T/Bond");
+    const bond = parsed.sections.find((s) => s.kind === "TREASURY_BONDS")?.holdings[0];
+    expect(bond?.type).toBe("T/Bond");
+    expect(bond?.interestRate).toBeCloseTo(11.25, 2);
+    expect(bond?.couponRate).toBeCloseTo(0.12, 5);
+    const bondRow = wb.getWorksheet("Schedule - B")!.getRow(bond!.sourceRow);
+    expect(bondRow.getCell(10).numFmt).toBe("0.00%");
   });
 
   it("renders a pdf", async () => {
