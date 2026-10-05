@@ -36,16 +36,16 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
     views: [{ showGridLines: false }],
   });
 
-  ws.getColumn(1).width = 10;
+  ws.getColumn(1).width = 12;
   ws.getColumn(2).width = 28;
-  ws.getColumn(3).width = 18;
+  ws.getColumn(3).width = 20;
   ws.getColumn(4).width = 18;
   ws.getColumn(5).width = 18;
-  ws.getColumn(6).width = 12;
+  ws.getColumn(6).width = 14;
   ws.getColumn(7).width = 14;
-  ws.getColumn(8).width = 12;
+  ws.getColumn(8).width = 14;
   ws.getColumn(9).width = 14;
-  ws.getColumn(10).width = 14;
+  ws.getColumn(10).width = 16;
   ws.getColumn(11).width = 16;
 
   ws.mergeCells(2, 1, 2, 12);
@@ -228,17 +228,21 @@ function writeHeaders(ws: ExcelJS.Worksheet, row: number): void {
     9: "DATE",
     10: "DATE",
   };
+  ws.getRow(row).height = 18;
+  ws.getRow(row + 1).height = 18;
+  for (let col = 1; col <= 11; col++) {
+    for (const headerRow of [row, row + 1]) {
+      const cell = ws.getCell(headerRow, col);
+      cell.font = { bold: true, size: 9 };
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: false };
+      cell.border = THIN_BORDER;
+    }
+  }
   for (const [col, value] of Object.entries(top)) {
-    const cell = ws.getCell(row, Number(col));
-    cell.value = value;
-    cell.font = { bold: true, size: 9 };
-    cell.alignment = { horizontal: "center" };
+    ws.getCell(row, Number(col)).value = value;
   }
   for (const [col, value] of Object.entries(bottom)) {
-    const cell = ws.getCell(row + 1, Number(col));
-    cell.value = value;
-    cell.font = { bold: true, size: 9 };
-    cell.alignment = { horizontal: "center" };
+    ws.getCell(row + 1, Number(col)).value = value;
   }
 }
 

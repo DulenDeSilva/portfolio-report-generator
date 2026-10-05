@@ -8,11 +8,11 @@ import {
   FONT,
   drawBorderedDataRow,
   drawTableDataCells,
-  drawTwoRowTableHeaders,
   ensureBlockFits,
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { layoutPx } from "../shared/reportFont.js";
 import { ratePercentPoints } from "../shared/rates.js";
 import type { InvestmentPortfolioLine, InvestmentPortfolioReport } from "./types.js";
 
@@ -27,16 +27,16 @@ const GRAND_FILL = "#D6E3F0";
 const GRAND_AMOUNT_FILL = "#1F4E78";
 
 const COLS: PdfColumn[] = [
-  { key: "file", label: "FILE", label2: "NO.", w: 40, align: "left", headerAlign: "center" },
-  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 150, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 64, align: "left", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT", label2: "(Rs.)", w: 88, align: "right", headerAlign: "center" },
-  { key: "total", label: "TOTAL", label2: "(Rs.)", w: 88, align: "right", headerAlign: "center" },
-  { key: "rate", label: "INT.", label2: "RATE (%)", w: 48, align: "right", headerAlign: "center" },
-  { key: "period", label: "PERIOD", w: 70, align: "center", headerAlign: "center" },
-  { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 54, align: "right", headerAlign: "center" },
-  { key: "start", label: "START", label2: "DATE", w: 80, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY", label2: "DATE", w: 103.89, align: "center", headerAlign: "center" },
+  { key: "file", label: "FILE", label2: "NO.", w: 46, align: "left", headerAlign: "center" },
+  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 136, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 88, align: "left", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT", label2: "(Rs)", w: 86, align: "right", headerAlign: "center" },
+  { key: "total", label: "TOTAL", label2: "(Rs)", w: 86, align: "right", headerAlign: "center" },
+  { key: "rate", label: "INT.", label2: "RATE (%)", w: 64, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 58, align: "center", headerAlign: "center" },
+  { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 64, align: "right", headerAlign: "center" },
+  { key: "start", label: "START", label2: "DATE", w: 78, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY", label2: "DATE", w: 79.89, align: "center", headerAlign: "center" },
 ];
 
 export async function renderInvestmentPortfolioPdfBuffer(
@@ -68,7 +68,7 @@ function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
   y += 16;
   doc.fontSize(11).text(report.title, MARGIN, y, { width: TABLE_W, align: "center" });
   y += 20;
-  y = drawTwoRowTableHeaders(doc, y, COLS, TABLE_W);
+  y = drawPortfolioHeaders(doc, y);
 
   for (const section of report.sections) {
     let sectionTotal = 0;
@@ -119,7 +119,7 @@ function drawTotalRow(
 ): number {
   const rowH = kind === "group" ? 20 : kind === "grand" ? GRAND_ROW_H : TOTAL_ROW_H;
   const gap = kind === "group" ? 0 : TOTAL_GAP;
-  y = ensureBlockFits(doc, y, gap + rowH, (page) => drawTwoRowTableHeaders(page, MARGIN, COLS, TABLE_W));
+  y = ensureBlockFits(doc, y, gap + rowH, (page) => drawPortfolioHeaders(page, MARGIN));
   y += gap;
 
   const totalBox = columnBox("total");
@@ -155,7 +155,63 @@ function drawTotalRow(
 }
 
 function nextRow(doc: PdfDoc, y: number): number {
-  return ensureBlockFits(doc, y, ROW_H, (page) => drawTwoRowTableHeaders(page, MARGIN, COLS, TABLE_W));
+  return ensureBlockFits(doc, y, ROW_H, (page) => drawPortfolioHeaders(page, MARGIN));
+}
+
+/** Two header lines, each label centered in its cell, matching the board portfolio. */
+function drawPortfolioHeaders(doc: PdfDoc, y: number): number {
+  const lineH = Math.max(layoutPx(14), 14);
+  const height = lineH * 2;
+  const pad = 4;
+  const fontSize = fittedHeaderSize(doc, pad);
+
+  doc.save();
+  doc.lineWidth(0.6).strokeColor("black");
+  doc.rect(MARGIN, y, TABLE_W, height).stroke();
+  let x = MARGIN;
+  for (let i = 0; i < COLS.length - 1; i++) {
+    x += COLS[i].w;
+    doc.moveTo(x, y).lineTo(x, y + height).stroke();
+  }
+  doc.moveTo(MARGIN, y + lineH).lineTo(MARGIN + TABLE_W, y + lineH).stroke();
+  doc.restore();
+
+  doc.font("Helvetica-Bold").fontSize(fontSize).fillColor("black");
+  x = MARGIN;
+  for (const col of COLS) {
+    const textW = col.w - pad * 2;
+    placeHeaderLine(doc, col.label, x + pad, y, textW, lineH);
+    if (col.label2) placeHeaderLine(doc, col.label2, x + pad, y + lineH, textW, lineH);
+    x += col.w;
+  }
+  doc.font("Helvetica");
+  return y + height;
+}
+
+function fittedHeaderSize(doc: PdfDoc, pad: number): number {
+  let size = FONT.tableHeader;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    doc.font("Helvetica-Bold").fontSize(size);
+    const overflows = COLS.some((col) => {
+      const maxW = col.w - pad * 2;
+      return (
+        doc.widthOfString(col.label) > maxW ||
+        (col.label2 !== undefined && doc.widthOfString(col.label2) > maxW)
+      );
+    });
+    if (!overflows) return size;
+    size -= 0.5;
+  }
+  return size;
+}
+
+function placeHeaderLine(doc: PdfDoc, text: string, x: number, y: number, width: number, lineH: number): void {
+  const textH = doc.heightOfString(text, { width, align: "center", lineBreak: false });
+  doc.text(text, x, y + Math.max(1, (lineH - textH) / 2), {
+    width,
+    align: "center",
+    lineBreak: false,
+  });
 }
 
 function columnBox(key: string): { x: number; w: number } {
