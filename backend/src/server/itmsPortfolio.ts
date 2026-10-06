@@ -65,6 +65,7 @@ import {
 } from "../reports/portfolioShare/index.js";
 import {
   buildRatewise,
+  ratewiseBalancesFromBody,
   ratewisePreviewBody,
   renderRatewiseExcelBuffer,
   renderRatewisePdfBuffer,
@@ -884,6 +885,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         pageNumber: Number(req.body.pageNumber ?? 0),
         scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
         chartColors: chartColorsFromBody(req.body),
+        ...ratewiseBalancesFromBody(req.body),
       });
       const recon = reconcileMaster(master);
       return {
@@ -904,6 +906,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         pageNumber: Number(req.body.pageNumber ?? 0),
         scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
         chartColors: chartColorsFromBody(req.body),
+        ...ratewiseBalancesFromBody(req.body),
       });
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
       const filename = `Total-Investments-Rate-wise.${ext}`;

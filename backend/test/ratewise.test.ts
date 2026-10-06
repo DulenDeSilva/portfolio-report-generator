@@ -73,6 +73,22 @@ describe("total investments rate wise", () => {
     expect(report.groups.find((g) => g.label === "5% <= 10%")?.share).toBeCloseTo(100 / 316, 5);
   });
 
+  it("adds the savings account at 8% and loans to members at 10%", () => {
+    const report = buildRatewise(master([holding("100", 8.5), holding("50", 12)]), {
+      savings: 200,
+      loans: 300,
+    });
+
+    expect(report.bands.map((b) => [b.label, b.amount])).toEqual([
+      ["8% <= 9%", 300],
+      ["10% <= 11%", 300],
+      ["12% <= 13%", 50],
+    ]);
+    expect(report.grandTotal).toBe(650);
+    expect(report.groups.find((g) => g.label === "5% <= 10%")?.amount).toBe(300);
+    expect(report.groups.find((g) => g.label === "10% <= 14%")?.amount).toBe(350);
+  });
+
   it("renders pdf and excel", async () => {
     const report = buildRatewise(master([holding("100", 8.2), holding("200", 30)]));
     const pdf = await renderRatewisePdfBuffer(report);

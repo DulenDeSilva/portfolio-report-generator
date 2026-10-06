@@ -20,6 +20,10 @@ export interface RatewiseParams {
   scheduleLabel?: string;
   pageNumber?: number;
   chartColors?: ChartColorMap;
+  /** Savings account balance. Counted in the 8% band. */
+  savings?: number;
+  /** Loans to members. Counted in the 10% band. */
+  loans?: number;
 }
 
 export interface RatewiseReport {

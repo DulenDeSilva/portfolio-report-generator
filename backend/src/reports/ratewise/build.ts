@@ -1,7 +1,11 @@
 import type { Holding, MasterPortfolio } from "../../core/types.js";
-import { wholeRupees } from "../../core/money.js";
+import { money, wholeRupees } from "../../core/money.js";
 import { ratePercentPoints } from "../shared/rates.js";
 import type { RatewiseBand, RatewiseGroup, RatewiseParams, RatewiseReport } from "./types.js";
+
+/** Savings account is placed in the 8% band. Loans to members are placed in the 10% band. */
+const SAVINGS_RATE = 8;
+const LOANS_RATE = 10;
 
 /** 30% and above is one open band, as on the board rate-wise sheet. */
 const OPEN_FROM = 30;
@@ -34,6 +38,9 @@ export function buildRatewise(master: MasterPortfolio, params: RatewiseParams = 
     totals.set(floor, (totals.get(floor) ?? 0) + wholeRupees(holding.amount));
   }
 
+  addBalance(totals, SAVINGS_RATE, params.savings);
+  addBalance(totals, LOANS_RATE, params.loans);
+
   const bands = [...totals.entries()]
     .filter(([, amount]) => amount !== 0)
     .sort((a, b) => a[0] - b[0])
@@ -65,6 +72,32 @@ function yieldPercent(holding: Holding): number | undefined {
   if (holding.interestRate === undefined || !Number.isFinite(holding.interestRate)) return undefined;
   const rate = ratePercentPoints(holding.interestRate);
   return rate >= 0 ? rate : undefined;
+}
+
+function addBalance(totals: Map<number, number>, rate: number, amount: number | undefined): void {
+  if (amount === undefined || !Number.isFinite(amount) || amount === 0) return;
+  const floor = bandFloor(rate);
+  totals.set(floor, (totals.get(floor) ?? 0) + wholeRupees(money(amount)));
+}
+
+/** Amounts typed on the rate-wise form. Blank means zero. */
+export function ratewiseBalancesFromBody(body: { savings?: unknown; loans?: unknown }): {
+  savings: number;
+  loans: number;
+} {
+  return {
+    savings: parseNonNegativeAmount(body.savings, "Savings account balance"),
+    loans: parseNonNegativeAmount(body.loans, "Loans to members"),
+  };
+}
+
+function parseNonNegativeAmount(raw: unknown, field: string): number {
+  if (raw === undefined || raw === null || String(raw).trim() === "") return 0;
+  const n = Number(String(raw).replace(/,/g, ""));
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(`${field} must be a non-negative number.`);
+  }
+  return n;
 }
 
 function bandFloor(rate: number): number {
