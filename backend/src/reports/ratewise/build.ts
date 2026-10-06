@@ -67,10 +67,16 @@ export function buildRatewise(master: MasterPortfolio, params: RatewiseParams = 
   };
 }
 
-/** Yield / interest rate in percent points. Coupon is not used. */
+/**
+ * Rate in percent points. T/Bonds use the coupon rate (falling back to yield if there is none);
+ * every other holding uses its yield / interest rate.
+ */
 function yieldPercent(holding: Holding): number | undefined {
-  if (holding.interestRate === undefined || !Number.isFinite(holding.interestRate)) return undefined;
-  const rate = ratePercentPoints(holding.interestRate);
+  const preferred = holding.section === "TREASURY_BONDS" ? holding.couponRate : holding.interestRate;
+  const fallback = holding.section === "TREASURY_BONDS" ? holding.interestRate : undefined;
+  const raw = [preferred, fallback].find((r) => r !== undefined && Number.isFinite(r));
+  if (raw === undefined) return undefined;
+  const rate = ratePercentPoints(raw);
   return rate >= 0 ? rate : undefined;
 }
 

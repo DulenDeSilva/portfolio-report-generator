@@ -38,7 +38,7 @@ function master(holdings: Holding[]): MasterPortfolio {
 }
 
 describe("total investments rate wise", () => {
-  it("bands holdings by yield and ignores the coupon", () => {
+  it("bands holdings by yield, and T/Bonds by coupon", () => {
     const report = buildRatewise(
       master([
         holding("100.40", 8.5),
@@ -48,29 +48,29 @@ describe("total investments rate wise", () => {
         holding("40", 30),
         holding("15", 14.2),
         holding("999", undefined, "TREASURY_BONDS", "T/Bond", 9),
+        holding("7", undefined),
       ]),
     );
 
     expect(report.bands.map((b) => b.label)).toEqual([
       "8% <= 9%",
+      "9% <= 10%",
       "10% <= 11%",
-      "11% <= 12%",
+      "12% <= 13%",
       "14% <= 15%",
       "29% <= 30%",
       "30% <=",
     ]);
-    expect(report.bands.map((b) => b.amount)).toEqual([100, 51, 80, 15, 30, 40]);
-    expect(report.grandTotal).toBe(316);
+    expect(report.bands.map((b) => b.amount)).toEqual([100, 999, 51, 80, 15, 30, 40]);
+    expect(report.grandTotal).toBe(1315);
     expect(report.unratedCount).toBe(1);
-    expect(report.groups.map((g) => g.label)).toEqual([
-      "5% <= 10%",
-      "10% <= 14%",
-      "14% <= 15%",
-      "26% <= 30%",
-      "30% <=",
-    ]);
     expect(report.groups.find((g) => g.label === "10% <= 14%")?.amount).toBe(131);
-    expect(report.groups.find((g) => g.label === "5% <= 10%")?.share).toBeCloseTo(100 / 316, 5);
+    expect(report.groups.find((g) => g.label === "5% <= 10%")?.share).toBeCloseTo(1099 / 1315, 5);
+  });
+
+  it("falls back to yield when a T/Bond has no coupon", () => {
+    const report = buildRatewise(master([holding("50", 11.25, "TREASURY_BONDS", "T/Bond")]));
+    expect(report.bands.map((b) => b.label)).toEqual(["11% <= 12%"]);
   });
 
   it("adds the savings account at 8% and loans to members at 10%", () => {

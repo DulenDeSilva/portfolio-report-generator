@@ -1,11 +1,18 @@
 import type { Express, Request, Response } from "express";
 import { assertReconciled, reconcileMaster } from "../core/index.js";
 import {
+  fetchItmsBalances,
+  fetchIssuerRatings,
   fetchItmsPortfolioHoldings,
+  fetchLoansToMembers,
+  issuerRatingForPeriod,
+  parseIsoDate,
+  resolveItmsToken,
   loginItmsWithCredentials,
   pingItms,
   ItmsClientError,
 } from "../integrations/itmsClient.js";
+import { institutionShortName } from "../reports/shared/institutions.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
 import { buildDashboard } from "../reports/dashboard/build.js";
@@ -65,7 +72,6 @@ import {
 } from "../reports/portfolioShare/index.js";
 import {
   buildRatewise,
-  ratewiseBalancesFromBody,
   ratewisePreviewBody,
   renderRatewiseExcelBuffer,
   renderRatewisePdfBuffer,
@@ -138,44 +144,44 @@ function parseScheduleC5Body(req: Request): {
   return { pageNumber, scheduleLabel, chartColors, ratingPeriod1Label, ratingPeriod2Label, ratings };
 }
 
-function parseOptionalAmount(raw: unknown, field: string): number | undefined {
-  if (raw === undefined || raw === null || String(raw).trim() === "") return undefined;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n < 0) {
-    throw new ItmsClientError(`${field} must be a non-negative number.`);
-  }
-  return n;
-}
-
-function parsePortfolioExtras(body: Record<string, unknown>): {
-  savings?: number;
-  loans?: number;
-} {
-  return {
-    savings: parseOptionalAmount(body.savings, "savings"),
-    loans: parseOptionalAmount(body.loans, "loans"),
-  };
-}
-
-async function loadMasterFromItms(
-  asAtDate: string,
-  itmsToken?: string,
-  extras: { savings?: number; loans?: number } = {},
-) {
+async function loadMasterFromItms(asAtDate: string, itmsToken?: string) {
   const config = loadItmsConfig();
-  const holdings = await fetchItmsPortfolioHoldings(asAtDate, config, itmsToken);
+  const token = await resolveItmsToken(itmsToken, config);
+  const [holdings, balances] = await Promise.all([
+    fetchItmsPortfolioHoldings(asAtDate, config, token),
+    fetchItmsBalances(asAtDate, config, token),
+  ]);
   return buildMasterFromItmsHoldings(holdings, {
     asAtDate,
     entityName: config.entityName,
-    savings: extras.savings,
-    loans: extras.loans,
+    savings: balances.savings,
+    loans: balances.loans,
   });
 }
 
+/**
+ * Savings and loans always come from ITMS; any values in the request body are ignored.
+ * Schedule B(4) loan comparison amounts are likewise taken from ITMS (only the dates are user input).
+ */
 async function loadMasterFromRequest(req: Request) {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const asAtDate = parseAsAtDate(body);
-  const master = await loadMasterFromItms(asAtDate, extractItmsToken(req), parsePortfolioExtras(body));
+  const token = extractItmsToken(req);
+  const master = await loadMasterFromItms(asAtDate, token);
+
+  body.loansAsAtDate = asAtDate;
+  body.loansAsAtAmount = master.summary.loans?.toString();
+  const compareDate = typeof body.loansCompareDate === "string" ? body.loansCompareDate.trim() : "";
+  if (compareDate) {
+    body.loansCompareAmount = String(
+      await fetchLoansToMembers(compareDate, loadItmsConfig(), token).catch((err) => {
+        throw new ItmsClientError(`Loans to members from ITMS: ${errorMessage(err)}`);
+      }),
+    );
+  } else {
+    delete body.loansCompareAmount;
+  }
+  req.body = body;
   return { asAtDate, master };
 }
 
@@ -595,6 +601,7 @@ function parseInstitutionRatingParams(req: Request): {
   chartColors: ReturnType<typeof chartColorsFromBody>;
   agreedRatingLabel: string;
   ratings: InstitutionCurrentRatings;
+  itmsRated: string[];
 } {
   const pageNumber = Number(req.body.pageNumber ?? 0);
   const scheduleLabel = scheduleLabelFromBody(req.body, "institution-rating");
@@ -609,7 +616,8 @@ function parseInstitutionRatingParams(req: Request): {
       ratings = raw as InstitutionCurrentRatings;
     }
   }
-  return { pageNumber, scheduleLabel, chartColors, agreedRatingLabel, ratings };
+  const itmsRated = Array.isArray(req.body.itmsRated) ? (req.body.itmsRated as string[]) : [];
+  return { pageNumber, scheduleLabel, chartColors, agreedRatingLabel, ratings, itmsRated };
 }
 
 function institutionRatingPreviewPayload(
@@ -638,6 +646,7 @@ function institutionRatingPreviewPayload(
     rows: report.rows.map((r) => ({
       institution: r.institution,
       currentRating: r.currentRating ?? "",
+      ratingSource: params.itmsRated.includes(r.institution) ? ("itms" as const) : ("manual" as const),
       total: r.total.toFixed(2),
       share: r.share.toFixed(6),
       rateable: r.rateable,
@@ -703,11 +712,14 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         master: Awaited<ReturnType<typeof loadMasterFromItms>>,
         format: string,
       ) => Promise<{ filename: string; xlsx?: Buffer; pdf?: Buffer; ext: string }>;
+      /** Runs after the master loads, to pull extra ITMS data into `req.body`. */
+      prepare?: (req: Request, itmsToken: string | undefined) => Promise<void>;
     },
   ) => {
     app.post(`/api/reports/${slug}/itms/preview`, async (req: Request, res: Response) => {
       try {
         const { master } = await loadMasterFromRequest(req);
+        await handlers.prepare?.(req, extractItmsToken(req));
         res.json(handlers.preview(req, master));
       } catch (err) {
         res.status(422).json({ error: errorMessage(err) });
@@ -717,6 +729,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
     app.post(`/api/reports/${slug}/itms`, async (req: Request, res: Response) => {
       try {
         const { master } = await loadMasterFromRequest(req);
+        await handlers.prepare?.(req, extractItmsToken(req));
         if (!isPreviewRequest(req)) assertReconciled(master);
         const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
         const result = await usingRequestFont(req, () => handlers.generate(req, master, format));
@@ -737,6 +750,21 @@ export function registerItmsPortfolioRoutes(app: Express): void {
   };
 
   registerPreviewAndGenerate("schedule-c5", {
+    // Ratings come from the ITMS Issuer Master; the user only picks the two period dates.
+    // ITMS keeps one rating per issuer, so a period shows it once its rating date has been reached.
+    prepare: async (req, token) => {
+      const itms = await fetchIssuerRatings(loadItmsConfig(), token);
+      const period1 = parseIsoDate(String(req.body.ratingPeriod1Date ?? ""));
+      const period2 = parseIsoDate(String(req.body.ratingPeriod2Date ?? ""));
+      const ratings: InstitutionRatings = {};
+      for (const [institution, rating] of itms) {
+        ratings[institution] = {
+          period1: issuerRatingForPeriod(rating, period1),
+          period2: issuerRatingForPeriod(rating, period2),
+        };
+      }
+      req.body.ratings = ratings;
+    },
     preview: (req, master) => scheduleC5PreviewPayload(master, parseScheduleC5Body(req)),
     generate: async (req, master, format) => {
       const params = parseScheduleC5Body(req);
@@ -885,7 +913,8 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         pageNumber: Number(req.body.pageNumber ?? 0),
         scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
         chartColors: chartColorsFromBody(req.body),
-        ...ratewiseBalancesFromBody(req.body),
+        savings: master.summary.savings?.toNumber(),
+        loans: master.summary.loans?.toNumber(),
       });
       const recon = reconcileMaster(master);
       return {
@@ -906,7 +935,8 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         pageNumber: Number(req.body.pageNumber ?? 0),
         scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
         chartColors: chartColorsFromBody(req.body),
-        ...ratewiseBalancesFromBody(req.body),
+        savings: master.summary.savings?.toNumber(),
+        loans: master.summary.loans?.toNumber(),
       });
       const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
       const filename = `Total-Investments-Rate-wise.${ext}`;
@@ -1015,6 +1045,21 @@ export function registerItmsPortfolioRoutes(app: Express): void {
   });
 
   registerPreviewAndGenerate("institution-rating", {
+    // Current ratings come from the ITMS Issuer Master and take precedence over typed values.
+    prepare: async (req, token) => {
+      const itms = await fetchIssuerRatings(loadItmsConfig(), token);
+      const typed = (parseInstitutionRatingParams(req).ratings ?? {}) as InstitutionCurrentRatings;
+      const merged: InstitutionCurrentRatings = { ...typed };
+      const itmsRated: string[] = [];
+      for (const [canonical, issuer] of itms) {
+        const display = institutionShortName(canonical);
+        merged[canonical] = { current: issuer.rating };
+        merged[display] = { current: issuer.rating };
+        itmsRated.push(display);
+      }
+      req.body.ratings = merged;
+      req.body.itmsRated = itmsRated;
+    },
     preview: (req, master) =>
       institutionRatingPreviewPayload(master, parseInstitutionRatingParams(req)),
     generate: async (req, master, format) => {

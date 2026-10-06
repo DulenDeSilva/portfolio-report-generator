@@ -236,3 +236,21 @@ describe("ITMS multi-product master", () => {
     ]);
   });
 });
+
+describe("T/Bond coupon from the ISIN master", () => {
+  it("looks the coupon up by isin_number and ignores 'NULL' deal text", async () => {
+    const { applyIsinCoupons } = await import("../src/integrations/itmsClient.js");
+    const { buildMasterFromItmsHoldings } = await import("../src/integrations/itmsToMaster.js");
+    const rows = applyIsinCoupons(
+      [{ isin: "NULL", isin_number: "LKB01237G019", coupon_rate: "NULL", yield: 12.55, holdingAmount: 100, valueDate: "2026-07-21", maturityDate: "2037-07-01" } as never],
+      new Map([["LKB01237G019", 10.75]]),
+    );
+    const master = buildMasterFromItmsHoldings(
+      { fixedDeposits: [], repos: [], debentures: [], gsecs: rows },
+      { asAtDate: "2026-10-06", entityName: "x" },
+    );
+    expect(master.holdings[0].couponRate).toBe(10.75);
+    expect(master.holdings[0].interestRate).toBe(12.55);
+    expect(master.holdings[0].isin).toBe("LKB01237G019");
+  });
+});
