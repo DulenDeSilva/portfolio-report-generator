@@ -1,5 +1,6 @@
 import { loadItmsConfig, type ItmsConfig } from "./itmsConfig.js";
 
+import { institutionName } from "../reports/shared/institutions.js";
 import {
   buildCounterpartyLookup,
   enrichFixedDepositCounterpartyNames,
@@ -77,6 +78,9 @@ export interface ItmsGsecRow {
   deal_number?: string | null;
   isin?: string | null;
   isinNumber?: string | null;
+  isin_number?: string | null;
+  /** Coupon from the ISIN master, in percent points (e.g. 10.75). */
+  isin_coupon_rate?: number | string | null;
   counterpartyName?: string | null;
   counterparty_name?: string | null;
   valueDate?: string | Date | null;
@@ -99,6 +103,26 @@ export interface ItmsPortfolioHoldings {
   repos: ItmsRepoRow[];
   debentures: ItmsDebentureRow[];
   gsecs: ItmsGsecRow[];
+}
+
+export interface ItmsSavingsAccountRow {
+  id: number;
+  account_name?: string | null;
+  currency?: string | null;
+  opening_balance?: number | string | null;
+  current_balance?: number | string | null;
+  created_at?: string | Date | null;
+}
+
+export interface ItmsSavingsEntryRow {
+  id: number;
+  entry_date: string | Date | null;
+  balance_after: number | string | null;
+}
+
+export interface ItmsBalances {
+  savings: number;
+  loans: number;
 }
 
 export interface ItmsLoginResult {
@@ -416,6 +440,46 @@ async function fetchGsecs(
   return unwrapDataArray<ItmsGsecRow>(body);
 }
 
+/** ITMS stores missing values on GSec deals as the literal string "NULL". */
+function cleanText(value: string | null | undefined): string | undefined {
+  const text = String(value ?? "").trim();
+  return text && text.toUpperCase() !== "NULL" ? text : undefined;
+}
+
+/** ISIN master coupon rates (percent points) keyed by ISIN number. */
+async function fetchIsinCoupons(
+  config: ItmsConfig,
+  token: string,
+): Promise<Map<string, number>> {
+  const res = await fetch(`${config.baseUrl}/isin-master`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const rows = unwrapDataArray<{ isin_number?: string | null; coupon_rate?: number | string | null }>(
+    await readJson<unknown>(res),
+  );
+  const coupons = new Map<string, number>();
+  for (const row of rows) {
+    const isin = cleanText(row.isin_number);
+    const coupon = Number(row.coupon_rate);
+    if (isin && row.coupon_rate != null && Number.isFinite(coupon)) {
+      coupons.set(isin.toUpperCase(), coupon);
+    }
+  }
+  return coupons;
+}
+
+/** Fill each GSec row's coupon from the ISIN master, looked up by ISIN number. */
+export function applyIsinCoupons(
+  rows: ItmsGsecRow[],
+  coupons: Map<string, number>,
+): ItmsGsecRow[] {
+  return rows.map((row) => {
+    const isin = cleanText(row.isin_number) ?? cleanText(row.isinNumber) ?? cleanText(row.isin);
+    const coupon = isin ? coupons.get(isin.toUpperCase()) : undefined;
+    return coupon === undefined ? row : { ...row, isin_coupon_rate: coupon };
+  });
+}
+
 /** Ping ITMS API reachability. */
 export async function pingItms(config: ItmsConfig = loadItmsConfig()): Promise<{ ok: boolean; message: string }> {
   try {
@@ -476,7 +540,15 @@ export async function fetchItmsPortfolioHoldings(
       (rows) => ({ ok: true as const, rows }),
       (err) => ({ ok: false as const, err }),
     ),
-    fetchGsecs(config, token, asAtDate).then(
+    fetchGsecs(config, token, asAtDate)
+      .then(async (rows) => {
+        const coupons = await fetchIsinCoupons(config, token).catch((err) => {
+          console.warn(`[ITMS] ISIN master coupons unavailable: ${errorText(err)}`);
+          return new Map<string, number>();
+        });
+        return applyIsinCoupons(rows, coupons);
+      })
+      .then(
       (rows) => ({ ok: true as const, rows }),
       (err) => ({ ok: false as const, err }),
     ),
@@ -506,4 +578,183 @@ export async function fetchItmsPortfolioHoldings(
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** Report currency. Savings accounts in any other currency are left out of the balance. */
+const REPORT_CURRENCY = "LKR";
+
+/**
+ * Balance of one savings account on the as-at date: `balance_after` of the last entry
+ * dated on or before it. With no such entry the opening balance applies (ITMS gives the
+ * opening balance no date, so it counts for every as-at date).
+ */
+export function savingsBalanceAsAt(
+  account: ItmsSavingsAccountRow,
+  entries: ItmsSavingsEntryRow[],
+  asAtDate: string,
+): number {
+  const asAt = requireAsAt(asAtDate);
+  let last: { date: Date; id: number; balance: number } | undefined;
+  for (const entry of entries) {
+    const date = parseIsoDate(entry.entry_date);
+    const balance = Number(entry.balance_after);
+    if (!date || date > asAt || !Number.isFinite(balance)) continue;
+    if (!last || date > last.date || (date.getTime() === last.date.getTime() && entry.id > last.id)) {
+      last = { date, id: entry.id, balance };
+    }
+  }
+  if (last) return last.balance;
+
+  const opening = Number(account.opening_balance ?? 0);
+  return Number.isFinite(opening) ? opening : 0;
+}
+
+/** Total savings balance across all LKR accounts on the as-at date, from the ITMS savings register. */
+export async function fetchSavingsBalance(
+  asAtDate: string,
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<number> {
+  requireAsAt(asAtDate);
+  const token = await resolveItmsToken(accessToken, config);
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const accounts = unwrapDataArray<ItmsSavingsAccountRow>(
+    await readJson<unknown>(await fetch(`${config.baseUrl}/savings-accounts`, { headers })),
+  );
+
+  const included = accounts.filter((a) => {
+    const currency = String(a.currency ?? REPORT_CURRENCY).trim().toUpperCase();
+    if (currency === REPORT_CURRENCY) return true;
+    console.warn(
+      `[ITMS] Savings account "${a.account_name ?? a.id}" is in ${currency}; excluded from the savings balance.`,
+    );
+    return false;
+  });
+
+  const balances = await Promise.all(
+    included.map(async (account) => {
+      const body = await readJson<{ entries?: ItmsSavingsEntryRow[] }>(
+        await fetch(`${config.baseUrl}/savings-accounts/${account.id}/entries`, { headers }),
+      );
+      return savingsBalanceAsAt(account, Array.isArray(body.entries) ? body.entries : [], asAtDate);
+    }),
+  );
+  return balances.reduce((total, b) => total + b, 0);
+}
+
+/** Loans to members outstanding on the as-at date, from the ITMS member loan register. */
+export async function fetchLoansToMembers(
+  asAtDate: string,
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<number> {
+  requireAsAt(asAtDate);
+  const token = await resolveItmsToken(accessToken, config);
+  const url = new URL(`${config.baseUrl}/member-loans/outstanding`);
+  url.searchParams.set("asAtDate", asAtDate);
+
+  const body = await readJson<{ outstanding?: { total_outstanding?: number | string | null } | null }>(
+    await fetch(url.toString(), { headers: { Authorization: `Bearer ${token}` } }),
+  );
+  const total = Number(body.outstanding?.total_outstanding);
+  if (!Number.isFinite(total)) {
+    throw new ItmsClientError("ITMS member loans response had no outstanding total.");
+  }
+  return total;
+}
+
+/** Savings account balance and loans to members from ITMS. Either failing fails the report. */
+export async function fetchItmsBalances(
+  asAtDate: string,
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<ItmsBalances> {
+  const token = await resolveItmsToken(accessToken, config);
+  const [savings, loans] = await Promise.all([
+    fetchSavingsBalance(asAtDate, config, token).catch((err) => {
+      throw new ItmsClientError(`Savings account balance from ITMS: ${errorText(err)}`);
+    }),
+    fetchLoansToMembers(asAtDate, config, token).catch((err) => {
+      throw new ItmsClientError(`Loans to members from ITMS: ${errorText(err)}`);
+    }),
+  ]);
+  return { savings, loans };
+}
+
+export interface ItmsIssuerRow {
+  id?: number;
+  issuer_id?: string | null;
+  company_name?: string | null;
+  short_name?: string | null;
+  long_name?: string | null;
+  rating_agency?: string | null;
+  credit_rating?: string | null;
+  rating_outlook?: string | null;
+  rating_date?: string | Date | null;
+}
+
+export interface ItmsIssuerRating {
+  rating: string;
+  agency?: string;
+  outlook?: string;
+  ratingDate?: string;
+}
+
+/**
+ * Current credit rating per institution from the ITMS Issuer Master, keyed by the report's
+ * canonical institution name. Issuers sharing a canonical name (e.g. "HNB" and
+ * "HNB SUSTAINABLE BOND") resolve to the bank itself over a bond programme, then to the
+ * most recently rated one. Unrated issuers are skipped.
+ */
+export function issuerRatingsByInstitution(rows: ItmsIssuerRow[]): Map<string, ItmsIssuerRating> {
+  const result = new Map<string, ItmsIssuerRating & { sort: string }>();
+  for (const row of rows) {
+    const rating = cleanText(row.credit_rating);
+    if (!rating) continue;
+    const date = row.rating_date ? String(row.rating_date).slice(0, 10) : "";
+    // Bond programmes (e.g. "HNB SUSTAINABLE BOND") rank below the institution's own entry.
+    const sort = `${/bond/i.test(`${row.issuer_id ?? ""} ${row.short_name ?? ""}`) ? 0 : 1}${date}`;
+    const names = [row.short_name, row.company_name, row.long_name, row.issuer_id?.replace(/\s+FD$/i, "")];
+    const keys = new Set(
+      names.map((n) => cleanText(n)).filter((n): n is string => !!n).map((n) => institutionName(n)),
+    );
+    for (const key of keys) {
+      const existing = result.get(key);
+      if (existing && existing.sort >= sort) continue;
+      result.set(key, {
+        rating,
+        agency: cleanText(row.rating_agency),
+        outlook: cleanText(row.rating_outlook),
+        ratingDate: date || undefined,
+        sort,
+      });
+    }
+  }
+  return result;
+}
+
+/** Fetch institution credit ratings from the ITMS Issuer Master. */
+export async function fetchIssuerRatings(
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<Map<string, ItmsIssuerRating>> {
+  const token = await resolveItmsToken(accessToken, config);
+  const res = await fetch(`${config.baseUrl}/issuer-master`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return issuerRatingsByInstitution(unwrapDataArray<ItmsIssuerRow>(await readJson<unknown>(res)));
+}
+
+/**
+ * ITMS keeps one rating per issuer, so a period shows it only once its rating date has been
+ * reached. A rating with no date is assumed to apply. No period selected gives a blank.
+ */
+export function issuerRatingForPeriod(
+  rating: ItmsIssuerRating,
+  period: Date | undefined,
+): string {
+  if (!period) return "";
+  const ratedOn = parseIsoDate(rating.ratingDate);
+  return !ratedOn || ratedOn <= period ? rating.rating : "";
 }

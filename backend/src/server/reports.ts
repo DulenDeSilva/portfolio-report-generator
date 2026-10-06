@@ -31,6 +31,7 @@ import {
 } from "../reports/scheduleC4/index.js";
 import {
   buildRatewise,
+  ratewiseBalancesFromBody,
   ratewisePreviewBody,
   renderRatewiseExcelBuffer,
   renderRatewisePdfBuffer,
@@ -1028,6 +1029,7 @@ function registerRatewiseRoutes(
           pageNumber: Number(req.body.pageNumber ?? 0),
           scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
           chartColors: chartColorsFromBody(req.body),
+          ...ratewiseBalancesFromBody(req.body),
         });
         const recon = reconcileMaster(master);
         res.json({
@@ -1063,6 +1065,7 @@ function registerRatewiseRoutes(
           pageNumber: Number(req.body.pageNumber ?? 0),
           scheduleLabel: scheduleLabelFromBody(req.body, "ratewise"),
           chartColors: chartColorsFromBody(req.body),
+          ...ratewiseBalancesFromBody(req.body),
         });
         const ext = format === "xlsx" || format === "excel" ? "xlsx" : "pdf";
         const filename = `Total-Investments-Rate-wise.${ext}`;

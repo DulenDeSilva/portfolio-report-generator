@@ -189,12 +189,17 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
   const startDate = parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
   const amount = money(firstPositiveAmount(row.holdingAmount, row.faceValue));
-  const coupon = toNumber(row.couponRate ?? row.coupon_rate);
+  // Deal rows hold "NULL" text for missing values; the ISIN master coupon is the fallback.
+  const coupon = [row.couponRate, row.coupon_rate, row.isin_coupon_rate]
+    .map(toNumber)
+    .find((v) => v !== undefined);
   const yieldRate = toNumber(row.yield ?? row.yieldRate ?? row.yield_rate);
   const institution = institutionName(
     row.counterpartyName?.trim() || row.counterparty_name?.trim() || "Unknown",
   );
-  const isin = row.isinNumber?.trim() || row.isin?.trim() || undefined;
+  const isin = [row.isin_number, row.isinNumber, row.isin]
+    .map((v) => v?.trim())
+    .find((v) => v && v.toUpperCase() !== "NULL");
 
   // ITMS has no separate board file number on GSec deals. The deal number is the identifier.
   return {
