@@ -758,3 +758,27 @@ export function issuerRatingForPeriod(
   const ratedOn = parseIsoDate(rating.ratingDate);
   return !ratedOn || ratedOn <= period ? rating.rating : "";
 }
+
+/**
+ * Latest savings balance and total member loans, with no as-at date: the sum of every LKR
+ * account's current balance and of every loan on the ITMS member loan register.
+ */
+export async function fetchLatestItmsBalances(
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<ItmsBalances> {
+  const token = await resolveItmsToken(accessToken, config);
+  const headers = { Authorization: `Bearer ${token}` };
+  const [accounts, loans] = await Promise.all([
+    readJson<unknown>(await fetch(`${config.baseUrl}/savings-accounts`, { headers })),
+    readJson<unknown>(await fetch(`${config.baseUrl}/member-loans`, { headers })),
+  ]);
+  const savings = unwrapDataArray<ItmsSavingsAccountRow>(accounts)
+    .filter((a) => String(a.currency ?? REPORT_CURRENCY).trim().toUpperCase() === REPORT_CURRENCY)
+    .reduce((total, a) => total + (Number(a.current_balance) || 0), 0);
+  const loansTotal = unwrapDataArray<{ loan_amount?: number | string | null }>(loans).reduce(
+    (total, l) => total + (Number(l.loan_amount) || 0),
+    0,
+  );
+  return { savings, loans: loansTotal };
+}

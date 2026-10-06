@@ -2,6 +2,7 @@ import type { Express, Request, Response } from "express";
 import { assertReconciled, reconcileMaster } from "../core/index.js";
 import {
   fetchItmsBalances,
+  fetchLatestItmsBalances,
   fetchIssuerRatings,
   fetchItmsPortfolioHoldings,
   fetchLoansToMembers,
@@ -697,7 +698,13 @@ export function registerItmsPortfolioRoutes(app: Express): void {
   app.post("/api/portfolio/itms/dashboard", async (req: Request, res: Response) => {
     try {
       const { master } = await loadMasterFromRequest(req);
-      res.json(buildDashboard(master));
+      // The dashboard shows the latest balances, not the as-at date's.
+      const latest = await fetchLatestItmsBalances(loadItmsConfig(), extractItmsToken(req));
+      res.json({
+        ...buildDashboard(master),
+        savingsBalance: latest.savings.toFixed(2),
+        loansToMembers: latest.loans.toFixed(2),
+      });
     } catch (err) {
       res.status(422).json({ error: errorMessage(err) });
     }
