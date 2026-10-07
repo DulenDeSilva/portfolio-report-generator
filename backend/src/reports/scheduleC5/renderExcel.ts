@@ -11,6 +11,7 @@ import {
   writeExcelFile,
   writeTitleBlock,
 } from "../shared/excelStyle.js";
+import { headingWithAgency } from "../shared/ratingAgency.js";
 import type { ScheduleC5Report } from "./types.js";
 
 const TABLE_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
@@ -44,8 +45,8 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
   ws.getColumn(firstCol).width = 28;
   ws.getColumn(amountCol).width = 18;
   ws.getColumn(pctCol).width = 14;
-  ws.getColumn(rating1Col).width = 14;
-  ws.getColumn(rating2Col).width = 14;
+  ws.getColumn(rating1Col).width = 20;
+  ws.getColumn(rating2Col).width = 20;
 
   const headerRow = writeTitleBlock(ws, report.entity, report.title, lastCol, {
     scheduleLabel: report.scheduleLabel,
@@ -57,8 +58,8 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
   h.getCell(firstCol).value = "Name of Institution";
   h.getCell(amountCol).value = "Amount (Rs.)";
   h.getCell(pctCol).value = "% of Total";
-  h.getCell(rating1Col).value = report.ratingPeriod1Label || "Rating (1)";
-  h.getCell(rating2Col).value = report.ratingPeriod2Label || "Rating (2)";
+  h.getCell(rating1Col).value = headingWithAgency(report.ratingPeriod1Label || "Rating (1)", report.ratingAgency);
+  h.getCell(rating2Col).value = headingWithAgency(report.ratingPeriod2Label || "Rating (2)", report.ratingAgency);
   for (let c = firstCol; c <= lastCol; c++) styleHeader(h.getCell(c));
   rowIdx++;
 

@@ -15,6 +15,7 @@ import {
   formatPercent,
   type PdfDoc,
 } from "../shared/layout.js";
+import { headingWithAgency } from "../shared/ratingAgency.js";
 import type { ScheduleC5Report } from "./types.js";
 
 const ROW_H = 22;
@@ -24,8 +25,8 @@ const TABLE_DATA_FONT = 11;
 const CHART_GAP = 72;
 
 function buildColumns(report: ScheduleC5Report) {
-  const rating1 = report.ratingPeriod1Label || "Rating (1)";
-  const rating2 = report.ratingPeriod2Label || "Rating (2)";
+  const rating1 = headingWithAgency(report.ratingPeriod1Label || "Rating (1)", report.ratingAgency);
+  const rating2 = headingWithAgency(report.ratingPeriod2Label || "Rating (2)", report.ratingAgency);
   const instW = 130;
   const amountW = 100;
   const pctW = 72;

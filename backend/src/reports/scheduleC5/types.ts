@@ -3,7 +3,7 @@ import type { ChartColorMap } from "../shared/charts.js";
 
 /** Credit ratings keyed by canonical institution name. */
 export interface InstitutionRatings {
-  [institution: string]: { period1?: string; period2?: string };
+  [institution: string]: { period1?: string; period2?: string; agency?: string };
 }
 
 export interface ScheduleC5Params {
@@ -34,6 +34,8 @@ export interface ScheduleC5Report {
   pageNumber: number;
   ratingPeriod1Label: string;
   ratingPeriod2Label: string;
+  /** Set when one agency rated every shown institution; printed in the rating column headings. */
+  ratingAgency?: string;
   chartColors?: ChartColorMap;
   rows: ScheduleC5Row[];
   grandTotal: Money;
