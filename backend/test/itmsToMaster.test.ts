@@ -219,7 +219,7 @@ describe("ITMS multi-product master", () => {
     const deb = master.holdings.find((h) => h.fileNo === "701");
     const gss = master.holdings.find((h) => h.fileNo === "706");
     expect(repo?.fileNo).toBe("");
-    expect(gsec?.fileNo).toBe("20240101/GSEC/0001");
+    expect(gsec?.fileNo).toBe(""); // no file_number filled in; the deal number is not used
     expect(gsec?.interestRate).toBe(11.25);
     expect(gsec?.couponRate).toBe(12);
     expect(deb?.type).toBe("Debenture");
@@ -252,5 +252,23 @@ describe("T/Bond coupon from the ISIN master", () => {
     expect(master.holdings[0].couponRate).toBe(10.75);
     expect(master.holdings[0].interestRate).toBe(12.55);
     expect(master.holdings[0].isin).toBe("LKB01237G019");
+  });
+});
+
+describe("T/Bond file number from gsec.file_number", () => {
+  it("uses file_number, and is blank (not the deal number) when it is missing", async () => {
+    const { buildMasterFromItmsHoldings } = await import("../src/integrations/itmsToMaster.js");
+    const row = (extra: object) =>
+      ({ deal_number: "20260721/GSEC/0001", holdingAmount: 100, valueDate: "2026-07-21", maturityDate: "2037-07-01", ...extra }) as never;
+    const master = buildMasterFromItmsHoldings(
+      {
+        fixedDeposits: [],
+        repos: [],
+        debentures: [],
+        gsecs: [row({ file_number: "657" }), row({ file_number: "" }), row({ file_number: "NULL" }), row({})],
+      },
+      { asAtDate: "2026-10-06", entityName: "x" },
+    );
+    expect(master.holdings.map((h) => h.fileNo)).toEqual(["657", "", "", ""]);
   });
 });
