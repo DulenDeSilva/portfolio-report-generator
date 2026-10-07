@@ -1,5 +1,6 @@
 import { money, sum } from "../../core/money.js";
 import type { MasterPortfolio } from "../../core/types.js";
+import { resolveRatingAgency, withAgency } from "../shared/ratingAgency.js";
 import { institutionName, institutionShortName } from "../shared/institutions.js";
 import type {
   InstitutionCurrentRatings,
@@ -99,11 +100,22 @@ export function buildInstitutionRating(
     banks.set(SAVINGS_BANK, bucket);
   }
 
+  const entryFor = (b: BankBucket) => {
+    const entry = ratings[b.display]?.current?.trim() ? ratings[b.display] : ratings[b.canonical];
+    return { rating: entry?.current?.trim() || undefined, agency: entry?.agency?.trim() || undefined };
+  };
+  const presentBanks = [...banks.values()].filter((b) => !rowTotal({
+    fixedDeposit: b.fixedDeposit, debenture: b.debenture, repo: b.repo, treasuryBond: money(0),
+    moneyMarket: b.moneyMarket, loansToMembers: money(0),
+  }).isZero());
+  const agencyUse = resolveRatingAgency(presentBanks.map(entryFor));
+
   const rows: InstitutionRatingRow[] = [...banks.values()]
     .map((b) => {
+      const entry = entryFor(b);
       const base = {
         institution: b.display,
-        currentRating: ratings[b.display]?.current?.trim() || ratings[b.canonical]?.current?.trim() || undefined,
+        currentRating: entry.rating ? withAgency(entry.rating, entry.agency, agencyUse.tagEach) : undefined,
         agreedRating: agreedRatingLabel,
         fixedDeposit: b.fixedDeposit,
         debenture: b.debenture,
@@ -181,6 +193,7 @@ export function buildInstitutionRating(
     scheduleLabel: params.scheduleLabel ?? DEFAULT_SCHEDULE,
     pageNumber: params.pageNumber ?? DEFAULT_PAGE,
     agreedRatingLabel,
+    ratingAgency: agencyUse.heading,
     rows,
     columnTotals,
     typeShares,

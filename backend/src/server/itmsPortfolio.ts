@@ -768,6 +768,7 @@ export function registerItmsPortfolioRoutes(app: Express): void {
         ratings[institution] = {
           period1: issuerRatingForPeriod(rating, period1),
           period2: issuerRatingForPeriod(rating, period2),
+          agency: rating.agency,
         };
       }
       req.body.ratings = ratings;
@@ -1060,8 +1061,8 @@ export function registerItmsPortfolioRoutes(app: Express): void {
       const itmsRated: string[] = [];
       for (const [canonical, issuer] of itms) {
         const display = institutionShortName(canonical);
-        merged[canonical] = { current: issuer.rating };
-        merged[display] = { current: issuer.rating };
+        merged[canonical] = { current: issuer.rating, agency: issuer.agency };
+        merged[display] = { current: issuer.rating, agency: issuer.agency };
         itmsRated.push(display);
       }
       req.body.ratings = merged;

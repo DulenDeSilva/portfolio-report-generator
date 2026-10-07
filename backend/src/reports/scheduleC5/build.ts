@@ -1,4 +1,5 @@
 import type { MasterPortfolio } from "../../core/types.js";
+import { resolveRatingAgency, withAgency } from "../shared/ratingAgency.js";
 import { groupByInstitution } from "../shared/byInstitution.js";
 import type { InstitutionRatings, ScheduleC5Params, ScheduleC5Report, ScheduleC5Row } from "./types.js";
 
@@ -17,14 +18,26 @@ export function buildScheduleC5(
   const breakdown = groupByInstitution(fds, { sortBy: "share", order: "asc" });
   const ratings: InstitutionRatings = params.ratings ?? {};
 
+  const agencyUse = resolveRatingAgency(
+    breakdown.rows.map((r) => {
+      const entry = ratings[r.institution];
+      const shown = entry?.period1?.trim() || entry?.period2?.trim();
+      return { rating: shown || undefined, agency: entry?.agency?.trim() || undefined };
+    }),
+  );
+
   const rows: ScheduleC5Row[] = breakdown.rows.map((r) => {
     const entry = ratings[r.institution];
+    const tag = (value: string | undefined) => {
+      const v = value?.trim();
+      return v ? withAgency(v, entry?.agency?.trim(), agencyUse.tagEach) : undefined;
+    };
     return {
       institution: r.institution,
       amount: r.amount,
       share: r.share,
-      ratingPeriod1: entry?.period1?.trim() || undefined,
-      ratingPeriod2: entry?.period2?.trim() || undefined,
+      ratingPeriod1: tag(entry?.period1),
+      ratingPeriod2: tag(entry?.period2),
     };
   });
 
@@ -36,6 +49,7 @@ export function buildScheduleC5(
     pageNumber: params.pageNumber ?? DEFAULT_PAGE,
     ratingPeriod1Label: params.ratingPeriod1Label?.trim() ?? "",
     ratingPeriod2Label: params.ratingPeriod2Label?.trim() ?? "",
+    ratingAgency: agencyUse.heading,
     chartColors: params.chartColors,
     rows,
     grandTotal: breakdown.total,

@@ -2,7 +2,7 @@ import type { Money } from "../../core/money.js";
 import type { ChartColorMap } from "../shared/charts.js";
 
 export interface InstitutionCurrentRatings {
-  [institution: string]: { current?: string };
+  [institution: string]: { current?: string; agency?: string };
 }
 
 export interface InstitutionRatingParams {
@@ -50,6 +50,8 @@ export interface InstitutionRatingTypeShares {
 }
 
 export interface InstitutionRatingReport {
+  /** Set when one agency rated every shown institution; printed in the rating column heading. */
+  ratingAgency?: string;
   entity: string;
   asAtLabel: string;
   title: string;

@@ -11,6 +11,7 @@ import {
   writeTitleBlock,
 } from "../shared/excelStyle.js";
 import { formatPortfolioShare } from "../shared/portfolioBreakdown.js";
+import { headingWithAgency } from "../shared/ratingAgency.js";
 import type { InstitutionRatingReport } from "./types.js";
 
 const TABLE_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
@@ -52,7 +53,7 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   const ws = wb.addWorksheet("Institution Wise", { pageSetup: PAGE_SETUP_A4_LANDSCAPE });
 
   ws.getColumn(COL.institution).width = 26;
-  ws.getColumn(COL.currentRating).width = 12;
+  ws.getColumn(COL.currentRating).width = 16;
   ws.getColumn(COL.agreedRating).width = 14;
   for (let c = COL.total; c <= COL.loansToMembers; c++) ws.getColumn(c).width = 16;
   ws.getColumn(COL.share).width = 14;
@@ -65,7 +66,7 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   const h = ws.getRow(rowIdx);
   h.height = 36;
   h.getCell(COL.institution).value = "Institution";
-  h.getCell(COL.currentRating).value = "Current Rating";
+  h.getCell(COL.currentRating).value = headingWithAgency("Current Rating", report.ratingAgency);
   h.getCell(COL.agreedRating).value = "Agreed Rating";
   h.getCell(COL.total).value = "Total Investments Rs.";
   h.getCell(COL.fixedDeposit).value = "Fixed Deposit Rs.";

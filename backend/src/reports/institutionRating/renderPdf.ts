@@ -15,6 +15,7 @@ import {
   formatPercent,
 } from "../shared/layout.js";
 import { formatPortfolioShare } from "../shared/portfolioBreakdown.js";
+import { headingWithAgency } from "../shared/ratingAgency.js";
 import type { InstitutionRatingReport } from "./types.js";
 
 const ROW_H = 12;
@@ -25,10 +26,10 @@ function moneyCell(value: Money): string {
   return value.isZero() ? "" : formatWhole(value);
 }
 
-function buildColumns() {
+function buildColumns(ratingAgency?: string) {
   const tableW = CONTENT_W_LANDSCAPE;
   const instW = 112;
-  const currentW = 44;
+  const currentW = 56;
   const agreedW = 50;
   const pctW = 52;
   const amountCount = 7;
@@ -38,7 +39,7 @@ function buildColumns() {
   const amount = (index: number) => (index === amountCount - 1 ? lastAmountW : amountW);
   return [
     { key: "institution", label: "Institution", w: instW, align: "left" as const },
-    { key: "currentRating", label: "Current Rating", w: currentW, align: "center" as const, headerAlign: "center" as const },
+    { key: "currentRating", label: headingWithAgency("Current Rating", ratingAgency), w: currentW, align: "center" as const, headerAlign: "center" as const },
     { key: "agreedRating", label: "Agreed Rating", w: agreedW, align: "center" as const, headerAlign: "center" as const },
     { key: "total", label: "Total Investments Rs.", w: amount(0), align: "right" as const },
     { key: "fixedDeposit", label: "Fixed Deposit Rs.", w: amount(1), align: "right" as const },
@@ -136,7 +137,7 @@ async function renderInstitutionRatingPdfToStream(
     const doc = createA4PdfDocument(true);
     doc.pipe(stream);
 
-    const cols = buildColumns();
+    const cols = buildColumns(report.ratingAgency);
     const tableW = CONTENT_W_LANDSCAPE;
 
     drawReportHeader(doc, report.entity, report.title, {

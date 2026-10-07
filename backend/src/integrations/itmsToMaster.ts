@@ -180,13 +180,21 @@ function debentureToHolding(row: ItmsDebentureRow, index: number): Holding {
   };
 }
 
+/**
+ * Board file number from the ITMS `gsec.file_number` column. Blank when not filled in:
+ * ITMS stores missing values as "" or the text "NULL", and the deal number is not a file number.
+ */
 function gsecFileNo(row: ItmsGsecRow): string {
-  const raw = row.fileNumber ?? row.file_number ?? row.dealNumber ?? row.deal_number ?? "";
-  return String(raw).trim();
+  const found = [row.fileNumber, row.file_number]
+    .map((v) => String(v ?? "").trim())
+    .find((v) => v !== "" && v.toUpperCase() !== "NULL");
+  return found ?? "";
 }
 
 function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
-  const startDate = parseIsoDate(row.valueDate ?? row.value_date);
+  // Start date is the deal's trade date; the value date is only a fallback when it is missing.
+  const startDate =
+    parseIsoDate(row.tradeDate ?? row.trade_date) ?? parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
   const amount = money(firstPositiveAmount(row.holdingAmount, row.faceValue));
   // Deal rows hold "NULL" text for missing values; the ISIN master coupon is the fallback.
@@ -201,7 +209,6 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
     .map((v) => v?.trim())
     .find((v) => v && v.toUpperCase() !== "NULL");
 
-  // ITMS has no separate board file number on GSec deals. The deal number is the identifier.
   return {
     fileNo: gsecFileNo(row),
     institution,
