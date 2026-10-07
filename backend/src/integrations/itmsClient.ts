@@ -85,6 +85,8 @@ export interface ItmsGsecRow {
   counterparty_name?: string | null;
   valueDate?: string | Date | null;
   value_date?: string | Date | null;
+  tradeDate?: string | Date | null;
+  trade_date?: string | Date | null;
   maturityDate?: string | Date | null;
   maturity_date?: string | Date | null;
   faceValue?: number | string | null;

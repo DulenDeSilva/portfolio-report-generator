@@ -192,7 +192,9 @@ function gsecFileNo(row: ItmsGsecRow): string {
 }
 
 function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
-  const startDate = parseIsoDate(row.valueDate ?? row.value_date);
+  // Start date is the deal's trade date; the value date is only a fallback when it is missing.
+  const startDate =
+    parseIsoDate(row.tradeDate ?? row.trade_date) ?? parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
   const amount = money(firstPositiveAmount(row.holdingAmount, row.faceValue));
   // Deal rows hold "NULL" text for missing values; the ISIN master coupon is the fallback.

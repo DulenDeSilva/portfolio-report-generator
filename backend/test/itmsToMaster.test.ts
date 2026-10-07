@@ -272,3 +272,22 @@ describe("T/Bond file number from gsec.file_number", () => {
     expect(master.holdings.map((h) => h.fileNo)).toEqual(["657", "", "", ""]);
   });
 });
+
+describe("T/Bond start date from trade_date", () => {
+  it("uses trade_date, falling back to value_date when it is missing or 'NULL'", async () => {
+    const { buildMasterFromItmsHoldings } = await import("../src/integrations/itmsToMaster.js");
+    const row = (extra: object) =>
+      ({ holdingAmount: 100, valueDate: "2026-07-21", maturityDate: "2037-07-01", ...extra }) as never;
+    const master = buildMasterFromItmsHoldings(
+      {
+        fixedDeposits: [],
+        repos: [],
+        debentures: [],
+        gsecs: [row({ trade_date: "2026-07-18" }), row({ trade_date: "NULL" }), row({})],
+      },
+      { asAtDate: "2026-10-06", entityName: "x" },
+    );
+    const day = (d?: Date) => (d ? `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` : undefined);
+    expect(master.holdings.map((h) => day(h.startDate))).toEqual(["2026-7-18", "2026-7-21", "2026-7-21"]);
+  });
+});
