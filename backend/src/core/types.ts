@@ -30,6 +30,8 @@ export interface Holding {
   couponRate?: number;
   startDate?: Date;
   maturityDate?: Date;
+  /** ITMS portfolio label (e.g. "CAL T BOND"), when the source has one. */
+  portfolio?: string;
   section: SectionKind;
   /** 1-based source row index (for diagnostics). */
   sourceRow: number;

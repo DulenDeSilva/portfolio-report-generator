@@ -81,6 +81,7 @@ export interface ItmsGsecRow {
   isin_number?: string | null;
   /** Coupon from the ISIN master, in percent points (e.g. 10.75). */
   isin_coupon_rate?: number | string | null;
+  portfolio?: string | null;
   counterpartyName?: string | null;
   counterparty_name?: string | null;
   valueDate?: string | Date | null;
