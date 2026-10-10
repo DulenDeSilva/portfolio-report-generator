@@ -695,10 +695,13 @@ export interface ItmsIssuerRow {
   credit_rating?: string | null;
   rating_outlook?: string | null;
   rating_date?: string | Date | null;
+  rating_notch_rank?: number | string | null;
 }
 
 export interface ItmsIssuerRating {
   rating: string;
+  /** 1 is the highest rating (AAA). Used to order ratings in lists. */
+  notchRank?: number;
   agency?: string;
   outlook?: string;
   ratingDate?: string;
@@ -727,6 +730,7 @@ export function issuerRatingsByInstitution(rows: ItmsIssuerRow[]): Map<string, I
       if (existing && existing.sort >= sort) continue;
       result.set(key, {
         rating,
+        notchRank: Number.isFinite(Number(row.rating_notch_rank)) && row.rating_notch_rank != null ? Number(row.rating_notch_rank) : undefined,
         agency: cleanText(row.rating_agency),
         outlook: cleanText(row.rating_outlook),
         ratingDate: date || undefined,
@@ -784,4 +788,25 @@ export async function fetchLatestItmsBalances(
     0,
   );
   return { savings, loans: loansTotal };
+}
+
+/** All counterparties in the ITMS counterparty catalog (corporate, individual and joint). */
+export async function fetchItmsCounterparties(
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<ItmsCounterparty[]> {
+  const token = await resolveItmsToken(accessToken, config);
+  return fetchCounterpartyCatalog(config, token);
+}
+
+/** Every issuer in the ITMS Issuer Master (not only rated ones). */
+export async function fetchItmsIssuers(
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<ItmsIssuerRow[]> {
+  const token = await resolveItmsToken(accessToken, config);
+  const res = await fetch(`${config.baseUrl}/issuer-master`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return unwrapDataArray<ItmsIssuerRow>(await readJson<unknown>(res));
 }

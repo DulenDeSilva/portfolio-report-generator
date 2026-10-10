@@ -4,6 +4,9 @@ import {
   fetchItmsBalances,
   fetchLatestItmsBalances,
   fetchIssuerRatings,
+  fetchItmsCounterparties,
+  fetchItmsIssuers,
+  issuerRatingsByInstitution,
   fetchItmsPortfolioHoldings,
   fetchLoansToMembers,
   issuerRatingForPeriod,
@@ -16,6 +19,7 @@ import {
 import { institutionShortName } from "../reports/shared/institutions.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
+import { buildConfigurableOptions } from "../reports/configurable/index.js";
 import { buildDashboard } from "../reports/dashboard/build.js";
 import {
   buildInvestmentPortfolio,
@@ -184,6 +188,31 @@ async function loadMasterFromRequest(req: Request) {
   }
   req.body = body;
   return { asAtDate, master };
+}
+
+/**
+ * Everything the configurable report needs from ITMS: the live portfolio, every counterparty and
+ * issuer, and each institution's current credit rating. Counterparties and issuers are optional
+ * extras, so a failure there leaves the lists shorter instead of failing the report.
+ */
+async function loadConfigurableData(req: Request) {
+  const { asAtDate, master } = await loadMasterFromRequest(req);
+  const config = loadItmsConfig();
+  const token = extractItmsToken(req);
+  const [counterparties, issuers] = await Promise.all([
+    fetchItmsCounterparties(config, token).catch((err) => {
+      console.warn(`[ITMS] Counterparties unavailable: ${errorMessage(err)}`);
+      return [];
+    }),
+    fetchItmsIssuers(config, token).catch((err) => {
+      console.warn(`[ITMS] Issuer master unavailable: ${errorMessage(err)}`);
+      return [];
+    }),
+  ]);
+  const ratingsByInstitution = new Map(
+    [...issuerRatingsByInstitution(issuers)].map(([name, issuer]) => [name, issuer.rating]),
+  );
+  return { asAtDate, master, counterparties, issuers, ratingsByInstitution };
 }
 
 function inspectPayload(master: Awaited<ReturnType<typeof loadMasterFromItms>>) {
@@ -690,6 +719,24 @@ export function registerItmsPortfolioRoutes(app: Express): void {
     try {
       const { master } = await loadMasterFromRequest(req);
       res.json(inspectPayload(master));
+    } catch (err) {
+      res.status(422).json({ error: errorMessage(err) });
+    }
+  });
+
+  // Lists the configurable report form offers: types, every institution, portfolios, ratings, years.
+  app.post("/api/reports/configurable/itms/options", async (req: Request, res: Response) => {
+    try {
+      const data = await loadConfigurableData(req);
+      res.json({
+        asAtLabel: data.master.asAtLabel,
+        ...buildConfigurableOptions(
+          data.master,
+          data.counterparties,
+          data.issuers,
+          data.ratingsByInstitution,
+        ),
+      });
     } catch (err) {
       res.status(422).json({ error: errorMessage(err) });
     }

@@ -21,6 +21,9 @@ export const CONFIGURABLE_TYPE_LABELS: Record<ConfigurableTypeId, string> = {
 /** Which date the year / month / day / from-to / maturing-within filters apply to. */
 export type ConfigurableDateField = "maturity" | "start";
 
+export type ConfigurableGroupBy = "type" | "institution" | "maturityMonth" | "none";
+export type ConfigurableSortBy = "maturity" | "start" | "amount" | "rate" | "institution";
+
 export interface NumberRange {
   min?: number;
   max?: number;
@@ -46,6 +49,11 @@ export interface ConfigurableRequest {
   ratings: string[];
   rate: NumberRange;
   amount: NumberRange;
+  /** Each group gets a subtotal. Defaults to type. */
+  groupBy: ConfigurableGroupBy;
+  /** Order inside each group. Defaults to maturity date, earliest first. */
+  sortBy: ConfigurableSortBy;
+  sortDir: "asc" | "desc";
 }
 
 /** One line of the report: a holding, or the savings / loans balance. */

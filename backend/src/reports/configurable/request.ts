@@ -1,5 +1,7 @@
 import type {
   ConfigurableDateField,
+  ConfigurableGroupBy,
+  ConfigurableSortBy,
   ConfigurableRequest,
   ConfigurableTypeId,
   NumberRange,
@@ -63,6 +65,15 @@ function range(raw: unknown, field: string): NumberRange {
   return { min, max };
 }
 
+function choice<T extends string>(raw: unknown, allowed: readonly T[], fallback: T, field: string): T {
+  if (blank(raw)) return fallback;
+  const value = String(raw).trim();
+  if (!(allowed as readonly string[]).includes(value)) {
+    throw new Error(`${field} must be one of: ${allowed.join(", ")}.`);
+  }
+  return value as T;
+}
+
 /** Validates the form body into a ConfigurableRequest. Throws a user-readable Error. */
 export function parseConfigurableRequest(body: Record<string, unknown>): ConfigurableRequest {
   const config = (
@@ -110,5 +121,18 @@ export function parseConfigurableRequest(body: Record<string, unknown>): Configu
     ratings: stringList(config.ratings),
     rate: range(config.rate, "Interest rate"),
     amount: range(config.amount, "Amount"),
+    groupBy: choice<ConfigurableGroupBy>(
+      config.groupBy,
+      ["type", "institution", "maturityMonth", "none"],
+      "type",
+      "groupBy",
+    ),
+    sortBy: choice<ConfigurableSortBy>(
+      config.sortBy,
+      ["maturity", "start", "amount", "rate", "institution"],
+      "maturity",
+      "sortBy",
+    ),
+    sortDir: choice(config.sortDir, ["asc", "desc"] as const, "asc", "sortDir"),
   };
 }

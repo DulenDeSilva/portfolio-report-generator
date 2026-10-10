@@ -3,6 +3,9 @@ import { money } from "../src/core/money.js";
 import type { Holding, MasterPortfolio, SectionKind } from "../src/core/types.js";
 import {
   availableConfigurableTypes,
+  buildConfigurableOptions,
+  groupConfigurableRows,
+  sortConfigurableRows,
   parseConfigurableRequest,
   selectConfigurableRows,
   type ConfigurableContext,
@@ -59,6 +62,9 @@ function request(over: Partial<ConfigurableRequest> = {}): ConfigurableRequest {
     ratings: [],
     rate: {},
     amount: {},
+    groupBy: "type",
+    sortBy: "maturity",
+    sortDir: "asc",
     ...over,
   };
 }
@@ -293,5 +299,114 @@ describe("selectConfigurableRows", () => {
   it("skips a zero savings or loans balance", () => {
     const rows = selectConfigurableRows(master([holding("FIXED_DEPOSITS", "NDB", "10")]), request(), ctx);
     expect(rows.map((r) => r.kind)).toEqual(["FIXED_DEPOSITS"]);
+  });
+});
+
+describe("sorting and grouping", () => {
+  const rows = () => selectConfigurableRows(portfolio, request(), ctx);
+
+  it("sorts by maturity with balances (no date) last, in both directions", () => {
+    expect(ids(sortConfigurableRows(rows(), "maturity", "asc"))).toEqual(["13", "10", "11", "12", "SAVINGS", "LOANS"]);
+    expect(ids(sortConfigurableRows(rows(), "maturity", "desc"))).toEqual(["12", "11", "10", "13", "SAVINGS", "LOANS"]);
+  });
+
+  it("sorts by amount, rate and institution", () => {
+    expect(ids(sortConfigurableRows(rows(), "amount", "desc"))).toEqual(["LOANS", "SAVINGS", "10", "11", "12", "13"]);
+    expect(ids(sortConfigurableRows(rows(), "rate", "asc"))).toEqual(["SAVINGS", "10", "LOANS", "12", "11", "13"]);
+    expect(ids(sortConfigurableRows(rows(), "institution", "asc"))).toEqual(["11", "SAVINGS", "10", "13", "12", "LOANS"]);
+  });
+
+  it("groups by type in fixed order with a subtotal each and a grand total", () => {
+    const grouped = groupConfigurableRows(rows(), { groupBy: "type", sortBy: "maturity", sortDir: "asc" });
+    expect(grouped.groups.map((g) => [g.label, g.subtotal.toNumber(), g.rows.length])).toEqual([
+      ["Fixed Deposits", 800, 2],
+      ["Treasury Bonds", 200, 1],
+      ["Debentures", 100, 1],
+      ["Savings A/C", 1000, 1],
+      ["Loans to Members", 2000, 1],
+    ]);
+    expect(grouped.grandTotal.toNumber()).toBe(4100);
+    expect(grouped.rowCount).toBe(6);
+  });
+
+  it("groups by maturity month chronologically, balances in a last group", () => {
+    const grouped = groupConfigurableRows(rows(), { groupBy: "maturityMonth", sortBy: "amount", sortDir: "desc" });
+    expect(grouped.groups.map((g) => g.label)).toEqual([
+      "October 2026",
+      "December 2026",
+      "March 2027",
+      "July 2037",
+      "No maturity date",
+    ]);
+    expect(grouped.groups[4].rows.map((r) => r.kind)).toEqual(["LOANS", "SAVINGS"]);
+  });
+
+  it("groups by institution alphabetically, with no-institution rows last", () => {
+    const grouped = groupConfigurableRows(rows(), { groupBy: "institution", sortBy: "maturity", sortDir: "asc" });
+    expect(grouped.groups.map((g) => g.label)).toEqual([
+      "Bank of Ceylon",
+      "DFCC Bank",
+      "Hatton National Bank",
+      "People's Bank",
+      "No institution",
+    ]);
+    expect(grouped.groups.find((g) => g.label === "DFCC Bank")!.subtotal.toNumber()).toBe(1500);
+  });
+
+  it("returns one unlabelled group when not grouped, and an empty result cleanly", () => {
+    const one = groupConfigurableRows(rows(), { groupBy: "none", sortBy: "maturity", sortDir: "asc" });
+    expect(one.groups).toHaveLength(1);
+    expect(one.groups[0].label).toBe("");
+    const none = groupConfigurableRows([], { groupBy: "type", sortBy: "maturity", sortDir: "asc" });
+    expect(none.groups).toEqual([]);
+    expect(none.grandTotal.toNumber()).toBe(0);
+  });
+
+  it("parses group and sort options, with defaults and validation", () => {
+    expect(parseConfigurableRequest({})).toMatchObject({ groupBy: "type", sortBy: "maturity", sortDir: "asc" });
+    expect(parseConfigurableRequest({ groupBy: "institution", sortBy: "amount", sortDir: "desc" })).toMatchObject({
+      groupBy: "institution",
+      sortBy: "amount",
+      sortDir: "desc",
+    });
+    expect(() => parseConfigurableRequest({ groupBy: "colour" })).toThrow("groupBy must be one of");
+  });
+});
+
+describe("buildConfigurableOptions", () => {
+  const options = buildConfigurableOptions(
+    portfolio,
+    [{ short_name: "NSB" }, { short_name: "SEYLAN BANK" }, { short_name: "DFCC BANK" }],
+    [
+      { short_name: "Bank of Ceylon ", credit_rating: "AA-", rating_notch_rank: 4 },
+      { short_name: "DFCC BANK", credit_rating: "A", rating_notch_rank: 6 },
+      { short_name: "Nations Trust Bank", credit_rating: "A-", rating_notch_rank: 7 },
+      { short_name: "HNB", credit_rating: null },
+    ],
+    new Map([["DFCC Bank", "A"]]),
+  );
+
+  it("lists every counterparty and issuer once, merged by canonical name", () => {
+    const names = options.institutions.map((i) => i.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "en")));
+    expect(names.filter((n) => n === "DFCC Bank")).toHaveLength(1);
+    expect(names).toEqual(
+      expect.arrayContaining(["National Savings Bank", "Seylan Bank", "Nations Trust Bank", "Hatton National Bank"]),
+    );
+  });
+
+  it("marks which institutions have holdings, and carries the rating", () => {
+    const byName = new Map(options.institutions.map((i) => [i.name, i]));
+    expect(byName.get("Bank of Ceylon")!.hasHoldings).toBe(true);
+    expect(byName.get("Seylan Bank")!.hasHoldings).toBe(false);
+    expect(byName.get("DFCC Bank")!.rating).toBe("A");
+  });
+
+  it("offers portfolios, ratings best-first, years and only the types with data", () => {
+    expect(options.portfolios).toEqual(["BOC FD", "CAL T BOND", "DFCC FD"]);
+    expect(options.ratings.map((r) => r.code)).toEqual(["AA-", "A", "A-"]);
+    expect(options.years.maturity).toEqual([2026, 2027, 2037]);
+    expect(options.years.start).toEqual([2020, 2026]);
+    expect(options.types.map((t) => t.id)).not.toContain("REPOS");
   });
 });
