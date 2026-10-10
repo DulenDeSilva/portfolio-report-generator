@@ -29,7 +29,7 @@ export function buildRatewise(master: MasterPortfolio, params: RatewiseParams = 
   let unratedCount = 0;
 
   for (const holding of master.holdings) {
-    const rate = yieldPercent(holding);
+    const rate = holdingRatePercent(holding);
     if (rate === undefined) {
       unratedCount += 1;
       continue;
@@ -71,7 +71,7 @@ export function buildRatewise(master: MasterPortfolio, params: RatewiseParams = 
  * Rate in percent points. T/Bonds use the coupon rate (falling back to yield if there is none);
  * every other holding uses its yield / interest rate.
  */
-function yieldPercent(holding: Holding): number | undefined {
+export function holdingRatePercent(holding: Holding): number | undefined {
   const preferred = holding.section === "TREASURY_BONDS" ? holding.couponRate : holding.interestRate;
   const fallback = holding.section === "TREASURY_BONDS" ? holding.interestRate : undefined;
   const raw = [preferred, fallback].find((r) => r !== undefined && Number.isFinite(r));

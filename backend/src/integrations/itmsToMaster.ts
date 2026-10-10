@@ -56,6 +56,12 @@ function formatTenorLabel(tenor: string | number | null | undefined): string | u
   return raw;
 }
 
+/** ITMS stores missing text as "" or the literal "NULL". */
+function cleanLabel(value: string | null | undefined): string | undefined {
+  const text = String(value ?? "").trim();
+  return text && text.toUpperCase() !== "NULL" ? text : undefined;
+}
+
 function toNumber(value: number | string | null | undefined): number | undefined {
   if (value == null || value === "") return undefined;
   const n = Number(value);
@@ -103,6 +109,7 @@ function fdToHolding(row: ItmsFixedDepositRow, index: number): Holding {
     period: formatPeriod(row.period_days, startDate, maturityDate),
     startDate,
     maturityDate,
+    portfolio: cleanLabel(row.portfolio_name ?? row.portfolio),
     section: "FIXED_DEPOSITS",
     sourceRow: index + 1,
   };
@@ -222,6 +229,7 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
     period: formatPeriod(undefined, startDate, maturityDate),
     startDate,
     maturityDate,
+    portfolio: cleanLabel(row.portfolio),
     section: "TREASURY_BONDS",
     sourceRow: index + 1,
   };
