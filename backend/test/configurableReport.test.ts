@@ -65,6 +65,9 @@ function request(over: Partial<ConfigurableRequest> = {}): ConfigurableRequest {
     groupBy: "type",
     sortBy: "maturity",
     sortDir: "asc",
+    columns: ["amount"],
+    showSubtotals: true,
+    showGrandTotal: true,
     ...over,
   };
 }
@@ -408,5 +411,170 @@ describe("buildConfigurableOptions", () => {
     expect(options.years.maturity).toEqual([2026, 2027, 2037]);
     expect(options.years.start).toEqual([2020, 2026]);
     expect(options.types.map((t) => t.id)).not.toContain("REPOS");
+  });
+});
+
+import ExcelJS from "exceljs";
+import {
+  buildConfigurableReport,
+  configurablePreviewBody,
+  describeFilters,
+  renderConfigurableCsv,
+  renderConfigurableExcelBuffer,
+  renderConfigurablePdfBuffer,
+} from "../src/reports/configurable/index.js";
+
+describe("columns, totals options and filter summary", () => {
+  it("defaults the columns, adds the rating column for a rating filter, and always keeps amount", () => {
+    expect(parseConfigurableRequest({}).columns).toEqual([
+      "fileNo", "institution", "type", "amount", "rate", "period", "start", "maturity",
+    ]);
+    expect(parseConfigurableRequest({ ratings: ["AA-"] }).columns).toContain("rating");
+    expect(parseConfigurableRequest({ columns: ["maturity", "institution"] }).columns).toEqual([
+      "institution", "amount", "maturity",
+    ]);
+    expect(() => parseConfigurableRequest({ columns: ["colour"] })).toThrow("Unknown column");
+  });
+
+  it("parses the totals switches, on by default", () => {
+    expect(parseConfigurableRequest({})).toMatchObject({ showSubtotals: true, showGrandTotal: true });
+    expect(parseConfigurableRequest({ showSubtotals: "false", showGrandTotal: false })).toMatchObject({
+      showSubtotals: false,
+      showGrandTotal: false,
+    });
+    expect(() => parseConfigurableRequest({ showSubtotals: "maybe" })).toThrow("true or false");
+  });
+
+  it("describes only the filters that are on", () => {
+    expect(describeFilters(parseConfigurableRequest({}))).toEqual([
+      "Grouped by: Investment type; sorted by maturity date (ascending)",
+    ]);
+    const lines = describeFilters(
+      parseConfigurableRequest({
+        types: ["TREASURY_BONDS", "SAVINGS"],
+        dateField: "start",
+        year: 2026,
+        month: 7,
+        from: "2026-07-01",
+        to: "2026-07-31",
+        maturingWithinDays: 1,
+        institutions: ["DFCC Bank"],
+        rate: { min: 8 },
+        amount: { max: 5000000 },
+        groupBy: "institution",
+        sortDir: "desc",
+      }),
+    );
+    expect(lines).toEqual([
+      "Investment types: Treasury Bonds, Savings A/C",
+      "Start date: July 2026",
+      "Start date range: 01.07.2026 to 31.07.2026",
+      "Maturing within 1 day",
+      "Institutions: DFCC Bank",
+      "Interest rate: 8.00% and above",
+      "Amount: up to Rs. 5,000,000.00",
+      "Grouped by: Institution; sorted by maturity date (descending)",
+    ]);
+  });
+});
+
+describe("configurable report output", () => {
+  const config = (body: Record<string, unknown> = {}) => parseConfigurableRequest(body);
+  const build = (body: Record<string, unknown> = {}) =>
+    buildConfigurableReport(portfolio, config(body), ctx);
+
+  it("builds the title and preview body", () => {
+    const report = build({ types: ["FIXED_DEPOSITS"], columns: ["institution", "maturity"] });
+    expect(report.title).toBe("Investments as at 6th October 2026 - Custom Report");
+    const preview = configurablePreviewBody(report);
+    expect(preview.columns.map((c) => c.id)).toEqual(["institution", "amount", "maturity"]);
+    expect(preview.rowCount).toBe(2);
+    expect(preview.grandTotal).toBe("800.00");
+    expect(preview.groups[0]).toMatchObject({ label: "Fixed Deposits", subtotal: "800.00", count: 2 });
+    expect(preview.groups[0].rows[0].cells).toEqual({
+      institution: "DFCC Bank",
+      amount: "500.00",
+      maturity: "02.12.2026",
+    });
+  });
+
+  it("writes a flat CSV with the group column, plain amounts and no total lines", () => {
+    const csv = renderConfigurableCsv(build({ columns: ["fileNo", "institution", "amount"] }));
+    const lines = csv.replace("﻿", "").trim().split("\r\n");
+    expect(lines[0]).toBe("Group,File No,Name of Institution,Amount (Rs.)");
+    expect(lines).toHaveLength(1 + 6);
+    expect(lines).toContain("Fixed Deposits,10,DFCC Bank,500.00");
+    expect(lines.some((l) => /total/i.test(l))).toBe(false);
+    expect(csv.startsWith("﻿")).toBe(true);
+    const ungrouped = renderConfigurableCsv(build({ groupBy: "none", columns: ["institution"] }));
+    expect(ungrouped.replace("﻿", "").split("\r\n")[0]).toBe("Name of Institution,Amount (Rs.)");
+  });
+
+  it("quotes CSV fields that contain commas or quotes", () => {
+    const tricky = master([holding("FIXED_DEPOSITS", 'Bank, "The" Ltd', "10", { fileNo: "1" })]);
+    const csv = renderConfigurableCsv(buildConfigurableReport(tricky, config({ columns: ["institution"] }), ctx));
+    expect(csv).toContain('"Bank, ""The"" Ltd"');
+  });
+
+  it("writes an Excel workbook with headings, groups, subtotals and a grand total", async () => {
+    const buf = await renderConfigurableExcelBuffer(build({ columns: ["institution", "amount", "maturity"] }));
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const ws = wb.getWorksheet("Custom Report")!;
+    const text = (r: number, c: number) => String(ws.getCell(r, c).value ?? "");
+    expect(text(2, 1)).toContain("Custom Report");
+    expect(text(3, 1)).toContain("Grouped by: Investment type");
+    expect(text(4, 2)).toBe("NAME OF INSTITUTION");
+    expect(text(5, 2)).toBe("Fixed Deposits");
+    expect(text(6, 2)).toBe("DFCC Bank");
+    expect(ws.getCell(6, 3).value).toBe(500);
+    const all: string[] = [];
+    ws.eachRow((row) => row.eachCell((cell) => all.push(String(cell.value ?? ""))));
+    expect(all).toContain("Subtotal - Fixed Deposits");
+    expect(all).toContain("Grand Total");
+    expect(all).toContain("4100");
+  });
+
+  it("leaves out subtotals and the grand total when switched off", async () => {
+    const buf = await renderConfigurableExcelBuffer(build({ showSubtotals: false, showGrandTotal: false }));
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const all: string[] = [];
+    wb.getWorksheet("Custom Report")!.eachRow((row) => row.eachCell((cell) => all.push(String(cell.value ?? ""))));
+    expect(all.some((v) => /Subtotal|Grand Total/.test(v))).toBe(false);
+  });
+
+  it("renders PDFs for every layout, including an empty result and many pages", async () => {
+    expect((await renderConfigurablePdfBuffer(build())).length).toBeGreaterThan(2000);
+    expect((await renderConfigurablePdfBuffer(build({ groupBy: "none", showGrandTotal: false }))).length).toBeGreaterThan(2000);
+    expect((await renderConfigurablePdfBuffer(build({ institutions: ["Nowhere Bank"] }))).length).toBeGreaterThan(1000);
+    const many = master(
+      Array.from({ length: 120 }, (_, i) =>
+        holding("FIXED_DEPOSITS", `Bank ${i}`, "10", { fileNo: String(i), maturityDate: day(2026, 12, 2) }),
+      ),
+    );
+    const pdf = await renderConfigurablePdfBuffer(buildConfigurableReport(many, config(), ctx));
+    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(2);
+  });
+
+  it("handles an empty result in Excel and CSV", async () => {
+    const empty = build({ institutions: ["Nowhere Bank"] });
+    expect(renderConfigurableCsv(empty).trim().split("\r\n")).toHaveLength(1);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await renderConfigurableExcelBuffer(empty));
+    const all: string[] = [];
+    wb.getWorksheet("Custom Report")!.eachRow((row) => row.eachCell((cell) => all.push(String(cell.value ?? ""))));
+    expect(all).toContain("No investments match the selected filters.");
+  });
+});
+
+describe("date display", () => {
+  it("prints the calendar day for both UTC-midnight and local-midnight dates", () => {
+    const rows = master([
+      holding("FIXED_DEPOSITS", "NDB", "10", { maturityDate: new Date(2026, 11, 2), startDate: new Date(Date.UTC(2026, 8, 1)) }),
+    ]);
+    const report = buildConfigurableReport(rows, parseConfigurableRequest({ columns: ["start", "maturity"] }), ctx);
+    const cells = configurablePreviewBody(report).groups[0].rows[0].cells;
+    expect(cells).toMatchObject({ start: "01.09.2026", maturity: "02.12.2026" });
   });
 });

@@ -24,6 +24,46 @@ export type ConfigurableDateField = "maturity" | "start";
 export type ConfigurableGroupBy = "type" | "institution" | "maturityMonth" | "none";
 export type ConfigurableSortBy = "maturity" | "start" | "amount" | "rate" | "institution";
 
+/** Columns the user can show. Amount is always shown, because the totals are of it. */
+export type ConfigurableColumnId =
+  | "fileNo"
+  | "institution"
+  | "type"
+  | "portfolio"
+  | "amount"
+  | "rate"
+  | "couponRate"
+  | "period"
+  | "start"
+  | "maturity"
+  | "rating";
+
+export const CONFIGURABLE_COLUMN_LABELS: Record<ConfigurableColumnId, string> = {
+  fileNo: "File No",
+  institution: "Name of Institution",
+  type: "Type of Investment",
+  portfolio: "Portfolio",
+  amount: "Amount (Rs.)",
+  rate: "Int. Rate (%)",
+  couponRate: "Coupon Rate (%)",
+  period: "Period",
+  start: "Start Date",
+  maturity: "Maturity Date",
+  rating: "Credit Rating",
+};
+
+/** Shown when the user does not pick columns. */
+export const DEFAULT_CONFIGURABLE_COLUMNS: ConfigurableColumnId[] = [
+  "fileNo",
+  "institution",
+  "type",
+  "amount",
+  "rate",
+  "period",
+  "start",
+  "maturity",
+];
+
 export interface NumberRange {
   min?: number;
   max?: number;
@@ -54,6 +94,10 @@ export interface ConfigurableRequest {
   /** Order inside each group. Defaults to maturity date, earliest first. */
   sortBy: ConfigurableSortBy;
   sortDir: "asc" | "desc";
+  /** Columns to print, in print order. Amount is always included. */
+  columns: ConfigurableColumnId[];
+  showSubtotals: boolean;
+  showGrandTotal: boolean;
 }
 
 /** One line of the report: a holding, or the savings / loans balance. */

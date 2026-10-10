@@ -19,7 +19,15 @@ import {
 import { institutionShortName } from "../reports/shared/institutions.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
-import { buildConfigurableOptions } from "../reports/configurable/index.js";
+import {
+  buildConfigurableOptions,
+  buildConfigurableReport,
+  configurablePreviewBody,
+  parseConfigurableRequest,
+  renderConfigurableCsv,
+  renderConfigurableExcelBuffer,
+  renderConfigurablePdfBuffer,
+} from "../reports/configurable/index.js";
 import { buildDashboard } from "../reports/dashboard/build.js";
 import {
   buildInvestmentPortfolio,
@@ -214,6 +222,9 @@ async function loadConfigurableData(req: Request) {
   );
   return { asAtDate, master, counterparties, issuers, ratingsByInstitution };
 }
+
+/** The form selections are invalid (a 400, not an ITMS problem). */
+class ConfigurableInputError extends Error {}
 
 function inspectPayload(master: Awaited<ReturnType<typeof loadMasterFromItms>>) {
   const recon = reconcileMaster(master);
@@ -739,6 +750,59 @@ export function registerItmsPortfolioRoutes(app: Express): void {
       });
     } catch (err) {
       res.status(422).json({ error: errorMessage(err) });
+    }
+  });
+
+  // Configurable report: `config` (or the body itself) holds the form selections.
+  const buildConfigurable = async (req: Request) => {
+    let config: ReturnType<typeof parseConfigurableRequest>;
+    try {
+      config = parseConfigurableRequest((req.body ?? {}) as Record<string, unknown>);
+    } catch (err) {
+      throw new ConfigurableInputError(errorMessage(err));
+    }
+    const data = await loadConfigurableData(req);
+    const asAt = data.master.asAtDate ?? parseIsoDate(data.asAtDate);
+    if (!asAt) throw new ItmsClientError("Invalid as-at date.");
+    return buildConfigurableReport(data.master, config, {
+      asAtDate: asAt,
+      ratingsByInstitution: data.ratingsByInstitution,
+    });
+  };
+  const configurableStatus = (err: unknown) => (err instanceof ConfigurableInputError ? 400 : 422);
+
+  app.post("/api/reports/configurable/itms/preview", async (req: Request, res: Response) => {
+    try {
+      res.json(configurablePreviewBody(await buildConfigurable(req)));
+    } catch (err) {
+      res.status(configurableStatus(err)).json({ error: errorMessage(err) });
+    }
+  });
+
+  app.post("/api/reports/configurable/itms", async (req: Request, res: Response) => {
+    try {
+      const report = await buildConfigurable(req);
+      const format = String(req.query.format ?? req.body.format ?? "pdf").toLowerCase();
+      if (format === "csv") {
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="Custom-Report.csv"');
+        return res.send(renderConfigurableCsv(report));
+      }
+      if (format === "xlsx" || format === "excel") {
+        const buf = await usingRequestFont(req, () => renderConfigurableExcelBuffer(report));
+        res.setHeader(
+          "Content-Type",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        );
+        res.setHeader("Content-Disposition", 'attachment; filename="Custom-Report.xlsx"');
+        return res.send(buf);
+      }
+      const buf = await usingRequestFont(req, () => renderConfigurablePdfBuffer(report));
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", 'attachment; filename="Custom-Report.pdf"');
+      return res.send(buf);
+    } catch (err) {
+      res.status(configurableStatus(err)).json({ error: errorMessage(err) });
     }
   });
 

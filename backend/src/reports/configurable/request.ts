@@ -1,4 +1,5 @@
 import type {
+  ConfigurableColumnId,
   ConfigurableDateField,
   ConfigurableGroupBy,
   ConfigurableSortBy,
@@ -6,9 +7,14 @@ import type {
   ConfigurableTypeId,
   NumberRange,
 } from "./types.js";
-import { CONFIGURABLE_TYPE_LABELS } from "./types.js";
+import {
+  CONFIGURABLE_COLUMN_LABELS,
+  CONFIGURABLE_TYPE_LABELS,
+  DEFAULT_CONFIGURABLE_COLUMNS,
+} from "./types.js";
 
 const VALID_TYPES = new Set(Object.keys(CONFIGURABLE_TYPE_LABELS));
+const COLUMN_ORDER = Object.keys(CONFIGURABLE_COLUMN_LABELS) as ConfigurableColumnId[];
 
 function blank(raw: unknown): boolean {
   return raw === undefined || raw === null || String(raw).trim() === "";
@@ -74,6 +80,33 @@ function choice<T extends string>(raw: unknown, allowed: readonly T[], fallback:
   return value as T;
 }
 
+function flag(raw: unknown, fallback: boolean): boolean {
+  if (raw === undefined || raw === null || raw === "") return fallback;
+  if (typeof raw === "boolean") return raw;
+  const text = String(raw).trim().toLowerCase();
+  if (["true", "1", "yes", "on"].includes(text)) return true;
+  if (["false", "0", "no", "off"].includes(text)) return false;
+  throw new Error("Totals options must be true or false.");
+}
+
+/**
+ * Columns in the order the form lists them, whatever order they arrive in. Amount is always
+ * added. When the user did not pick columns, the defaults apply, plus the credit rating when
+ * they filtered by rating.
+ */
+function parseColumns(raw: unknown, ratingFilter: boolean): ConfigurableColumnId[] {
+  const picked = stringList(raw);
+  if (picked.length === 0) {
+    const defaults = [...DEFAULT_CONFIGURABLE_COLUMNS];
+    return ratingFilter ? [...defaults, "rating"] : defaults;
+  }
+  for (const id of picked) {
+    if (!COLUMN_ORDER.includes(id as ConfigurableColumnId)) throw new Error(`Unknown column "${id}".`);
+  }
+  const wanted = new Set<string>([...picked, "amount"]);
+  return COLUMN_ORDER.filter((id) => wanted.has(id));
+}
+
 /** Validates the form body into a ConfigurableRequest. Throws a user-readable Error. */
 export function parseConfigurableRequest(body: Record<string, unknown>): ConfigurableRequest {
   const config = (
@@ -134,5 +167,8 @@ export function parseConfigurableRequest(body: Record<string, unknown>): Configu
       "sortBy",
     ),
     sortDir: choice(config.sortDir, ["asc", "desc"] as const, "asc", "sortDir"),
+    columns: parseColumns(config.columns, stringList(config.ratings).length > 0),
+    showSubtotals: flag(config.showSubtotals, true),
+    showGrandTotal: flag(config.showGrandTotal, true),
   };
 }
