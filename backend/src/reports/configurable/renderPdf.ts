@@ -94,6 +94,9 @@ function drawTotalRow(
   doc.font("Helvetica-Bold").fontSize(FONT.tableData).fillColor("black");
   if (labelW > 6) {
     doc.text(label, MARGIN + 3, y + 3, { width: labelW - 6, align: "right", lineBreak: false });
+  } else if (tableW - amountW > 6) {
+    // Amount is the first column, so there is no room before it: put the label after it.
+    doc.text(label, MARGIN + amountW + 3, y + 3, { width: tableW - amountW - 6, align: "left", lineBreak: false });
   }
   doc.text(value, MARGIN + labelW + 3, y + 3, { width: amountW - 6, align: "right", lineBreak: false });
   return y + ROW_H;

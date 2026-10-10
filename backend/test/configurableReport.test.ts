@@ -578,3 +578,33 @@ describe("date display", () => {
     expect(cells).toMatchObject({ start: "01.09.2026", maturity: "02.12.2026" });
   });
 });
+
+describe("totals when Amount is the first column", () => {
+  it("still labels the subtotal and grand total rows in Excel", async () => {
+    const report = buildConfigurableReport(
+      portfolio,
+      parseConfigurableRequest({ columns: ["rate"], types: ["FIXED_DEPOSITS"] }),
+      ctx,
+    );
+    expect(report.columns).toEqual(["amount", "rate"]);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await renderConfigurableExcelBuffer(report));
+    const all: string[] = [];
+    wb.getWorksheet("Custom Report")!.eachRow((row) => row.eachCell((cell) => all.push(String(cell.value ?? ""))));
+    expect(all).toContain("Subtotal - Fixed Deposits");
+    expect(all).toContain("Grand Total");
+    expect((await renderConfigurablePdfBuffer(report)).length).toBeGreaterThan(1500);
+  });
+});
+
+describe("Excel print setup", () => {
+  it("prints landscape A4, one page wide, any number of pages tall, repeating the headings", async () => {
+    const report = buildConfigurableReport(portfolio, parseConfigurableRequest({}), ctx);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await renderConfigurableExcelBuffer(report));
+    const ws = wb.getWorksheet("Custom Report")!;
+    expect(ws.pageSetup).toMatchObject({ orientation: "landscape", paperSize: 9, fitToWidth: 1, fitToHeight: 0 });
+    expect(ws.pageSetup.printTitlesRow).toBe("4:4");
+    expect(ws.views[0]).toMatchObject({ state: "frozen", ySplit: 4 });
+  });
+});

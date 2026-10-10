@@ -85,11 +85,23 @@ function writeTotalRow(
     labelCell.alignment = { horizontal: "right", vertical: "middle" };
   }
   moneyCell(r.getCell(amountCol), value, true);
+  if (amountCol === FIRST_COL && lastCol > amountCol) {
+    // Amount is the first column, so there is no room before it: put the label after it.
+    if (lastCol > amountCol + 1) ws.mergeCells(rowIdx, amountCol + 1, rowIdx, lastCol);
+    const labelCell = ws.getCell(rowIdx, amountCol + 1);
+    labelCell.value = label;
+    labelCell.font = { bold: true };
+    labelCell.alignment = { horizontal: "left", vertical: "middle" };
+  }
 }
 
 function buildWorkbook(report: ConfigurableReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Custom Report", { pageSetup: PAGE_SETUP_A4_LANDSCAPE });
+  // Landscape A4, one page wide and as many pages tall as the rows need (the shared landscape
+// setup squeezes everything onto a single page, which is unreadable for a long list).
+const ws = wb.addWorksheet("Custom Report", {
+    pageSetup: { ...PAGE_SETUP_A4_LANDSCAPE, fitToHeight: 0 },
+  });
   const ids = report.columns;
   const lastCol = FIRST_COL + ids.length - 1;
   const amountCol = FIRST_COL + ids.indexOf("amount");
@@ -107,6 +119,10 @@ function buildWorkbook(report: ConfigurableReport): ExcelJS.Workbook {
   summary.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
   summary.font = { size: 9 };
   ws.getRow(3).height = Math.max(15, 13 * Math.ceil(summary.value.toString().length / 150));
+
+  // Keep the column headings visible on screen and repeat them on every printed page.
+  ws.views = [{ state: "frozen", ySplit: headerRow }];
+  ws.pageSetup.printTitlesRow = `${headerRow}:${headerRow}`;
 
   const h = ws.getRow(headerRow);
   h.height = 24;
