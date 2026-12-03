@@ -174,6 +174,31 @@ describe("ITMS multi-product master", () => {
     );
     expect(gsecs).toHaveLength(1);
 
+    // ITMS often leaves value_date blank and only fills trade_date.
+    const byTradeDate = filterLiveGsecs(
+      [
+        {
+          isin: "LKB01237G019",
+          counterparty_name: "NSB",
+          holding_amount: 488_293_648,
+          trade_date: "2026-07-18",
+          value_date: "NULL",
+          maturity_date: "2037-07-01",
+          status: "final_approved",
+        },
+        {
+          isin: "FUTURE",
+          holding_amount: 100,
+          trade_date: "2026-12-01",
+          maturity_date: "2030-01-01",
+          status: "final_approved",
+        },
+      ],
+      "2026-11-30",
+    );
+    expect(byTradeDate).toHaveLength(1);
+    expect(byTradeDate[0]?.isin).toBe("LKB01237G019");
+
     const master = buildMasterFromItmsHoldings(
       {
         fixedDeposits: [

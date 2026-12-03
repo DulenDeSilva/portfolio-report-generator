@@ -203,7 +203,9 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
   const startDate =
     parseIsoDate(row.tradeDate ?? row.trade_date) ?? parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
-  const amount = money(firstPositiveAmount(row.holdingAmount, row.faceValue));
+  const amount = money(
+    firstPositiveAmount(row.holdingAmount, row.holding_amount, row.faceValue, row.face_value),
+  );
   // Deal rows hold "NULL" text for missing values; the ISIN master coupon is the fallback.
   const coupon = [row.couponRate, row.coupon_rate, row.isin_coupon_rate]
     .map(toNumber)
