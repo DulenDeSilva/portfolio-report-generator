@@ -91,7 +91,9 @@ export interface ItmsGsecRow {
   maturityDate?: string | Date | null;
   maturity_date?: string | Date | null;
   faceValue?: number | string | null;
+  face_value?: number | string | null;
   holdingAmount?: number | string | null;
+  holding_amount?: number | string | null;
   yield?: number | string | null;
   yieldRate?: number | string | null;
   yield_rate?: number | string | null;
@@ -336,6 +338,17 @@ export function filterLiveDebentures(
   });
 }
 
+/**
+ * Start / settlement date used for the as-at live check.
+ * ITMS often fills trade_date and leaves value_date as null/"NULL".
+ */
+function gsecStartDate(row: ItmsGsecRow): Date | undefined {
+  return (
+    parseIsoDate(row.tradeDate ?? row.trade_date) ??
+    parseIsoDate(row.valueDate ?? row.value_date)
+  );
+}
+
 /** Approved GSec buy holdings with remaining face on the as-at date. */
 export function filterLiveGsecs(rows: ItmsGsecRow[], asAtDate: string): ItmsGsecRow[] {
   const asAt = requireAsAt(asAtDate);
@@ -343,11 +356,16 @@ export function filterLiveGsecs(rows: ItmsGsecRow[], asAtDate: string): ItmsGsec
   return rows.filter((row) => {
     if (isCancelledStatus(row.status ?? row.approvalStatus)) return false;
 
-    const valueDate = parseIsoDate(row.valueDate ?? row.value_date);
+    const startDate = gsecStartDate(row);
     const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
-    if (!isLiveOnAsAt(valueDate, maturityDate, asAt)) return false;
+    if (!isLiveOnAsAt(startDate, maturityDate, asAt)) return false;
 
-    const amount = firstPositiveAmount(row.holdingAmount, row.faceValue);
+    const amount = firstPositiveAmount(
+      row.holdingAmount,
+      row.holding_amount,
+      row.faceValue,
+      row.face_value,
+    );
     return amount > 0;
   });
 }
@@ -567,15 +585,26 @@ export async function fetchItmsPortfolioHoldings(
   if (!gsecResult.ok) {
     warnings.push(`GSec: ${errorText(gsecResult.err)}`);
   }
+
+  const repos = repoResult.ok ? filterLiveRepos(repoResult.rows, asAtDate) : [];
+  const debentures = debentureResult.ok ? filterLiveDebentures(debentureResult.rows, asAtDate) : [];
+  const gsecs = gsecResult.ok ? filterLiveGsecs(gsecResult.rows, asAtDate) : [];
+
+  if (gsecResult.ok && gsecResult.rows.length > 0 && gsecs.length === 0) {
+    warnings.push(
+      `GSec: ITMS returned ${gsecResult.rows.length} row(s) but none were live on ${asAtDate} after date/amount filters.`,
+    );
+  }
+
   if (warnings.length > 0) {
     console.warn(`[ITMS] Optional product fetch issues: ${warnings.join("; ")}`);
   }
 
   return {
     fixedDeposits,
-    repos: repoResult.ok ? filterLiveRepos(repoResult.rows, asAtDate) : [],
-    debentures: debentureResult.ok ? filterLiveDebentures(debentureResult.rows, asAtDate) : [],
-    gsecs: gsecResult.ok ? filterLiveGsecs(gsecResult.rows, asAtDate) : [],
+    repos,
+    debentures,
+    gsecs,
   };
 }
 
