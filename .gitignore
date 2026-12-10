@@ -36,6 +36,7 @@ Thumbs.db
 /samples/*
 !/samples/.gitkeep
 !/samples/README.md
+/letters/
 /inv portfolios/
 /output/
 
