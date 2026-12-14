@@ -1,4 +1,4 @@
-import type { ItmsFixedDepositRow } from "./itmsClient.js";
+import type { ItmsFixedDepositRow, ItmsRepoRow } from "./itmsClient.js";
 
 export interface ItmsCounterparty {
   unique_id: string;
@@ -6,6 +6,33 @@ export interface ItmsCounterparty {
   short_name?: string | null;
   long_name?: string | null;
   type?: string;
+}
+
+function normalizeNameKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
+function preferredCounterpartyLabel(cp: ItmsCounterparty): string {
+  return (cp.long_name?.trim() || cp.short_name?.trim() || "").trim();
+}
+
+/**
+ * Audit letters should only use the ITMS counterparty catalog (not issuer master /
+ * portfolio institution labels). Prefer corporate banks for FD/Repo deals.
+ */
+export function counterpartiesForLetters(catalog: ItmsCounterparty[]): ItmsCounterparty[] {
+  const corporate = catalog.filter((cp) => {
+    const type = String(cp.type ?? "").toLowerCase();
+    const unique = String(cp.unique_id ?? "").toLowerCase();
+    if (type.includes("corporate") || unique.startsWith("c")) return true;
+    // Keep untyped catalog rows that still look corporate (c-prefix handled above).
+    return !type.includes("individual") && !type.includes("joint") && !unique.startsWith("i") && !unique.startsWith("j");
+  });
+  return corporate.length > 0 ? corporate : catalog;
 }
 
 /** Build a lookup from ITMS counterparty catalog (unique_id, numeric id, ID:nnn). */
@@ -27,6 +54,20 @@ export function buildCounterpartyLookup(catalog: ItmsCounterparty[]): Map<string
     else if (unique.startsWith("j")) map.set(`j${id}`, name);
   }
 
+  return map;
+}
+
+/** Name → preferred catalog label, for matching free-text counterparty fields. */
+export function buildCounterpartyNameLookup(catalog: ItmsCounterparty[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const cp of catalog) {
+    const preferred = preferredCounterpartyLabel(cp);
+    if (!preferred) continue;
+    for (const candidate of [cp.short_name, cp.long_name, preferred]) {
+      const key = normalizeNameKey(String(candidate ?? ""));
+      if (key) map.set(key, preferred);
+    }
+  }
   return map;
 }
 
@@ -61,6 +102,13 @@ function lookupFirst(lookup: Map<string, string>, candidates: string[]): string 
   return undefined;
 }
 
+type CounterpartyNameFields = {
+  counterparty_id?: string | number | null;
+  counterparty_name?: string | null;
+  counterparty_long_name?: string | null;
+  counterpartyName?: string | null;
+};
+
 /** Resolve a display name for a fixed-deposit row using counterparty_id and catalog. */
 export function resolveCounterpartyDisplayName(
   row: Pick<
@@ -89,6 +137,40 @@ export function resolveCounterpartyDisplayName(
   return longName || undefined;
 }
 
+/**
+ * Letter grouping: only accept names that exist in the counterparty catalog.
+ * Never falls back to portfolio / institution / issuer labels.
+ */
+export function resolveLetterCounterpartyLabel(
+  row: CounterpartyNameFields,
+  idLookup: Map<string, string>,
+  nameLookup: Map<string, string>,
+): string | undefined {
+  if (row.counterparty_id != null && String(row.counterparty_id).trim() !== "") {
+    const hit = lookupFirst(idLookup, lookupCandidates(String(row.counterparty_id)));
+    if (hit) return nameLookup.get(normalizeNameKey(hit)) ?? hit;
+  }
+
+  const nameCandidates = [
+    row.counterpartyName,
+    row.counterparty_name,
+    row.counterparty_long_name,
+  ];
+  for (const raw of nameCandidates) {
+    const text = String(raw ?? "").trim();
+    if (!text) continue;
+    if (isIdLikeLabel(text)) {
+      const hit = lookupFirst(idLookup, lookupCandidates(text));
+      if (hit) return nameLookup.get(normalizeNameKey(hit)) ?? hit;
+      continue;
+    }
+    const byName = nameLookup.get(normalizeNameKey(text));
+    if (byName) return byName;
+  }
+
+  return undefined;
+}
+
 export function enrichFixedDepositCounterpartyNames(
   rows: ItmsFixedDepositRow[],
   lookup: Map<string, string>,
@@ -102,4 +184,13 @@ export function enrichFixedDepositCounterpartyNames(
       counterparty_long_name: row.counterparty_long_name?.trim() || resolved,
     };
   });
+}
+
+export function repoCounterpartyFields(row: ItmsRepoRow): CounterpartyNameFields {
+  return {
+    counterparty_id: (row as ItmsRepoRow & { counterparty_id?: string | number | null }).counterparty_id,
+    counterpartyName: row.counterpartyName,
+    counterparty_name: row.counterparty_name,
+    counterparty_long_name: row.counterparty_long_name,
+  };
 }

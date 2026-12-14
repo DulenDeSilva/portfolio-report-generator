@@ -1,12 +1,41 @@
 import { describe, expect, it } from "vitest";
+import {
+  buildCounterpartyLookup,
+  buildCounterpartyNameLookup,
+  counterpartiesForLetters,
+  resolveLetterCounterpartyLabel,
+} from "../src/integrations/itmsCounterpartyLookup.js";
 import { buildOurRef } from "../src/letters/buildLetter.js";
 import {
   formatLetterAmount,
   formatLetterDateLabel,
   formatLetterRate,
-  normalizePartyKey,
 } from "../src/letters/format.js";
 import { groupLetterCounterparties } from "../src/letters/groupHoldings.js";
+
+const catalog = [
+  {
+    unique_id: "c12",
+    original_id: 12,
+    short_name: "People's Bank",
+    long_name: "People's Bank PLC",
+    type: "corporate",
+  },
+  {
+    unique_id: "c3",
+    original_id: 3,
+    short_name: "BOC",
+    long_name: "Bank of Ceylon",
+    type: "corporate",
+  },
+  {
+    unique_id: "i9",
+    original_id: 9,
+    short_name: "Some Individual",
+    long_name: "Some Individual",
+    type: "individual",
+  },
+];
 
 describe("audit letter formatting", () => {
   it("formats letter dates with ordinals", () => {
@@ -25,36 +54,77 @@ describe("audit letter formatting", () => {
     expect(buildOurRef("2026", "13")).toBe("MSPS/2026/13");
   });
 
-  it("groups FD and Repo holdings by counterparty label", () => {
-    const groups = groupLetterCounterparties({
-      fixedDeposits: [
-        {
-          counterparty_name: "Bank of Ceylon",
-          file_number: "90683829",
-          value_date: "2023-05-02",
-          maturity_date: "2028-05-02",
-          requested_amount: 100,
-          target_yield: 10,
-          status: "Approved",
-          current_approval_level: "final_approved",
-        },
-      ],
-      repos: [
-        {
-          counterpartyName: "NSB Fund Management Co. Ltd",
-          deal_number: "CusRepo-1-202500003375",
-          valueDate: "2025-12-08",
-          maturityDate: "2026-01-08",
-          principalAmount: 500,
-          interestRate: 8.05,
-        },
-      ],
-      debentures: [],
-      gsecs: [],
-    });
+  it("groups FD and Repo under counterparty catalog names only", () => {
+    const groups = groupLetterCounterparties(
+      {
+        fixedDeposits: [
+          {
+            counterparty_id: 3,
+            counterparty_name: "ID:3",
+            portfolio: "Hatton National Bank FD",
+            file_number: "90683829",
+            value_date: "2023-05-02",
+            maturity_date: "2028-05-02",
+            requested_amount: 100,
+            target_yield: 10,
+            status: "Approved",
+            current_approval_level: "final_approved",
+          },
+          {
+            // Issuer-like free text with no catalog match — must be ignored.
+            counterparty_name: "Hatton National Bank Debenture Issuer",
+            portfolio: "Hatton National Bank FD",
+            requested_amount: 50,
+            status: "Approved",
+            current_approval_level: "final_approved",
+          },
+        ],
+        repos: [
+          {
+            counterparty_id: 12,
+            counterpartyName: "People's Bank",
+            deal_number: "CusRepo-1-202500003375",
+            valueDate: "2025-12-08",
+            maturityDate: "2026-01-08",
+            principalAmount: 500,
+            interestRate: 8.05,
+          },
+        ],
+        debentures: [],
+        gsecs: [],
+      },
+      catalog,
+    );
+
     expect(groups).toHaveLength(2);
-    expect(normalizePartyKey(groups[0]!.label)).toBeTruthy();
-    expect(groups.some((g) => g.fds.length === 1)).toBe(true);
-    expect(groups.some((g) => g.repos.length === 1)).toBe(true);
+    expect(groups.map((g) => g.label).sort()).toEqual(["Bank of Ceylon", "People's Bank PLC"]);
+    expect(groups.find((g) => g.label === "Bank of Ceylon")?.fds).toHaveLength(1);
+    expect(groups.find((g) => g.label === "People's Bank PLC")?.repos).toHaveLength(1);
+    expect(groups.some((g) => /issuer|hatton/i.test(g.label))).toBe(false);
+  });
+
+  it("prefers corporate counterparties for letter catalog", () => {
+    const letterCatalog = counterpartiesForLetters(catalog);
+    expect(letterCatalog.every((cp) => String(cp.unique_id).startsWith("c"))).toBe(true);
+  });
+
+  it("resolves letter labels only via catalog", () => {
+    const letterCatalog = counterpartiesForLetters(catalog);
+    const idLookup = buildCounterpartyLookup(letterCatalog);
+    const nameLookup = buildCounterpartyNameLookup(letterCatalog);
+    expect(
+      resolveLetterCounterpartyLabel(
+        { counterparty_id: 3, counterparty_name: "ID:3" },
+        idLookup,
+        nameLookup,
+      ),
+    ).toBe("Bank of Ceylon");
+    expect(
+      resolveLetterCounterpartyLabel(
+        { counterparty_name: "Random Issuer Name" },
+        idLookup,
+        nameLookup,
+      ),
+    ).toBeUndefined();
   });
 });

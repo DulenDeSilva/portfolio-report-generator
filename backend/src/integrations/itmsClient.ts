@@ -32,6 +32,7 @@ export interface ItmsRepoRow {
   deal_number?: string | null;
   dealType?: string | null;
   deal_type?: string | null;
+  counterparty_id?: string | number | null;
   counterpartyName?: string | null;
   counterparty_name?: string | null;
   counterparty_long_name?: string | null;

@@ -1,4 +1,5 @@
 import type { ItmsPortfolioHoldings } from "../integrations/itmsClient.js";
+import type { ItmsCounterparty } from "../integrations/itmsCounterpartyLookup.js";
 import { formatLetterDateLabel, yearFromIso } from "./format.js";
 import {
   fdToLetterLine,
@@ -77,15 +78,19 @@ export function buildAuditLetterModel(
   };
 }
 
-export function listCounterpartiesForLetters(holdings: ItmsPortfolioHoldings): LetterCounterpartySummary[] {
-  return summarizeCounterparties(groupLetterCounterparties(holdings));
+export function listCounterpartiesForLetters(
+  holdings: ItmsPortfolioHoldings,
+  catalog: ItmsCounterparty[],
+): LetterCounterpartySummary[] {
+  return summarizeCounterparties(groupLetterCounterparties(holdings, catalog));
 }
 
 export function resolveCounterpartyGroup(
   holdings: ItmsPortfolioHoldings,
+  catalog: ItmsCounterparty[],
   counterpartyId: string,
 ): CounterpartyHoldings | undefined {
-  return findCounterpartyGroup(groupLetterCounterparties(holdings), counterpartyId);
+  return findCounterpartyGroup(groupLetterCounterparties(holdings, catalog), counterpartyId);
 }
 
 export function availableProductsForGroup(group: CounterpartyHoldings): Array<"fd" | "repo"> {

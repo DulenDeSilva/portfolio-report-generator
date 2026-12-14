@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
-import { fetchItmsPortfolioHoldings, ItmsClientError } from "../integrations/itmsClient.js";
+import { fetchItmsCounterparties, fetchItmsPortfolioHoldings, ItmsClientError } from "../integrations/itmsClient.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
+import type { ItmsCounterparty } from "../integrations/itmsCounterpartyLookup.js";
 import {
   availableProductsForGroup,
   buildAuditLetterModel,
@@ -95,19 +96,27 @@ function safeFilePart(value: string): string {
   return value.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "letter";
 }
 
-async function loadHoldings(req: Request) {
+async function loadHoldings(req: Request): Promise<{
+  asAtDate: string;
+  holdings: Awaited<ReturnType<typeof fetchItmsPortfolioHoldings>>;
+  catalog: ItmsCounterparty[];
+}> {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const asAtDate = parseAsAtDate(body);
   const token = extractItmsToken(req);
-  const holdings = await fetchItmsPortfolioHoldings(asAtDate, loadItmsConfig(), token);
-  return { asAtDate, holdings };
+  const config = loadItmsConfig();
+  const [holdings, catalog] = await Promise.all([
+    fetchItmsPortfolioHoldings(asAtDate, config, token),
+    fetchItmsCounterparties(config, token),
+  ]);
+  return { asAtDate, holdings, catalog };
 }
 
 export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/counterparties", async (req: Request, res: Response) => {
     try {
-      const { asAtDate, holdings } = await loadHoldings(req);
-      const counterparties = listCounterpartiesForLetters(holdings);
+      const { asAtDate, holdings, catalog } = await loadHoldings(req);
+      const counterparties = listCounterpartiesForLetters(holdings, catalog);
       res.json({
         asAtDate,
         counterparties,
@@ -126,11 +135,11 @@ export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/preview", async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const { asAtDate, holdings } = await loadHoldings(req);
+      const { asAtDate, holdings, catalog } = await loadHoldings(req);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
       if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
 
-      const group = resolveCounterpartyGroup(holdings, counterpartyId);
+      const group = resolveCounterpartyGroup(holdings, catalog, counterpartyId);
       if (!group) throw new ItmsClientError("No holdings found for the selected counterparty.");
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;
@@ -190,11 +199,11 @@ export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/generate", async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const { asAtDate, holdings } = await loadHoldings(req);
+      const { asAtDate, holdings, catalog } = await loadHoldings(req);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
       if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
 
-      const group = resolveCounterpartyGroup(holdings, counterpartyId);
+      const group = resolveCounterpartyGroup(holdings, catalog, counterpartyId);
       if (!group) throw new ItmsClientError("No holdings found for the selected counterparty.");
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;

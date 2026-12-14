@@ -1,7 +1,13 @@
-import { institutionFromPortfolioLabel } from "../integrations/itmsToMaster.js";
-import { institutionName } from "../reports/shared/institutions.js";
 import type { ItmsFixedDepositRow, ItmsPortfolioHoldings, ItmsRepoRow } from "../integrations/itmsClient.js";
 import { firstPositiveAmount, parseIsoDate } from "../integrations/itmsClient.js";
+import {
+  buildCounterpartyLookup,
+  buildCounterpartyNameLookup,
+  counterpartiesForLetters,
+  repoCounterpartyFields,
+  resolveLetterCounterpartyLabel,
+  type ItmsCounterparty,
+} from "../integrations/itmsCounterpartyLookup.js";
 import {
   formatLetterAmount,
   formatLetterRate,
@@ -13,31 +19,6 @@ import type { LetterCounterpartySummary, LetterInvestmentLine } from "./types.js
 function cleanLabel(value: string | null | undefined): string | undefined {
   const text = String(value ?? "").trim();
   return text && text.toUpperCase() !== "NULL" ? text : undefined;
-}
-
-function fdInstitutionFallback(row: ItmsFixedDepositRow): string {
-  const portfolio = cleanLabel(row.portfolio_name) || cleanLabel(row.portfolio);
-  if (portfolio) return institutionName(institutionFromPortfolioLabel(portfolio));
-  const raw = cleanLabel(row.counterparty_name) || cleanLabel(row.counterparty_long_name) || "Unknown";
-  return institutionName(raw);
-}
-
-/** Prefer counterparty display name for letters; fall back to portfolio institution. */
-export function fdLetterPartyLabel(row: ItmsFixedDepositRow): string {
-  return (
-    cleanLabel(row.counterparty_long_name) ||
-    cleanLabel(row.counterparty_name) ||
-    fdInstitutionFallback(row)
-  );
-}
-
-export function repoLetterPartyLabel(row: ItmsRepoRow): string {
-  return (
-    cleanLabel(row.counterpartyName) ||
-    cleanLabel(row.counterparty_name) ||
-    cleanLabel(row.counterparty_long_name) ||
-    "Unknown"
-  );
 }
 
 function toNumber(value: number | string | null | undefined): number | undefined {
@@ -86,7 +67,17 @@ export interface CounterpartyHoldings {
   repos: ItmsRepoRow[];
 }
 
-export function groupLetterCounterparties(holdings: ItmsPortfolioHoldings): CounterpartyHoldings[] {
+/**
+ * Group live FD/Repo holdings under ITMS counterparties only.
+ * Portfolio / institution / issuer labels are never used as the grouping key.
+ */
+export function groupLetterCounterparties(
+  holdings: ItmsPortfolioHoldings,
+  catalog: ItmsCounterparty[],
+): CounterpartyHoldings[] {
+  const letterCatalog = counterpartiesForLetters(catalog);
+  const idLookup = buildCounterpartyLookup(letterCatalog);
+  const nameLookup = buildCounterpartyNameLookup(letterCatalog);
   const map = new Map<string, CounterpartyHoldings>();
 
   const ensure = (label: string): CounterpartyHoldings => {
@@ -100,10 +91,14 @@ export function groupLetterCounterparties(holdings: ItmsPortfolioHoldings): Coun
   };
 
   for (const row of holdings.fixedDeposits) {
-    ensure(fdLetterPartyLabel(row)).fds.push(row);
+    const label = resolveLetterCounterpartyLabel(row, idLookup, nameLookup);
+    if (!label) continue;
+    ensure(label).fds.push(row);
   }
   for (const row of holdings.repos) {
-    ensure(repoLetterPartyLabel(row)).repos.push(row);
+    const label = resolveLetterCounterpartyLabel(repoCounterpartyFields(row), idLookup, nameLookup);
+    if (!label) continue;
+    ensure(label).repos.push(row);
   }
 
   return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -117,24 +112,16 @@ export function summarizeCounterparties(groups: CounterpartyHoldings[]): LetterC
       label: g.label,
       fdCount: g.fds.length,
       repoCount: g.repos.length,
-    }));
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Match selected counterparty; also try institution-normalized FD labels. */
 export function findCounterpartyGroup(
   groups: CounterpartyHoldings[],
   counterpartyId: string,
 ): CounterpartyHoldings | undefined {
   const key = normalizePartyKey(counterpartyId);
-  const direct = groups.find((g) => g.id === key || normalizePartyKey(g.label) === key);
-  if (direct) return direct;
-
-  // Soft match: selected board institution equals FD portfolio institution.
-  return groups.find((g) => {
-    if (g.fds.some((row) => normalizePartyKey(fdInstitutionFallback(row)) === key)) return true;
-    if (g.repos.some((row) => normalizePartyKey(repoLetterPartyLabel(row)) === key)) return true;
-    return false;
-  });
+  return groups.find((g) => g.id === key || normalizePartyKey(g.label) === key);
 }
 
 /** Stable sort for letter tables. */
