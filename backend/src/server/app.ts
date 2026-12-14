@@ -6,6 +6,7 @@ import { inspectWorkbook, parseMasterWorkbook } from "../core/index.js";
 import { registerScheduleRoutes } from "./reports.js";
 import { registerConvertRoutes } from "./convertPortfolio.js";
 import { registerItmsPortfolioRoutes } from "./itmsPortfolio.js";
+import { registerAuditLetterRoutes } from "./auditLetters.js";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -62,6 +63,7 @@ export function createServer() {
   registerScheduleRoutes(app, upload, loadMaster);
   registerConvertRoutes(app, upload);
   registerItmsPortfolioRoutes(app);
+  registerAuditLetterRoutes(app);
 
   return app;
 }
