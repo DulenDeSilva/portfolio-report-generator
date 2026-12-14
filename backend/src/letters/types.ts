@@ -1,4 +1,4 @@
-export type LetterProduct = "fd" | "repo" | "combined";
+export type LetterProduct = "fd" | "repo" | "debenture" | "tbond" | "combined";
 
 export interface LetterAddressee {
   contactName: string;
@@ -22,10 +22,21 @@ export interface LetterInvestmentLine {
   rateDisplay: string;
 }
 
+/** HNB-style debenture confirmation block. */
+export interface DebentureIssueBlock {
+  id: string;
+  title: string;
+  quantityDisplay: string;
+  rateDisplay: string;
+  trustee: string;
+}
+
 export interface LetterProductSection {
-  product: "fd" | "repo";
+  product: "fd" | "repo" | "debenture" | "tbond";
   title: string;
   lines: LetterInvestmentLine[];
+  issues?: DebentureIssueBlock[];
+  faceValueDisplay?: string;
 }
 
 export interface AuditLetterModel {
@@ -45,7 +56,18 @@ export interface LetterCounterpartySummary {
   label: string;
   fdCount: number;
   repoCount: number;
+  debentureCount: number;
+  tbondCount: number;
+  debentureIssues: Array<Pick<DebentureIssueBlock, "id" | "title" | "quantityDisplay" | "rateDisplay">>;
 }
+
+/** Fixed lines on the HNB-style debenture letter. */
+export const DEBENTURE_HOLDER = {
+  name: "The Ceylon Chamber of Commerce Account No. 02",
+  careOf: "C/O    MSPS",
+  cdsAccountNo: "MSB-000002602-LC-00",
+  slipAccount: "The Ceylon Chamber of Commerce Account No 02 (MSB-2602-LC)",
+};
 
 export interface AuditLetterRequestInput {
   asAtDate: string;

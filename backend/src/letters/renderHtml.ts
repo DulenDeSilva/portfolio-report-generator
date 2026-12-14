@@ -1,5 +1,5 @@
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
-import { MSPS_LETTERHEAD } from "./types.js";
+import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
 function esc(value: string): string {
   return value
@@ -20,7 +20,28 @@ function addresseeBlock(model: AuditLetterModel): string {
   return lines.map((l) => esc(l)).join("<br/>");
 }
 
+function debentureBlocks(section: LetterProductSection): string {
+  const issues = (section.issues ?? [])
+    .map(
+      (issue) => `
+      <p>
+        <strong>${esc(issue.title)}</strong><br/>
+        ${esc(issue.quantityDisplay)} debentures (Rs. 100/- per debenture)<br/>
+        Interest Rate Applicable – ${esc(issue.rateDisplay)} p.a.<br/>
+        Trustee to the Issue – ${esc(issue.trustee || "________________")}
+      </p>`,
+    )
+    .join("");
+  return `<h4>${esc(section.title)}</h4>${issues}`;
+}
+
+function treasuryBondLine(section: LetterProductSection): string {
+  return `<p><strong>Treasury Bonds (Face Value)</strong> = Rs. ${esc(section.faceValueDisplay ?? "")}</p>`;
+}
+
 function investmentTable(section: LetterProductSection): string {
+  if (section.product === "debenture") return debentureBlocks(section);
+  if (section.product === "tbond") return treasuryBondLine(section);
   const refHeader = section.product === "repo" ? "Ref No." : "Account No.";
   const rows = section.lines
     .map(
@@ -55,6 +76,12 @@ function investmentTable(section: LetterProductSection): string {
 export function renderAuditLetterHtml(model: AuditLetterModel): string {
   const auditorLines = [model.auditor.name, ...model.auditor.addressLines].filter(Boolean);
   const tables = model.sections.map(investmentTable).join("");
+  const hasDebentures = model.sections.some((section) => section.product === "debenture");
+  const holderBlock = hasDebentures
+    ? `<p><strong>Debenture Holder’s Name :-</strong> ${esc(DEBENTURE_HOLDER.name)}<br/>${esc(DEBENTURE_HOLDER.careOf)}<br/>
+<strong>CDS Account No. :-</strong> ${esc(DEBENTURE_HOLDER.cdsAccountNo)}</p>`
+    : "";
+  const slipAccount = hasDebentures ? `<p>${esc(DEBENTURE_HOLDER.slipAccount)}</p>` : "";
 
   return `<!DOCTYPE html>
 <html>
@@ -116,6 +143,7 @@ ${esc(MSPS_LETTERHEAD.website)}</div>
       ${auditorLines.map(esc).join("<br/>")}
     </p>
     <p><strong>Email address of MSPS:</strong><br/>${esc(model.mspsEmail)}</p>
+    ${holderBlock}
   </div>
 
   <div class="sig">
@@ -133,6 +161,7 @@ ${esc(MSPS_LETTERHEAD.website)}</div>
       Audit Confirmation of Balance due to Mercantile Service Provident Society<br/>
       as at ${esc(model.asAtLabel)}
     </div>
+    ${slipAccount}
     <p>Please strike out A or B.</p>
     <p><strong>A</strong> We confirm that the balance due to the above Provident Society as at date above was</p>
     ${tables}

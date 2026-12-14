@@ -1,146 +1,174 @@
-import type { ItmsFixedDepositRow, ItmsPortfolioHoldings, ItmsRepoRow } from "../integrations/itmsClient.js";
-import { firstPositiveAmount, parseIsoDate } from "../integrations/itmsClient.js";
-import {
-  buildCounterpartyLookup,
-  buildCounterpartyNameLookup,
-  counterpartiesForLetters,
-  repoCounterpartyFields,
-  resolveLetterCounterpartyLabel,
-  type ItmsCounterparty,
-} from "../integrations/itmsCounterpartyLookup.js";
-import {
-  formatLetterAmount,
-  formatLetterRate,
-  formatTableDate,
-  normalizePartyKey,
-} from "./format.js";
-import type { LetterCounterpartySummary, LetterInvestmentLine } from "./types.js";
-
-function cleanLabel(value: string | null | undefined): string | undefined {
-  const text = String(value ?? "").trim();
-  return text && text.toUpperCase() !== "NULL" ? text : undefined;
-}
-
-function toNumber(value: number | string | null | undefined): number | undefined {
-  if (value == null || value === "") return undefined;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : undefined;
-}
-
-export function fdToLetterLine(row: ItmsFixedDepositRow): LetterInvestmentLine {
-  const amount = firstPositiveAmount(row.requested_amount) ?? 0;
-  return {
-    investType: "FD",
-    accountOrRef: String(row.file_number ?? row.request_no ?? "").trim(),
-    depositDate: formatTableDate(row.value_date ?? undefined),
-    maturityDate: formatTableDate(row.maturity_date ?? undefined),
-    amountDisplay: formatLetterAmount(amount),
-    rateDisplay: formatLetterRate(toNumber(row.target_yield)),
-  };
-}
-
-export function repoToLetterLine(row: ItmsRepoRow): LetterInvestmentLine {
-  const amount =
-    firstPositiveAmount(row.principalAmount, row.principal_amount) ??
-    toNumber(row.principalAmount) ??
-    toNumber(row.principal_amount) ??
-    0;
-  const ref =
-    cleanLabel(row.deal_number) ||
-    cleanLabel(row.fileNumber) ||
-    cleanLabel(row.file_number) ||
-    "";
-  return {
-    investType: "Repo",
-    accountOrRef: ref,
-    depositDate: formatTableDate(row.valueDate ?? row.value_date ?? undefined),
-    maturityDate: formatTableDate(row.maturityDate ?? row.maturity_date ?? undefined),
-    amountDisplay: formatLetterAmount(amount),
-    rateDisplay: formatLetterRate(toNumber(row.interestRate ?? row.rate)),
-  };
-}
+import type { Holding, MasterPortfolio } from "../core/types.js";
+import type { ItmsPortfolioHoldings } from "../integrations/itmsClient.js";
+import { formatLetterAmount, formatLetterQuantity, formatLetterRate, formatTableDate, normalizePartyKey } from "./format.js";
+import type { DebentureIssueBlock, LetterCounterpartySummary, LetterInvestmentLine } from "./types.js";
 
 export interface CounterpartyHoldings {
   id: string;
   label: string;
-  fds: ItmsFixedDepositRow[];
-  repos: ItmsRepoRow[];
+  fds: Holding[];
+  repos: Holding[];
+  debentures: Holding[];
+  tbonds: Holding[];
+  /** Original ITMS repo rows, keyed by holding.sourceRow, for deal/ref numbers. */
+  repoRefs: Map<number, string>;
+  debentureIssues: DebentureIssueBlock[];
+  tbondFaceValue: number;
+}
+
+function moneyNumber(value: Holding["amount"]): number {
+  const n = Number(value.toString());
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function holdingToLetterLine(
+  holding: Holding,
+  investType: "FD" | "Repo",
+  accountOrRef: string,
+): LetterInvestmentLine {
+  return {
+    investType,
+    accountOrRef,
+    depositDate: formatTableDate(holding.startDate),
+    maturityDate: formatTableDate(holding.maturityDate),
+    amountDisplay: formatLetterAmount(moneyNumber(holding.amount)),
+    rateDisplay: formatLetterRate(holding.interestRate),
+  };
+}
+
+function repoRefForHolding(holding: Holding, holdings: ItmsPortfolioHoldings): string {
+  if (holding.fileNo.trim()) return holding.fileNo.trim();
+  const row = holdings.repos[holding.sourceRow - 1];
+  return String(row?.deal_number ?? row?.fileNumber ?? row?.file_number ?? "").trim();
+}
+
+function positiveNumber(...values: Array<number | string | null | undefined>): number {
+  for (const value of values) {
+    if (value == null || value === "") continue;
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return 0;
+}
+
+/** Sample letters count debentures at Rs. 100 par from face value. */
+function debentureQuantity(holding: Holding, holdings: ItmsPortfolioHoldings): number {
+  const row = holdings.debentures[holding.sourceRow - 1];
+  const face = positiveNumber(row?.faceValue, holding.amount.toString());
+  return face > 0 ? face / 100 : 0;
+}
+
+function issueYear(holding: Holding): string {
+  return holding.startDate ? String(holding.startDate.getFullYear()) : "";
+}
+
+export function debentureIssueFromHolding(
+  holding: Holding,
+  holdings: ItmsPortfolioHoldings,
+  trustee = "",
+): DebentureIssueBlock {
+  const year = issueYear(holding);
+  const kind = holding.type && holding.type !== "Debenture" ? holding.type : "Debenture";
+  const title = year
+    ? `${holding.institution} – ${kind} Issue ${year}`
+    : `${holding.institution} – ${kind}`;
+  return {
+    id: `${normalizePartyKey(holding.institution)}-${kind}-${year}-${holding.sourceRow}`,
+    title,
+    quantityDisplay: formatLetterQuantity(debentureQuantity(holding, holdings)),
+    rateDisplay: formatLetterRate(holding.interestRate),
+    trustee,
+  };
+}
+
+function tbondFace(holding: Holding, holdings: ItmsPortfolioHoldings): number {
+  const row = holdings.gsecs[holding.sourceRow - 1];
+  return positiveNumber(row?.faceValue, row?.face_value, holding.amount.toString());
 }
 
 /**
- * Group live FD/Repo holdings under ITMS counterparties only.
- * Portfolio / institution / issuer labels are never used as the grouping key.
+ * Group the same FD/Repo rows the Investment Portfolio report shows,
+ * under the same institution names.
  */
-export function groupLetterCounterparties(
-  holdings: ItmsPortfolioHoldings,
-  catalog: ItmsCounterparty[],
+export function groupLetterInstitutions(
+  master: MasterPortfolio,
+  itmsHoldings: ItmsPortfolioHoldings,
 ): CounterpartyHoldings[] {
-  const letterCatalog = counterpartiesForLetters(catalog);
-  const idLookup = buildCounterpartyLookup(letterCatalog);
-  const nameLookup = buildCounterpartyNameLookup(letterCatalog);
   const map = new Map<string, CounterpartyHoldings>();
 
   const ensure = (label: string): CounterpartyHoldings => {
     const id = normalizePartyKey(label) || "unknown";
     let entry = map.get(id);
     if (!entry) {
-      entry = { id, label, fds: [], repos: [] };
+      entry = {
+        id,
+        label,
+        fds: [],
+        repos: [],
+        debentures: [],
+        tbonds: [],
+        repoRefs: new Map(),
+        debentureIssues: [],
+        tbondFaceValue: 0,
+      };
       map.set(id, entry);
     }
     return entry;
   };
 
-  for (const row of holdings.fixedDeposits) {
-    const label = resolveLetterCounterpartyLabel(row, idLookup, nameLookup);
-    if (!label) continue;
-    ensure(label).fds.push(row);
-  }
-  for (const row of holdings.repos) {
-    const label = resolveLetterCounterpartyLabel(repoCounterpartyFields(row), idLookup, nameLookup);
-    if (!label) continue;
-    ensure(label).repos.push(row);
+  for (const holding of master.holdings) {
+    if (holding.section === "FIXED_DEPOSITS") {
+      ensure(holding.institution).fds.push(holding);
+    } else if (holding.section === "REPOS") {
+      const group = ensure(holding.institution);
+      group.repos.push(holding);
+      group.repoRefs.set(holding.sourceRow, repoRefForHolding(holding, itmsHoldings));
+    } else if (holding.section === "DEBENTURES") {
+      const group = ensure(holding.institution);
+      group.debentures.push(holding);
+      group.debentureIssues.push(debentureIssueFromHolding(holding, itmsHoldings));
+    } else if (holding.section === "TREASURY_BONDS") {
+      const group = ensure(holding.institution);
+      group.tbonds.push(holding);
+      group.tbondFaceValue += tbondFace(holding, itmsHoldings);
+    }
   }
 
-  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label));
+  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, "en"));
 }
 
-export function summarizeCounterparties(groups: CounterpartyHoldings[]): LetterCounterpartySummary[] {
+export function summarizeInstitutions(groups: CounterpartyHoldings[]): LetterCounterpartySummary[] {
   return groups
-    .filter((g) => g.fds.length > 0 || g.repos.length > 0)
+    .filter((g) => g.fds.length > 0 || g.repos.length > 0 || g.debentures.length > 0 || g.tbonds.length > 0)
     .map((g) => ({
       id: g.id,
       label: g.label,
       fdCount: g.fds.length,
       repoCount: g.repos.length,
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+      debentureCount: g.debentures.length,
+      tbondCount: g.tbonds.length,
+      debentureIssues: g.debentureIssues.map(({ id, title, quantityDisplay, rateDisplay }) => ({
+        id,
+        title,
+        quantityDisplay,
+        rateDisplay,
+      })),
+    }));
 }
 
-export function findCounterpartyGroup(
+export function findInstitutionGroup(
   groups: CounterpartyHoldings[],
-  counterpartyId: string,
+  institutionId: string,
 ): CounterpartyHoldings | undefined {
-  const key = normalizePartyKey(counterpartyId);
+  const key = normalizePartyKey(institutionId);
   return groups.find((g) => g.id === key || normalizePartyKey(g.label) === key);
 }
 
-/** Stable sort for letter tables. */
-export function sortFdRows(rows: ItmsFixedDepositRow[]): ItmsFixedDepositRow[] {
+export function sortHoldings(rows: Holding[]): Holding[] {
   return [...rows].sort((a, b) => {
-    const da = parseIsoDate(a.value_date)?.getTime() ?? 0;
-    const db = parseIsoDate(b.value_date)?.getTime() ?? 0;
+    const da = a.startDate?.getTime() ?? 0;
+    const db = b.startDate?.getTime() ?? 0;
     if (da !== db) return da - db;
-    return String(a.file_number ?? a.request_no ?? "").localeCompare(
-      String(b.file_number ?? b.request_no ?? ""),
-    );
-  });
-}
-
-export function sortRepoRows(rows: ItmsRepoRow[]): ItmsRepoRow[] {
-  return [...rows].sort((a, b) => {
-    const da = parseIsoDate(a.valueDate ?? a.value_date)?.getTime() ?? 0;
-    const db = parseIsoDate(b.valueDate ?? b.value_date)?.getTime() ?? 0;
-    if (da !== db) return da - db;
-    return String(a.deal_number ?? "").localeCompare(String(b.deal_number ?? ""));
+    return a.fileNo.localeCompare(b.fileNo);
   });
 }

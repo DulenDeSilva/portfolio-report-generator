@@ -45,6 +45,12 @@ export function formatLetterAmount(value: number): string {
   return `${sign}${wholeFmt}/${String(cents).padStart(2, "0")}`;
 }
 
+/** Whole-number count, e.g. 2,543,000. */
+export function formatLetterQuantity(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  return Math.round(value).toLocaleString("en-US");
+}
+
 export function formatLetterRate(rate: number | null | undefined): string {
   if (rate == null || !Number.isFinite(rate)) return "";
   return `${rate.toFixed(2)}%`;

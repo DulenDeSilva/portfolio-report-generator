@@ -1,6 +1,6 @@
 import PDFDocument from "pdfkit";
 import type { AuditLetterModel, LetterProductSection } from "./types.js";
-import { MSPS_LETTERHEAD } from "./types.js";
+import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
 function collect(
   doc: PDFKit.PDFDocument,
@@ -22,6 +22,21 @@ function writeAddressee(doc: PDFKit.PDFDocument, model: AuditLetterModel): void 
 
 function writeInvestmentTable(doc: PDFKit.PDFDocument, section: LetterProductSection): void {
   doc.moveDown(0.4);
+  if (section.product === "debenture") {
+    doc.font("Times-Bold").fontSize(10).text(section.title);
+    for (const issue of section.issues ?? []) {
+      doc.moveDown(0.3);
+      doc.font("Times-Bold").fontSize(10).text(issue.title);
+      doc.font("Times-Roman").text(`${issue.quantityDisplay} debentures (Rs. 100/- per debenture)`);
+      doc.text(`Interest Rate Applicable – ${issue.rateDisplay} p.a.`);
+      doc.text(`Trustee to the Issue – ${issue.trustee || "________________"}`);
+    }
+    return;
+  }
+  if (section.product === "tbond") {
+    doc.font("Times-Bold").fontSize(10).text(`Treasury Bonds (Face Value) = Rs. ${section.faceValueDisplay ?? ""}`);
+    return;
+  }
   doc.font("Times-Bold").fontSize(10).text(section.title);
   doc.font("Times-Bold").fontSize(8);
   const refHeader = section.product === "repo" ? "Ref No." : "Account No.";
@@ -80,6 +95,12 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   doc.moveDown(0.3);
   doc.text("Email address of MSPS:");
   doc.text(model.mspsEmail);
+  if (model.sections.some((section) => section.product === "debenture")) {
+    doc.moveDown(0.4);
+    doc.text(`Debenture Holder’s Name :- ${DEBENTURE_HOLDER.name}`);
+    doc.text(DEBENTURE_HOLDER.careOf);
+    doc.text(`CDS Account No. :- ${DEBENTURE_HOLDER.cdsAccountNo}`);
+  }
   doc.moveDown(1);
   doc.text("Yours faithfully,");
   doc.moveDown(2);
@@ -101,6 +122,9 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   doc.moveDown(0.3);
   doc.font("Times-Bold").text("Audit Confirmation of Balance due to Mercantile Service Provident Society");
   doc.text(`as at ${model.asAtLabel}`);
+  if (model.sections.some((section) => section.product === "debenture")) {
+    doc.font("Times-Roman").text(DEBENTURE_HOLDER.slipAccount);
+  }
   doc.font("Times-Roman").moveDown(0.4);
   doc.text("Please strike out A or B.");
   doc.moveDown(0.3);

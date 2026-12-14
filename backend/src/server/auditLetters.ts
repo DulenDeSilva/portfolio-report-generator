@@ -1,12 +1,16 @@
 import type { Express, Request, Response } from "express";
-import { fetchItmsCounterparties, fetchItmsPortfolioHoldings, ItmsClientError } from "../integrations/itmsClient.js";
+import {
+  fetchItmsPortfolioHoldings,
+  ItmsClientError,
+  resolveItmsToken,
+} from "../integrations/itmsClient.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
-import type { ItmsCounterparty } from "../integrations/itmsCounterpartyLookup.js";
+import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
 import {
   availableProductsForGroup,
   buildAuditLetterModel,
-  listCounterpartiesForLetters,
-  resolveCounterpartyGroup,
+  listInstitutionsForLetters,
+  resolveInstitutionGroup,
 } from "../letters/buildLetter.js";
 import { yearFromIso } from "../letters/format.js";
 import { renderAuditLetterDocx } from "../letters/renderDocx.js";
@@ -78,10 +82,10 @@ function parseAuditor(raw: unknown): LetterAuditor {
 
 function parseProducts(raw: unknown): LetterProduct[] {
   const list = Array.isArray(raw) ? raw.map((p) => String(p)) : [];
-  const allowed = new Set(["fd", "repo", "combined"]);
+  const allowed = new Set(["fd", "repo", "debenture", "tbond", "combined"]);
   const products = list.filter((p): p is LetterProduct => allowed.has(p));
   if (products.length === 0) {
-    throw new ItmsClientError('Select at least one product: "fd", "repo", and/or "combined".');
+    throw new ItmsClientError('Select at least one product: "fd", "repo", "debenture", "tbond", and/or "combined".');
   }
   return products;
 }
@@ -92,31 +96,37 @@ function parseFormats(raw: unknown): Array<"docx" | "pdf"> {
   return formats.length > 0 ? formats : ["docx", "pdf"];
 }
 
+function parseTrustees(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    out[key] = String(value ?? "").trim();
+  }
+  return out;
+}
+
 function safeFilePart(value: string): string {
   return value.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "letter";
 }
 
-async function loadHoldings(req: Request): Promise<{
-  asAtDate: string;
-  holdings: Awaited<ReturnType<typeof fetchItmsPortfolioHoldings>>;
-  catalog: ItmsCounterparty[];
-}> {
+async function loadLetterSource(req: Request) {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const asAtDate = parseAsAtDate(body);
-  const token = extractItmsToken(req);
   const config = loadItmsConfig();
-  const [holdings, catalog] = await Promise.all([
-    fetchItmsPortfolioHoldings(asAtDate, config, token),
-    fetchItmsCounterparties(config, token),
-  ]);
-  return { asAtDate, holdings, catalog };
+  const token = await resolveItmsToken(extractItmsToken(req), config);
+  const holdings = await fetchItmsPortfolioHoldings(asAtDate, config, token);
+  const master = buildMasterFromItmsHoldings(holdings, {
+    asAtDate,
+    entityName: config.entityName,
+  });
+  return { asAtDate, holdings, master };
 }
 
 export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/counterparties", async (req: Request, res: Response) => {
     try {
-      const { asAtDate, holdings, catalog } = await loadHoldings(req);
-      const counterparties = listCounterpartiesForLetters(holdings, catalog);
+      const { asAtDate, holdings, master } = await loadLetterSource(req);
+      const counterparties = listInstitutionsForLetters(master, holdings);
       res.json({
         asAtDate,
         counterparties,
@@ -135,12 +145,12 @@ export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/preview", async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const { asAtDate, holdings, catalog } = await loadHoldings(req);
+      const { asAtDate, holdings, master } = await loadLetterSource(req);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
       if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
 
-      const group = resolveCounterpartyGroup(holdings, catalog, counterpartyId);
-      if (!group) throw new ItmsClientError("No holdings found for the selected counterparty.");
+      const group = resolveInstitutionGroup(master, holdings, counterpartyId);
+      if (!group) throw new ItmsClientError("No holdings found for the selected institution.");
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;
       const ourRefSeq = String(body.ourRefSeq ?? "").trim();
@@ -150,6 +160,7 @@ export function registerAuditLetterRoutes(app: Express): void {
       if (!addressee.organization) addressee.organization = group.label;
       const auditor = parseAuditor(body.auditor);
       const products = parseProducts(body.products);
+      const trustees = parseTrustees(body.trustees);
 
       const previews = [];
       for (const product of products) {
@@ -166,6 +177,7 @@ export function registerAuditLetterRoutes(app: Express): void {
             addressee,
             auditor,
             group,
+            trustees,
           },
           product,
         );
@@ -179,7 +191,7 @@ export function registerAuditLetterRoutes(app: Express): void {
 
       if (previews.length === 0) {
         throw new ItmsClientError(
-          "Nothing to preview — selected products have no live holdings for this counterparty.",
+          "Nothing to preview — selected products have no live holdings for this institution.",
         );
       }
 
@@ -199,12 +211,12 @@ export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/generate", async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const { asAtDate, holdings, catalog } = await loadHoldings(req);
+      const { asAtDate, holdings, master } = await loadLetterSource(req);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
       if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
 
-      const group = resolveCounterpartyGroup(holdings, catalog, counterpartyId);
-      if (!group) throw new ItmsClientError("No holdings found for the selected counterparty.");
+      const group = resolveInstitutionGroup(master, holdings, counterpartyId);
+      if (!group) throw new ItmsClientError("No holdings found for the selected institution.");
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;
       const ourRefSeq = String(body.ourRefSeq ?? "").trim();
@@ -215,6 +227,7 @@ export function registerAuditLetterRoutes(app: Express): void {
       const auditor = parseAuditor(body.auditor);
       const products = parseProducts(body.products);
       const formats = parseFormats(body.formats);
+      const trustees = parseTrustees(body.trustees);
 
       const files: { product: LetterProduct; format: "docx" | "pdf"; filename: string; contentBase64: string }[] =
         [];
@@ -233,6 +246,7 @@ export function registerAuditLetterRoutes(app: Express): void {
             addressee,
             auditor,
             group,
+            trustees,
           },
           product,
         );
@@ -253,7 +267,7 @@ export function registerAuditLetterRoutes(app: Express): void {
 
       if (files.length === 0) {
         throw new ItmsClientError(
-          "Nothing to generate — selected products have no live holdings for this counterparty.",
+          "Nothing to generate — selected products have no live holdings for this institution.",
         );
       }
 

@@ -27,7 +27,9 @@ interface Rule {
 // Order matters only where patterns could overlap; the keywords here are
 // mutually exclusive so any order is safe.
 const RULES: Rule[] = [
-  { test: /ceylon/i, name: "Bank of Ceylon", shortName: "BOC", government: true },
+  // "Commercial Bank of Ceylon" must not match Bank of Ceylon.
+  { test: /commercial/i, name: "Commercial Bank", shortName: "Commercial Bank", government: false },
+  { test: /\bceylon\b/i, name: "Bank of Ceylon", shortName: "BOC", government: true },
   { test: /(national\s+savings|\bnsb\b)/i, name: "National Savings Bank", shortName: "NSB", government: true },
   { test: /people/i, name: "People's Bank", shortName: "People's Bank", government: true },
   { test: /dfcc/i, name: "DFCC Bank", shortName: "DFCC Bank", government: false },
@@ -35,7 +37,6 @@ const RULES: Rule[] = [
   { test: /(hatton|\bhnb\b)/i, name: "Hatton National Bank", shortName: "HNB", government: false },
   { test: /seylan/i, name: "Seylan Bank", shortName: "Seylan Bank", government: false },
   { test: /sampath/i, name: "Sampath Bank", shortName: "Sampath Bank", government: false },
-  { test: /commercial/i, name: "Commercial Bank", shortName: "Commercial Bank", government: false },
 ];
 
 export function classifyInstitution(raw: string): InstitutionInfo {

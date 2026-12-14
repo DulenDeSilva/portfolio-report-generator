@@ -12,7 +12,7 @@ import {
   WidthType,
 } from "docx";
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
-import { MSPS_LETTERHEAD } from "./types.js";
+import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
 function p(text: string, opts?: { bold?: boolean; size?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] }): Paragraph {
   return new Paragraph({
@@ -56,7 +56,25 @@ function cell(text: string, width: number, bold = false): TableCell {
   });
 }
 
+function debentureParagraphs(section: LetterProductSection): Array<Paragraph | Table> {
+  const blocks: Array<Paragraph | Table> = [p(section.title, { bold: true })];
+  for (const issue of section.issues ?? []) {
+    blocks.push(
+      ...blank(1),
+      p(issue.title, { bold: true }),
+      p(`${issue.quantityDisplay} debentures (Rs. 100/- per debenture)`),
+      p(`Interest Rate Applicable – ${issue.rateDisplay} p.a.`),
+      p(`Trustee to the Issue – ${issue.trustee || "________________"}`),
+    );
+  }
+  return blocks;
+}
+
 function investmentTable(section: LetterProductSection): Array<Paragraph | Table> {
+  if (section.product === "debenture") return debentureParagraphs(section);
+  if (section.product === "tbond") {
+    return [p(`Treasury Bonds (Face Value) = Rs. ${section.faceValueDisplay ?? ""}`, { bold: true })];
+  }
   const widths = [900, 1800, 1400, 1400, 1800, 900];
   const refHeader = section.product === "repo" ? "Ref No." : "Account No.";
   const header = new TableRow({
@@ -123,6 +141,14 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
     ...blank(1),
     p("Email address of MSPS:", { bold: true }),
     p(model.mspsEmail),
+    ...(model.sections.some((section) => section.product === "debenture")
+      ? [
+          ...blank(1),
+          p(`Debenture Holder’s Name :- ${DEBENTURE_HOLDER.name}`),
+          p(DEBENTURE_HOLDER.careOf),
+          p(`CDS Account No. :- ${DEBENTURE_HOLDER.cdsAccountNo}`),
+        ]
+      : []),
     ...blank(2),
     p("Yours faithfully,"),
     ...blank(3),
@@ -140,6 +166,9 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
     ...blank(1),
     p("Audit Confirmation of Balance due to Mercantile Service Provident Society", { bold: true }),
     p(`as at ${model.asAtLabel}`, { bold: true }),
+    ...(model.sections.some((section) => section.product === "debenture")
+      ? [p(DEBENTURE_HOLDER.slipAccount)]
+      : []),
     ...blank(1),
     p("Please strike out A or B."),
     ...blank(1),

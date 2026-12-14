@@ -1,41 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildCounterpartyLookup,
-  buildCounterpartyNameLookup,
-  counterpartiesForLetters,
-  resolveLetterCounterpartyLabel,
-} from "../src/integrations/itmsCounterpartyLookup.js";
+import { buildMasterFromItmsHoldings } from "../src/integrations/itmsToMaster.js";
 import { buildOurRef } from "../src/letters/buildLetter.js";
 import {
   formatLetterAmount,
   formatLetterDateLabel,
   formatLetterRate,
 } from "../src/letters/format.js";
-import { groupLetterCounterparties } from "../src/letters/groupHoldings.js";
-
-const catalog = [
-  {
-    unique_id: "c12",
-    original_id: 12,
-    short_name: "People's Bank",
-    long_name: "People's Bank PLC",
-    type: "corporate",
-  },
-  {
-    unique_id: "c3",
-    original_id: 3,
-    short_name: "BOC",
-    long_name: "Bank of Ceylon",
-    type: "corporate",
-  },
-  {
-    unique_id: "i9",
-    original_id: 9,
-    short_name: "Some Individual",
-    long_name: "Some Individual",
-    type: "individual",
-  },
-];
+import { groupLetterInstitutions } from "../src/letters/groupHoldings.js";
 
 describe("audit letter formatting", () => {
   it("formats letter dates with ordinals", () => {
@@ -54,77 +25,93 @@ describe("audit letter formatting", () => {
     expect(buildOurRef("2026", "13")).toBe("MSPS/2026/13");
   });
 
-  it("groups FD and Repo under counterparty catalog names only", () => {
-    const groups = groupLetterCounterparties(
-      {
-        fixedDeposits: [
-          {
-            counterparty_id: 3,
-            counterparty_name: "ID:3",
-            portfolio: "Hatton National Bank FD",
-            file_number: "90683829",
-            value_date: "2023-05-02",
-            maturity_date: "2028-05-02",
-            requested_amount: 100,
-            target_yield: 10,
-            status: "Approved",
-            current_approval_level: "final_approved",
-          },
-          {
-            // Issuer-like free text with no catalog match — must be ignored.
-            counterparty_name: "Hatton National Bank Debenture Issuer",
-            portfolio: "Hatton National Bank FD",
-            requested_amount: 50,
-            status: "Approved",
-            current_approval_level: "final_approved",
-          },
-        ],
-        repos: [
-          {
-            counterparty_id: 12,
-            counterpartyName: "People's Bank",
-            deal_number: "CusRepo-1-202500003375",
-            valueDate: "2025-12-08",
-            maturityDate: "2026-01-08",
-            principalAmount: 500,
-            interestRate: 8.05,
-          },
-        ],
-        debentures: [],
-        gsecs: [],
-      },
-      catalog,
-    );
+  it("groups letter holdings by the same institution names as the investment portfolio", () => {
+    const itmsHoldings = {
+      fixedDeposits: [
+        {
+          portfolio: "DFCC BANK FD",
+          counterparty_name: "DFCC BANK",
+          file_number: "101",
+          value_date: "2023-05-02",
+          maturity_date: "2028-05-02",
+          requested_amount: 100,
+          target_yield: 10,
+          status: "Approved",
+          current_approval_level: "final_approved",
+        },
+        {
+          portfolio: "Hatton National Bank FD",
+          file_number: "202",
+          value_date: "2024-01-01",
+          maturity_date: "2026-01-01",
+          requested_amount: 50,
+          target_yield: 9,
+          status: "Approved",
+          current_approval_level: "final_approved",
+        },
+      ],
+      repos: [
+        {
+          counterpartyName: "NATIONAL SAVINGS BANK",
+          deal_number: "CusRepo-1-202500003375",
+          valueDate: "2025-12-08",
+          maturityDate: "2026-01-08",
+          principalAmount: 500,
+          interestRate: 8.05,
+        },
+      ],
+      debentures: [
+        {
+          issuer: "Hatton National Bank",
+          investmentDate: "2019-09-23",
+          maturityDate: "2026-09-23",
+          faceValue: 254_300_000,
+          couponRate: 12.8,
+          debentureType: "Debenture",
+          status: "Approved",
+        },
+      ],
+      gsecs: [
+        {
+          counterpartyName: "Commercial Bank of Ceylon PLC",
+          face_value: 1_000_000_000,
+          holding_amount: 980_000_000,
+          trade_date: "2024-01-15",
+          maturity_date: "2030-01-15",
+          status: "Approved",
+        },
+        {
+          counterpartyName: "Commercial Bank",
+          faceValue: 840_000_000,
+          tradeDate: "2024-06-01",
+          maturityDate: "2031-06-01",
+          status: "Approved",
+        },
+      ],
+    };
 
-    expect(groups).toHaveLength(2);
-    expect(groups.map((g) => g.label).sort()).toEqual(["Bank of Ceylon", "People's Bank PLC"]);
-    expect(groups.find((g) => g.label === "Bank of Ceylon")?.fds).toHaveLength(1);
-    expect(groups.find((g) => g.label === "People's Bank PLC")?.repos).toHaveLength(1);
-    expect(groups.some((g) => /issuer|hatton/i.test(g.label))).toBe(false);
-  });
+    const master = buildMasterFromItmsHoldings(itmsHoldings, {
+      asAtDate: "2025-12-31",
+      entityName: "MSPS",
+    });
+    const groups = groupLetterInstitutions(master, itmsHoldings);
 
-  it("prefers corporate counterparties for letter catalog", () => {
-    const letterCatalog = counterpartiesForLetters(catalog);
-    expect(letterCatalog.every((cp) => String(cp.unique_id).startsWith("c"))).toBe(true);
-  });
-
-  it("resolves letter labels only via catalog", () => {
-    const letterCatalog = counterpartiesForLetters(catalog);
-    const idLookup = buildCounterpartyLookup(letterCatalog);
-    const nameLookup = buildCounterpartyNameLookup(letterCatalog);
+    expect(groups.map((g) => g.label).sort()).toEqual([
+      "Commercial Bank",
+      "DFCC Bank",
+      "Hatton National Bank",
+      "National Savings Bank",
+    ]);
+    expect(groups.find((g) => g.label === "DFCC Bank")?.fds).toHaveLength(1);
+    const hnb = groups.find((g) => g.label === "Hatton National Bank");
+    expect(hnb?.fds).toHaveLength(1);
+    expect(hnb?.debentureIssues[0]?.title).toBe("Hatton National Bank – Debenture Issue 2019");
+    expect(hnb?.debentureIssues[0]?.quantityDisplay).toBe("2,543,000");
+    expect(hnb?.debentureIssues[0]?.rateDisplay).toBe("12.80%");
+    expect(groups.find((g) => g.label === "National Savings Bank")?.repos).toHaveLength(1);
+    expect(groups.find((g) => g.label === "Commercial Bank")?.tbondFaceValue).toBe(1_840_000_000);
     expect(
-      resolveLetterCounterpartyLabel(
-        { counterparty_id: 3, counterparty_name: "ID:3" },
-        idLookup,
-        nameLookup,
-      ),
-    ).toBe("Bank of Ceylon");
-    expect(
-      resolveLetterCounterpartyLabel(
-        { counterparty_name: "Random Issuer Name" },
-        idLookup,
-        nameLookup,
-      ),
-    ).toBeUndefined();
+      groups.find((g) => g.label === "National Savings Bank")?.repoRefs.get(1),
+    ).toBe("CusRepo-1-202500003375");
   });
 });
