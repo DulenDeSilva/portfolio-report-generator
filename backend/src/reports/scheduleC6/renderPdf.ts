@@ -5,6 +5,7 @@ import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -21,14 +22,11 @@ const HEADER_H = 28;
 const CHART_GAP = 16;
 
 function buildColumns() {
-  const instW = 180;
-  const amountW = 120;
-  const pctW = 100;
-  const tableW = CONTENT_W;
-  const fixed = instW + amountW + pctW;
-  const instExtra = Math.max(0, tableW - fixed);
+  const instW = 150;
+  const amountW = 88;
+  const pctW = 96;
   return [
-    { key: "institution", label: "Institution", w: instW + instExtra, align: "left" as const },
+    { key: "institution", label: "Institution", w: instW, align: "left" as const },
     { key: "amount", label: "Amount Rs.", w: amountW, align: "right" as const },
     {
       key: "share",
@@ -68,17 +66,19 @@ async function renderScheduleC6PdfToStream(
     doc.pipe(stream);
 
     const cols = buildColumns();
-    const tableW = CONTENT_W;
+    const tableW = cols.reduce((sum, col) => sum + col.w, 0);
+    const left = centeredTableLeft(tableW);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: tableW,
+      width: CONTENT_W,
       titleUnderline: true,
     });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: 7,
+      left,
     });
 
     for (const row of report.rows) {
@@ -92,6 +92,9 @@ async function renderScheduleC6PdfToStream(
           share: formatPercent(row.share),
         },
         ROW_H,
+        false,
+        7,
+        left,
       );
     }
 
@@ -106,8 +109,10 @@ async function renderScheduleC6PdfToStream(
       },
       ROW_H,
       true,
+      7,
+      left,
     );
-    drawDoubleTableRule(doc, y, tableW);
+    drawDoubleTableRule(doc, y, tableW, left);
     y += CHART_GAP;
 
     if (report.rows.length > 0) {
@@ -116,12 +121,12 @@ async function renderScheduleC6PdfToStream(
         { width: 480, height: 260, title: "Debentures", colors: report.chartColors },
       );
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (tableW - chart.width) / 2;
+      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 
     if (report.pageNumber > 0) {
-      drawPageNumber(doc, report.pageNumber, tableW);
+      drawPageNumber(doc, report.pageNumber, CONTENT_W);
     }
 
     doc.end();

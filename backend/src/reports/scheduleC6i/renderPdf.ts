@@ -7,6 +7,7 @@ import { formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawBorderedSummaryRow,
@@ -25,20 +26,18 @@ const ROW_H = 13;
 const HEADER_H = 26;
 const CHART_GAP = 16;
 
-function buildColumns(tableW: number): PdfColumn[] {
-  const fileW = 34;
-  const instW = 80;
-  const rateW = 42;
-  const periodW = 42;
-  const matW = 50;
+function buildColumns(): PdfColumn[] {
+  const fileW = 40;
+  const instW = 118;
+  const rateW = 52;
+  const periodW = 46;
+  const matW = 58;
   // Wide enough for values like 1,032,630,000.00 (2 d.p.)
-  const amountW = 80;
-  const totalW = 80;
-  const fixed = fileW + instW + rateW + periodW + matW + amountW + totalW;
-  const instExtra = Math.max(0, tableW - fixed);
+  const amountW = 86;
+  const totalW = 86;
   return [
     { key: "fileNo", label: "File No.", w: fileW, align: "center", headerAlign: "center" },
-    { key: "institution", label: "Name of Institution", w: instW + instExtra, align: "left" },
+    { key: "institution", label: "Name of Institution", w: instW, align: "left" },
     { key: "rate", label: "Interest Rate %", w: rateW, align: "right", headerAlign: "center" },
     { key: "period", label: "Period", w: periodW, align: "center", headerAlign: "center" },
     { key: "maturity", label: "Maturity Date", w: matW, align: "center", headerAlign: "center" },
@@ -47,10 +46,11 @@ function buildColumns(tableW: number): PdfColumn[] {
   ];
 }
 
-function redrawHeaders(doc: PdfDoc, cols: PdfColumn[], tableW: number): number {
+function redrawHeaders(doc: PdfDoc, cols: PdfColumn[], tableW: number, left: number): number {
   return drawContinuationTableHeaders(doc, cols, tableW, {
     rowH: HEADER_H,
     fontSize: 6.5,
+    left,
   });
 }
 
@@ -80,21 +80,23 @@ async function renderScheduleC6iPdfToStream(
   await new Promise<void>((resolve, reject) => {
     const doc = createA4PdfDocument();
     doc.pipe(stream);
-    const tableW = CONTENT_W;
-    const cols = buildColumns(tableW);
+    const cols = buildColumns();
+    const tableW = cols.reduce((sum, col) => sum + col.w, 0);
+    const left = centeredTableLeft(tableW);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: tableW,
+      width: CONTENT_W,
       titleUnderline: true,
     });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: 6.5,
+      left,
     });
 
-    const redraw = () => redrawHeaders(doc, cols, tableW);
+    const redraw = () => redrawHeaders(doc, cols, tableW, left);
 
     for (const row of report.rows) {
       y = ensureSpace(doc, y, ROW_H + 2, redraw);
@@ -112,6 +114,9 @@ async function renderScheduleC6iPdfToStream(
           total: row.yearSubtotal ? formatMoney(row.yearSubtotal) : "",
         },
         ROW_H,
+        false,
+        7,
+        left,
       );
     }
 
@@ -125,8 +130,9 @@ async function renderScheduleC6iPdfToStream(
       formatMoney(report.grandTotal),
       ROW_H,
       "right",
+      left,
     );
-    drawDoubleTableRule(doc, y, tableW);
+    drawDoubleTableRule(doc, y, tableW, left);
     y += CHART_GAP;
 
     if (report.years.length > 0) {
@@ -135,12 +141,12 @@ async function renderScheduleC6iPdfToStream(
         { width: 540, height: 340, colors: report.chartColors },
       );
       y = ensureSpace(doc, y, chart.height, redraw);
-      const chartX = MARGIN + (tableW - chart.width) / 2;
+      const chartX = MARGIN + Math.max(0, (CONTENT_W - chart.width) / 2);
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 
     if (report.pageNumber > 0) {
-      drawPageNumber(doc, report.pageNumber, tableW);
+      drawPageNumber(doc, report.pageNumber, CONTENT_W);
     }
 
     doc.end();

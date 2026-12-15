@@ -4,6 +4,7 @@ import { maturityMonthBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -51,21 +52,23 @@ async function renderMonthMaturitySummaryPdfToStream(
     doc.pipe(stream);
 
     const summary = report.summary;
-    const cols = buildSummaryPdfColumns(summary, CONTENT_W).map((c) => ({
+    const cols = buildSummaryPdfColumns(summary).map((c) => ({
       ...c,
       headerAlign: "center" as const,
     }));
-    const tableW = CONTENT_W;
+    const tableW = cols.reduce((sum, col) => sum + col.w, 0);
+    const left = centeredTableLeft(tableW);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: tableW,
+      width: CONTENT_W,
       titleUnderline: true,
     });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: 7,
+      left,
     });
 
     for (const m of summary.months) {
@@ -75,6 +78,9 @@ async function renderMonthMaturitySummaryPdfToStream(
         cols,
         monthSummaryRowCells(summary, m.monthName, m.byType, m.total),
         ROW_H,
+        false,
+        7,
+        left,
       );
     }
 
@@ -83,8 +89,8 @@ async function renderMonthMaturitySummaryPdfToStream(
       totalCells[t.type] = summaryAmountCell(summary.totalsByType[t.type]);
     }
     totalCells.total = formatMoney(summary.total);
-    y = drawBorderedDataRow(doc, y, cols, totalCells, ROW_H, true);
-    drawDoubleTableRule(doc, y, tableW);
+    y = drawBorderedDataRow(doc, y, cols, totalCells, ROW_H, true, 7, left);
+    drawDoubleTableRule(doc, y, tableW, left);
     y += CHART_GAP;
 
     if (summary.months.length > 0) {
@@ -97,13 +103,13 @@ async function renderMonthMaturitySummaryPdfToStream(
         height: 300,
         colors: report.chartColors,
       });
-      const chartX = MARGIN + (tableW - chart.width) / 2;
+      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
       y = ensureBlockFits(doc, y, chart.height);
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 
     if (report.pageNumber > 0) {
-      drawPageNumber(doc, report.pageNumber, tableW);
+      drawPageNumber(doc, report.pageNumber, CONTENT_W);
     }
 
     doc.end();

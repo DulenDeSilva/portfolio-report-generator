@@ -7,6 +7,7 @@ import {
   CONTENT_W,
   FONT,
   MARGIN,
+  centeredTableLeft,
   TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
   createA4PdfDocument,
   drawBlueRule,
@@ -42,18 +43,9 @@ const DATA_COLS: PdfColumn[] = [
   { key: "maturity", label: "MATURITY DATE", w: 44, align: "center", headerAlign: "center" },
 ];
 
-function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
-  const annexW = YEAR_COL_W + YEAR_TOTAL_W;
-  const dataTarget = targetW - annexW;
-  const sum = cols.reduce((s, c) => s + c.w, 0);
-  const scaled = cols.map((c) => ({ ...c, w: Math.round((c.w / sum) * dataTarget) }));
-  const drift = dataTarget - scaled.reduce((s, c) => s + c.w, 0);
-  scaled[scaled.length - 1] = { ...scaled[scaled.length - 1], w: scaled[scaled.length - 1].w + drift };
-  return scaled;
-}
-
-const TABLE_COLS = scaleColumns(DATA_COLS, CONTENT_W);
-const TABLE_W = TABLE_COLS.reduce((s, c) => s + c.w, 0) + YEAR_COL_W + YEAR_TOTAL_W;
+const TABLE_COLS = DATA_COLS;
+const TABLE_W = DATA_COLS.reduce((sum, col) => sum + col.w, 0) + YEAR_COL_W + YEAR_TOTAL_W;
+const TABLE_LEFT = centeredTableLeft(TABLE_W);
 
 function rowToCells(row: MaturityWiseRow): Record<string, string> {
   return {
@@ -97,6 +89,7 @@ function redrawHeaders(doc: PdfDoc): number {
   return drawContinuationTableHeaders(doc, headerColsWithAnnex(), TABLE_W, {
     rowH: HEADER_ROW_H,
     fontSize: HEADER_FONT,
+    left: TABLE_LEFT,
   });
 }
 
@@ -130,13 +123,14 @@ async function renderMaturityWisePdfToStream(
     drawReportHeader(doc, report.entity, report.title, {
       subtitle: report.subtitle,
       scheduleLabel: report.scheduleLabel,
-      width: TABLE_W,
+      width: CONTENT_W,
       titleUnderline: false,
     });
     let y = drawTableHeadersBelowReportHeader(doc, headerColsWithAnnex(), TABLE_W, {
       rowH: HEADER_ROW_H,
       fontSize: HEADER_FONT,
       gap: TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
+      left: TABLE_LEFT,
     });
 
     const groups = groupRowsByYear(report.rows);
@@ -160,15 +154,16 @@ async function renderMaturityWisePdfToStream(
         formatMoney(subtotal),
         YEAR_COL_W,
         YEAR_TOTAL_W,
+        TABLE_LEFT,
       );
       if (gi < groups.length - 1) {
-        drawBlueRule(doc, y + 2, TABLE_W);
+        drawBlueRule(doc, y + 2, TABLE_W, TABLE_LEFT);
         y += 5;
       }
     }
 
     y += 8;
-    drawDoubleTableRule(doc, y, TABLE_W);
+    drawDoubleTableRule(doc, y, TABLE_W, TABLE_LEFT);
     y += 6;
     y = drawFooterRows(doc, report, y);
 
@@ -177,7 +172,7 @@ async function renderMaturityWisePdfToStream(
       doc.fontSize(FONT.footer).font("Helvetica").fillColor("black");
       for (const line of report.couponNoteLines) {
         y = ensureSpace(doc, y, 12, redrawHeaders);
-        doc.text(line, MARGIN, y, { width: TABLE_W });
+        doc.text(line, TABLE_LEFT, y, { width: TABLE_W });
         y += 10;
       }
     }
@@ -188,11 +183,11 @@ async function renderMaturityWisePdfToStream(
       y,
       report.portfolioBreakdown,
       report.asAtLabel,
-      TABLE_W,
+      CONTENT_W,
       report.chartColors,
     );
 
-    drawPageNumber(doc, report.pageNumber, TABLE_W);
+    drawPageNumber(doc, report.pageNumber, CONTENT_W);
     doc.end();
     stream.on("finish", resolve);
     stream.on("error", reject);
@@ -231,6 +226,7 @@ function drawFooterRows(doc: PdfDoc, report: MaturityWiseReport, y: number): num
       row.value,
       ROW_H,
       row.bold,
+      TABLE_LEFT,
     );
   }
   return y;

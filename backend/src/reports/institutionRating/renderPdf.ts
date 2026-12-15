@@ -5,6 +5,7 @@ import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W_LANDSCAPE,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -27,27 +28,22 @@ function moneyCell(value: Money): string {
 }
 
 function buildColumns(ratingAgency?: string) {
-  const tableW = CONTENT_W_LANDSCAPE;
-  const instW = 112;
-  const currentW = 56;
-  const agreedW = 50;
-  const pctW = 52;
-  const amountCount = 7;
-  const amountBudget = tableW - instW - currentW - agreedW - pctW;
-  const amountW = Math.floor((amountBudget / amountCount) * 100) / 100;
-  const lastAmountW = amountBudget - amountW * (amountCount - 1);
-  const amount = (index: number) => (index === amountCount - 1 ? lastAmountW : amountW);
+  const instW = 120;
+  const currentW = 58;
+  const agreedW = 52;
+  const pctW = 56;
+  const amountW = 70;
   return [
     { key: "institution", label: "Institution", w: instW, align: "left" as const },
     { key: "currentRating", label: headingWithAgency("Current Rating", ratingAgency), w: currentW, align: "center" as const, headerAlign: "center" as const },
     { key: "agreedRating", label: "Agreed Rating", w: agreedW, align: "center" as const, headerAlign: "center" as const },
-    { key: "total", label: "Total Investments Rs.", w: amount(0), align: "right" as const },
-    { key: "fixedDeposit", label: "Fixed Deposit Rs.", w: amount(1), align: "right" as const },
-    { key: "debenture", label: "Debenture Rs.", w: amount(2), align: "right" as const },
-    { key: "repo", label: "Repo Rs.", w: amount(3), align: "right" as const },
-    { key: "treasuryBond", label: "Treasury Bond Rs.", w: amount(4), align: "right" as const },
-    { key: "moneyMarket", label: "Money Market Rs.", w: amount(5), align: "right" as const },
-    { key: "loansToMembers", label: "Loans To Members Rs.", w: amount(6), align: "right" as const },
+    { key: "total", label: "Total Investments Rs.", w: amountW, align: "right" as const },
+    { key: "fixedDeposit", label: "Fixed Deposit Rs.", w: amountW, align: "right" as const },
+    { key: "debenture", label: "Debenture Rs.", w: amountW, align: "right" as const },
+    { key: "repo", label: "Repo Rs.", w: amountW, align: "right" as const },
+    { key: "treasuryBond", label: "Treasury Bond Rs.", w: amountW, align: "right" as const },
+    { key: "moneyMarket", label: "Money Market Rs.", w: amountW, align: "right" as const },
+    { key: "loansToMembers", label: "Loans To Members Rs.", w: amountW, align: "right" as const },
     { key: "share", label: "As a % of Investment Portfolio", w: pctW, align: "right" as const },
   ];
 }
@@ -86,16 +82,17 @@ function drawTypeShareLine(
   y: number,
   cols: ReturnType<typeof buildColumns>,
   cells: Record<string, string>,
+  left: number,
 ): number {
   const labelKeys = new Set(["institution", "currentRating", "agreedRating", "total"]);
   const labelW = cols.filter((c) => labelKeys.has(c.key)).reduce((s, c) => s + c.w, 0);
   doc.font("Helvetica").fontSize(6.5).fillColor("black");
-  doc.text("As a percentage of Investment", MARGIN + 2, y + 3, {
+  doc.text("As a percentage of Investment", left + 2, y + 3, {
     width: labelW - 4,
     align: "left",
     lineBreak: false,
   });
-  let x = MARGIN;
+  let x = left;
   for (const col of cols) {
     const text = labelKeys.has(col.key) ? "" : (cells[col.key] ?? "");
     if (text) {
@@ -138,21 +135,23 @@ async function renderInstitutionRatingPdfToStream(
     doc.pipe(stream);
 
     const cols = buildColumns(report.ratingAgency);
-    const tableW = CONTENT_W_LANDSCAPE;
+    const tableW = cols.reduce((sum, col) => sum + col.w, 0);
+    const left = centeredTableLeft(tableW, CONTENT_W_LANDSCAPE);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: tableW,
+      width: CONTENT_W_LANDSCAPE,
       titleUnderline: true,
     });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: 6,
+      left,
     });
 
     for (const row of report.rows) {
-      y = drawBorderedDataRow(doc, y, cols, rowCells(row), ROW_H);
+      y = drawBorderedDataRow(doc, y, cols, rowCells(row), ROW_H, false, 7, left);
     }
 
     y = drawBorderedDataRow(
@@ -174,8 +173,10 @@ async function renderInstitutionRatingPdfToStream(
       },
       ROW_H,
       true,
+      7,
+      left,
     );
-    drawDoubleTableRule(doc, y, tableW);
+    drawDoubleTableRule(doc, y, tableW, left);
     const typeShare = (share: number, amount: Money) =>
       amount.isZero() ? "" : formatPortfolioShare(share);
     y = drawTypeShareLine(doc, y + 4, cols, {
@@ -185,7 +186,7 @@ async function renderInstitutionRatingPdfToStream(
       treasuryBond: typeShare(report.typeShares.treasuryBond, report.columnTotals.treasuryBond),
       moneyMarket: typeShare(report.typeShares.moneyMarket, report.columnTotals.moneyMarket),
       loansToMembers: typeShare(report.typeShares.loansToMembers, report.columnTotals.loansToMembers),
-    });
+    }, left);
     y += CHART_GAP;
 
     if (report.rows.length > 0) {
@@ -199,12 +200,12 @@ async function renderInstitutionRatingPdfToStream(
         },
       );
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (tableW - chart.width) / 2;
+      const chartX = MARGIN + (CONTENT_W_LANDSCAPE - chart.width) / 2;
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 
     if (report.pageNumber > 0) {
-      drawPageNumber(doc, report.pageNumber, tableW);
+      drawPageNumber(doc, report.pageNumber, CONTENT_W_LANDSCAPE);
     }
 
     doc.end();

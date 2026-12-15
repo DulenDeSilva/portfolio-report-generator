@@ -106,12 +106,17 @@ export function tableStartYAfterHeader(doc: PdfDoc, gap = TABLE_GAP_AFTER_HEADER
   return doc.y + gap;
 }
 
+/** Left edge that places a table in the middle of the content width. */
+export function centeredTableLeft(tableW: number, contentW = CONTENT_W): number {
+  return MARGIN + Math.max(0, (contentW - tableW) / 2);
+}
+
 /** Single-row table headers on a continuation page (no title block). */
 export function drawContinuationTableHeaders(
   doc: PdfDoc,
   cols: PdfColumn[],
   tableW: number,
-  opts: { rowH?: number; fontSize?: number } = {},
+  opts: { rowH?: number; fontSize?: number; left?: number } = {},
 ): number {
   return drawSingleRowTableHeaders(doc, MARGIN, cols, tableW, opts);
 }
@@ -121,12 +126,13 @@ export function drawTableHeadersBelowReportHeader(
   doc: PdfDoc,
   cols: PdfColumn[],
   tableW: number,
-  opts: { rowH?: number; fontSize?: number; gap?: number } = {},
+  opts: { rowH?: number; fontSize?: number; gap?: number; left?: number } = {},
 ): number {
   const y = tableStartYAfterHeader(doc, opts.gap ?? TABLE_GAP_AFTER_HEADER);
   return drawSingleRowTableHeaders(doc, y, cols, tableW, {
     rowH: opts.rowH,
     fontSize: opts.fontSize,
+    left: opts.left,
   });
 }
 
@@ -183,8 +189,8 @@ export function drawDoubleTableRule(
 }
 
 /** Prominent blue separator used between year/section groups. */
-export function drawBlueRule(doc: PdfDoc, y: number, width: number): void {
-  doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).strokeColor(BLUE).lineWidth(1).stroke();
+export function drawBlueRule(doc: PdfDoc, y: number, width: number, left = MARGIN): void {
+  doc.moveTo(left, y).lineTo(left + width, y).strokeColor(BLUE).lineWidth(1).stroke();
   doc.strokeColor("black").lineWidth(0.5);
 }
 
@@ -231,11 +237,11 @@ export function drawSingleRowTableHeaders(
   y: number,
   cols: PdfColumn[],
   tableW: number,
-  opts: { rowH?: number; fontSize?: number } = {},
+  opts: { rowH?: number; fontSize?: number; left?: number } = {},
 ): number {
   const fontSize = opts.fontSize ?? FONT.tableHeader;
   const designed = opts.rowH ?? 22;
-  const left = MARGIN;
+  const left = opts.left ?? MARGIN;
   const pad = 2;
   doc.font("Helvetica-Bold").fontSize(fontSize).fillColor("black");
   let textH = 0;
@@ -278,10 +284,10 @@ export function drawTwoRowTableHeaders(
   y: number,
   cols: PdfColumn[],
   tableW: number,
+  left = MARGIN,
 ): number {
   const lineH = layoutPx(HEADER_LINE_H);
   const h = lineH * 2;
-  const left = MARGIN;
   strokeRect(doc, left, y, tableW, h);
   strokeColumnDividers(
     doc,
@@ -329,8 +335,9 @@ export function drawContinuationTwoRowTableHeaders(
   doc: PdfDoc,
   cols: PdfColumn[],
   tableW: number,
+  left = MARGIN,
 ): number {
-  return drawTwoRowTableHeaders(doc, MARGIN, cols, tableW);
+  return drawTwoRowTableHeaders(doc, MARGIN, cols, tableW, left);
 }
 
 /** Bordered row with a merged label cell and one value cell (grand total). */
@@ -343,9 +350,9 @@ export function drawBorderedSummaryRow(
   value: string,
   rowH: number,
   labelAlign: "left" | "right" = "right",
+  left = MARGIN,
 ): number {
   rowH = layoutPx(rowH);
-  const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
   const labelW = cols.slice(0, labelColCount).reduce((s, c) => s + c.w, 0);
   strokeRect(doc, left, y, tableW, rowH);
@@ -487,12 +494,12 @@ export function drawMonthTableBlock(
   cols: PdfColumn[],
   rowCells: Record<string, string>[],
   rowH: number,
+  left = MARGIN,
 ): number {
   if (rowCells.length === 0) return y;
   const heights = rowCells.map((cells) =>
     fittedRowHeight(doc, cols, cells, rowH, false, FONT.tableData),
   );
-  const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
   const blockH = heights.reduce((sum, h) => sum + h, 0);
 
@@ -507,7 +514,7 @@ export function drawMonthTableBlock(
 
   let rowY = y;
   for (let i = 0; i < rowCells.length; i++) {
-    drawTableDataCells(doc, rowY, cols, rowCells[i]!, heights[i]!);
+    drawTableDataCells(doc, rowY, cols, rowCells[i]!, heights[i]!, false, FONT.tableData, left);
     rowY += heights[i]!;
   }
   return y + blockH;
@@ -527,9 +534,9 @@ export function drawYearGroupedBlock(
   yearTotal: string,
   yearColW: number,
   totalColW: number,
+  left = MARGIN,
 ): number {
   if (rowCells.length === 0) return y;
-  const left = MARGIN;
   const dataW = dataCols.reduce((s, c) => s + c.w, 0);
   const annexW = yearColW + totalColW;
   const tableW = dataW + annexW;
@@ -564,7 +571,7 @@ export function drawYearGroupedBlock(
 
   let rowY = y;
   for (let i = 0; i < rowCells.length; i++) {
-    drawTableDataCells(doc, rowY, dataCols, rowCells[i], rowHeights[i]);
+    drawTableDataCells(doc, rowY, dataCols, rowCells[i], rowHeights[i], false, FONT.tableData, left);
     rowY += rowHeights[i];
   }
 
@@ -600,9 +607,9 @@ export function drawYearGroupedFooterRow(
   value: string,
   rowH: number,
   bold = false,
+  left = MARGIN,
 ): number {
   rowH = layoutPx(rowH);
-  const left = MARGIN;
   const dataW = dataCols.reduce((s, c) => s + c.w, 0);
   const labelW = dataW + yearColW;
   const tableW = labelW + totalColW;

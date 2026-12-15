@@ -29,9 +29,9 @@ function strokeColDividers(doc: PdfDoc, x: number, y: number, colWidths: number[
   doc.restore();
 }
 
-const SUMMARY_TABLE_W = 380;
+const COL_W = [150, 88, 64];
+const SUMMARY_TABLE_W = COL_W.reduce((sum, w) => sum + w, 0);
 const SUMMARY_ROW_H = 14;
-const COL_W = [200, 110, 70];
 
 export function portfolioChartTitle(asAtLabel: string): string {
   return `Investment Portfolio as at ${asAtLabel}`;

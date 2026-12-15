@@ -5,6 +5,7 @@ import { periodWiseMaturityBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -20,7 +21,8 @@ import type { ScheduleC4Report } from "./types.js";
 const ROW_H = 14;
 const HEADER_H = 22;
 const CHART_GAP = 18;
-const YEAR_COL_W = 100;
+const YEAR_COL_W = 120;
+const AMOUNT_COL_W = 96;
 
 function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: number): number {
   const cmp = report.loansComparison;
@@ -30,23 +32,24 @@ function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: numb
     {
       key: "label",
       label: "Loans to Members",
-      w: 180,
+      w: 150,
       align: "left" as const,
       headerAlign: "left" as const,
     },
-    { key: "amount", label: "Rs.", w: 130, align: "right" as const, headerAlign: "right" as const },
+    { key: "amount", label: "Rs.", w: 90, align: "right" as const, headerAlign: "right" as const },
   ];
   const width = cols.reduce((sum, col) => sum + col.w, 0);
+  const left = centeredTableLeft(width);
   const rowH = 16;
   const blockH = rowH * 4 + 8;
   let y = ensureBlockFits(doc, startY + 16, blockH);
 
-  y = drawSingleRowTableHeaders(doc, y, cols, width, { rowH, fontSize: 9 });
+  y = drawSingleRowTableHeaders(doc, y, cols, width, { rowH, fontSize: 9, left });
   for (const row of [
     { label: `As at ${cmp.asAtLabel}`, amount: formatMoney(cmp.asAtAmount) },
     { label: `As at ${cmp.compareLabel}`, amount: formatMoney(cmp.compareAmount) },
   ]) {
-    y = drawBorderedDataRow(doc, y, cols, row, rowH, false, 9);
+    y = drawBorderedDataRow(doc, y, cols, row, rowH, false, 9, left);
   }
   y = drawBorderedDataRow(
     doc,
@@ -56,18 +59,19 @@ function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: numb
     rowH,
     true,
     9,
+    left,
   );
-  drawDoubleTableRule(doc, y, width);
+  drawDoubleTableRule(doc, y, width, left);
   return y + 4;
 }
 
-function buildColumns(tableW: number) {
+function buildColumns() {
   return [
     { key: "year", label: "Maturing in", w: YEAR_COL_W, align: "left" as const },
     {
       key: "amount",
       label: "Total Maturity (Rs.)",
-      w: tableW - YEAR_COL_W,
+      w: AMOUNT_COL_W,
       align: "right" as const,
     },
   ];
@@ -99,18 +103,20 @@ async function renderScheduleC4PdfToStream(
   await new Promise<void>((resolve, reject) => {
     const doc = createA4PdfDocument();
     doc.pipe(stream);
-    const tableW = CONTENT_W;
-    const cols = buildColumns(tableW);
+    const cols = buildColumns();
+    const tableW = cols.reduce((sum, col) => sum + col.w, 0);
+    const left = centeredTableLeft(tableW);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: tableW,
+      width: CONTENT_W,
       titleUnderline: true,
     });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: 7,
+      left,
     });
 
     for (const row of report.years) {
@@ -120,6 +126,9 @@ async function renderScheduleC4PdfToStream(
         cols,
         { year: String(row.year), amount: formatMoney(row.amount) },
         ROW_H,
+        false,
+        7,
+        left,
       );
     }
 
@@ -130,8 +139,10 @@ async function renderScheduleC4PdfToStream(
       { year: "Total", amount: formatMoney(report.totalMaturities) },
       ROW_H,
       true,
+      7,
+      left,
     );
-    drawDoubleTableRule(doc, y, tableW);
+    drawDoubleTableRule(doc, y, tableW, left);
     y += 6;
 
     const footerRows: { label: string; amount?: string; bold?: boolean; double?: boolean }[] = [
@@ -156,8 +167,10 @@ async function renderScheduleC4PdfToStream(
         { year: row.label, amount: row.amount ?? "" },
         ROW_H,
         row.bold,
+        7,
+        left,
       );
-      if (row.double) drawDoubleTableRule(doc, y, tableW);
+      if (row.double) drawDoubleTableRule(doc, y, tableW, left);
     }
 
     y += CHART_GAP;
@@ -168,7 +181,7 @@ async function renderScheduleC4PdfToStream(
         { width: 500, height: 300, colors: report.chartColors },
       );
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (tableW - chart.width) / 2;
+      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
       y += chart.height;
     }
@@ -176,7 +189,7 @@ async function renderScheduleC4PdfToStream(
     y = drawLoansComparison(doc, report, y);
 
     if (report.pageNumber > 0) {
-      drawPageNumber(doc, report.pageNumber, tableW);
+      drawPageNumber(doc, report.pageNumber, CONTENT_W);
     }
 
     doc.end();

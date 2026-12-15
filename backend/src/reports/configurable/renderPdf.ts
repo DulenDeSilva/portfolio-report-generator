@@ -5,6 +5,7 @@ import {
   CONTENT_W_LANDSCAPE,
   FONT,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawContinuationTableHeaders,
@@ -80,36 +81,36 @@ function drawTotalRow(
   label: string,
   value: string,
   shaded: boolean,
+  left: number,
 ): number {
   const tableW = cols.reduce((sum, c) => sum + c.w, 0);
   const labelW = cols.slice(0, amountIndex).reduce((sum, c) => sum + c.w, 0);
   const amountW = cols[amountIndex].w;
   doc.save();
-  if (shaded) doc.rect(MARGIN, y, tableW, ROW_H).fillColor("#E8EEF5").fill();
+  if (shaded) doc.rect(left, y, tableW, ROW_H).fillColor("#E8EEF5").fill();
   doc.lineWidth(0.5).strokeColor("black");
-  doc.rect(MARGIN, y, tableW, ROW_H).stroke();
-  doc.moveTo(MARGIN + labelW, y).lineTo(MARGIN + labelW, y + ROW_H).stroke();
-  doc.moveTo(MARGIN + labelW + amountW, y).lineTo(MARGIN + labelW + amountW, y + ROW_H).stroke();
+  doc.rect(left, y, tableW, ROW_H).stroke();
+  doc.moveTo(left + labelW, y).lineTo(left + labelW, y + ROW_H).stroke();
+  doc.moveTo(left + labelW + amountW, y).lineTo(left + labelW + amountW, y + ROW_H).stroke();
   doc.restore();
   doc.font("Helvetica-Bold").fontSize(FONT.tableData).fillColor("black");
   if (labelW > 6) {
-    doc.text(label, MARGIN + 3, y + 3, { width: labelW - 6, align: "right", lineBreak: false });
+    doc.text(label, left + 3, y + 3, { width: labelW - 6, align: "right", lineBreak: false });
   } else if (tableW - amountW > 6) {
-    // Amount is the first column, so there is no room before it: put the label after it.
-    doc.text(label, MARGIN + amountW + 3, y + 3, { width: tableW - amountW - 6, align: "left", lineBreak: false });
+    doc.text(label, left + amountW + 3, y + 3, { width: tableW - amountW - 6, align: "left", lineBreak: false });
   }
-  doc.text(value, MARGIN + labelW + 3, y + 3, { width: amountW - 6, align: "right", lineBreak: false });
+  doc.text(value, left + labelW + 3, y + 3, { width: amountW - 6, align: "right", lineBreak: false });
   return y + ROW_H;
 }
 
 /** A group heading that spans the whole table. */
-function drawGroupHeading(doc: PdfDoc, y: number, tableW: number, label: string): number {
+function drawGroupHeading(doc: PdfDoc, y: number, tableW: number, label: string, left: number): number {
   doc.save();
-  doc.rect(MARGIN, y, tableW, ROW_H).fillColor("#DCE6F1").fill();
-  doc.lineWidth(0.5).strokeColor("black").rect(MARGIN, y, tableW, ROW_H).stroke();
+  doc.rect(left, y, tableW, ROW_H).fillColor("#DCE6F1").fill();
+  doc.lineWidth(0.5).strokeColor("black").rect(left, y, tableW, ROW_H).stroke();
   doc.restore();
   doc.font("Helvetica-Bold").fontSize(FONT.tableData).fillColor("black");
-  doc.text(label, MARGIN + 3, y + 3, { width: tableW - 6, align: "left", lineBreak: false });
+  doc.text(label, left + 3, y + 3, { width: tableW - 6, align: "left", lineBreak: false });
   return y + ROW_H;
 }
 
@@ -121,27 +122,28 @@ async function renderConfigurablePdfToStream(
     const doc = createA4PdfDocument(true);
     doc.pipe(stream);
 
-    const tableW = CONTENT_W_LANDSCAPE;
+    const tableW = report.columns.reduce((sum, id) => sum + COLUMN_WEIGHT[id], 0);
     const cols = buildPdfColumns(report.columns, tableW);
+    const left = centeredTableLeft(tableW, CONTENT_W_LANDSCAPE);
     const amountIndex = report.columns.indexOf("amount");
     const redraw = (d: PdfDoc) =>
-      drawContinuationTableHeaders(d, cols, tableW, { rowH: HEADER_H, fontSize: HEADER_FONT });
+      drawContinuationTableHeaders(d, cols, tableW, { rowH: HEADER_H, fontSize: HEADER_FONT, left });
 
-    drawReportHeader(doc, report.entity, report.title, { width: tableW, titleUnderline: true });
+    drawReportHeader(doc, report.entity, report.title, { width: CONTENT_W_LANDSCAPE, titleUnderline: true });
 
-    // Selected filters, wrapped, under the title.
     doc.font("Helvetica").fontSize(SUMMARY_FONT).fillColor("black");
     doc.moveDown(0.4);
-    doc.text(report.filterSummary.join("   |   "), MARGIN, doc.y, { width: tableW, align: "center" });
+    doc.text(report.filterSummary.join("   |   "), MARGIN, doc.y, { width: CONTENT_W_LANDSCAPE, align: "center" });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: HEADER_FONT,
+      left,
     });
 
     if (report.grouped.rowCount === 0) {
       doc.font("Helvetica-Oblique").fontSize(10).fillColor("black");
-      doc.text("No investments match the selected filters.", MARGIN, y + 10, {
+      doc.text("No investments match the selected filters.", left, y + 10, {
         width: tableW,
         align: "center",
       });
@@ -151,22 +153,22 @@ async function renderConfigurablePdfToStream(
     for (const group of report.grouped.groups) {
       if (grouped) {
         y = ensureSpace(doc, y, ROW_H * 2, redraw);
-        y = drawGroupHeading(doc, y, tableW, group.label);
+        y = drawGroupHeading(doc, y, tableW, group.label, left);
       }
       for (const row of group.rows) {
         y = ensureSpace(doc, y, ROW_H, redraw);
         const cells = Object.fromEntries(report.columns.map((id) => [id, cellText(row, id)]));
-        y = drawBorderedDataRow(doc, y, cols, cells, ROW_H);
+        y = drawBorderedDataRow(doc, y, cols, cells, ROW_H, false, 7, left);
       }
       if (grouped && report.showSubtotals) {
         y = ensureSpace(doc, y, ROW_H, redraw);
-        y = drawTotalRow(doc, y, cols, amountIndex, `Subtotal - ${group.label}`, formatMoney(group.subtotal), true);
+        y = drawTotalRow(doc, y, cols, amountIndex, `Subtotal - ${group.label}`, formatMoney(group.subtotal), true, left);
       }
     }
 
     if (report.showGrandTotal && report.grouped.rowCount > 0) {
       y = ensureSpace(doc, y + 4, ROW_H, redraw);
-      drawTotalRow(doc, y, cols, amountIndex, "Grand Total", formatMoney(report.grouped.grandTotal), true);
+      drawTotalRow(doc, y, cols, amountIndex, "Grand Total", formatMoney(report.grouped.grandTotal), true, left);
     }
 
     doc.end();

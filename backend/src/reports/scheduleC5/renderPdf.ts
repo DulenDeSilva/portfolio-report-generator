@@ -5,6 +5,7 @@ import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -27,15 +28,12 @@ const CHART_GAP = 72;
 function buildColumns(report: ScheduleC5Report) {
   const rating1 = headingWithAgency(report.ratingPeriod1Label || "Rating (1)", report.ratingAgency);
   const rating2 = headingWithAgency(report.ratingPeriod2Label || "Rating (2)", report.ratingAgency);
-  const instW = 130;
-  const amountW = 100;
-  const pctW = 72;
-  const ratingW = 72;
-  const tableW = CONTENT_W;
-  const fixed = instW + amountW + pctW + ratingW * 2;
-  const instExtra = Math.max(0, tableW - fixed);
+  const instW = 148;
+  const amountW = 96;
+  const pctW = 68;
+  const ratingW = 78;
   return [
-    { key: "institution", label: "Name of Institution", w: instW + instExtra, align: "left" as const },
+    { key: "institution", label: "Name of Institution", w: instW, align: "left" as const },
     { key: "amount", label: "Amount (Rs.)", w: amountW, align: "right" as const },
     { key: "share", label: "% of Total", w: pctW, align: "right" as const },
     { key: "rating1", label: rating1, w: ratingW, align: "center" as const, headerAlign: "center" as const },
@@ -71,17 +69,19 @@ async function renderScheduleC5PdfToStream(
     doc.pipe(stream);
 
     const cols = buildColumns(report);
-    const tableW = CONTENT_W;
+    const tableW = cols.reduce((sum, col) => sum + col.w, 0);
+    const left = centeredTableLeft(tableW);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: tableW,
+      width: CONTENT_W,
       titleUnderline: true,
     });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
       fontSize: TABLE_HEADER_FONT,
+      left,
     });
 
     for (const row of report.rows) {
@@ -99,6 +99,7 @@ async function renderScheduleC5PdfToStream(
         ROW_H,
         false,
         TABLE_DATA_FONT,
+        left,
       );
     }
 
@@ -116,8 +117,9 @@ async function renderScheduleC5PdfToStream(
       ROW_H,
       true,
       TABLE_DATA_FONT,
+      left,
     );
-    drawDoubleTableRule(doc, y, tableW);
+    drawDoubleTableRule(doc, y, tableW, left);
     y += CHART_GAP;
 
     if (report.rows.length > 0) {
@@ -131,12 +133,12 @@ async function renderScheduleC5PdfToStream(
         },
       );
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (tableW - chart.width) / 2;
+      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 
     if (report.pageNumber > 0) {
-      drawPageNumber(doc, report.pageNumber, tableW);
+      drawPageNumber(doc, report.pageNumber, CONTENT_W);
     }
 
     doc.end();
