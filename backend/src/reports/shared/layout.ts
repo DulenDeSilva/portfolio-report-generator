@@ -373,9 +373,9 @@ export function drawBorderedDataRow(
   rowH: number,
   bold = false,
   fontSize: number = FONT.tableData,
+  left = MARGIN,
 ): number {
   const height = fittedRowHeight(doc, cols, cells, rowH, bold, fontSize);
-  const left = MARGIN;
   const tableW = cols.reduce((s, c) => s + c.w, 0);
   strokeRect(doc, left, y, tableW, height);
   strokeColumnDividers(
@@ -385,7 +385,7 @@ export function drawBorderedDataRow(
     cols.map((c) => c.w),
     height,
   );
-  drawTableDataCells(doc, y, cols, cells, height, bold, fontSize);
+  drawTableDataCells(doc, y, cols, cells, height, bold, fontSize, left);
   return y + height;
 }
 
@@ -450,10 +450,11 @@ export function drawTableDataCells(
   rowH: number,
   bold = false,
   fontSize: number = FONT.tableData,
+  left = MARGIN,
 ): void {
   const pad = 3;
   doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(fontSize).fillColor("black");
-  let x = MARGIN;
+  let x = left;
   for (const col of cols) {
     const v = cells[col.key] ?? "";
     if (v) {

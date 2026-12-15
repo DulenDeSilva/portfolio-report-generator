@@ -9,7 +9,6 @@ import {
   drawDoubleTableRule,
   drawPageNumber,
   drawReportHeader,
-  drawSingleRowTableHeaders,
   ensureBlockFits,
   tableStartYAfterHeader,
   type PdfColumn,
@@ -21,16 +20,17 @@ import type { RatewiseReport } from "./types.js";
 const ROW_H = 16;
 
 const LEFT_COLS: PdfColumn[] = [
-  { key: "rate", label: "Interest Rate", w: 128, align: "center", headerAlign: "center" },
-  { key: "amount", label: "Total Investments - Rs.", w: 128, align: "right", headerAlign: "center" },
+  { key: "rate", label: "Interest Rate", w: 68, align: "center", headerAlign: "center" },
+  { key: "amount", label: "Total Investments - Rs.", w: 76, align: "right", headerAlign: "center" },
 ];
-const INTERVAL_COL: PdfColumn = { key: "interval", label: "Rate Interval", w: 88, align: "center", headerAlign: "center" };
-const SHARE_COL: PdfColumn = { key: "share", label: "% of total", w: 68, align: "right", headerAlign: "center" };
-const TOTAL_COL: PdfColumn = { key: "intervalTotal", label: "Rs.", w: 120, align: "right", headerAlign: "center" };
+const INTERVAL_COL: PdfColumn = { key: "interval", label: "Rate Interval", w: 64, align: "center", headerAlign: "center" };
+const SHARE_COL: PdfColumn = { key: "share", label: "% of total", w: 50, align: "right", headerAlign: "center" };
+const TOTAL_COL: PdfColumn = { key: "intervalTotal", label: "Rs.", w: 76, align: "right", headerAlign: "center" };
 const BAND_COLS: PdfColumn[] = [...LEFT_COLS, INTERVAL_COL, SHARE_COL, TOTAL_COL];
 const LEFT_W = LEFT_COLS.reduce((sum, col) => sum + col.w, 0);
 const TABLE_W = BAND_COLS.reduce((sum, col) => sum + col.w, 0);
-const INTERVAL_X = MARGIN + LEFT_W;
+const TABLE_X = MARGIN + Math.max(0, (CONTENT_W - TABLE_W) / 2);
+const INTERVAL_X = TABLE_X + LEFT_W;
 const SHARE_X = INTERVAL_X + INTERVAL_COL.w;
 const TOTAL_X = SHARE_X + SHARE_COL.w;
 
@@ -61,7 +61,7 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
     titleUnderline: true,
   });
   let y = tableStartYAfterHeader(doc);
-  y = drawSingleRowTableHeaders(doc, y, BAND_COLS, TABLE_W, { rowH: 22, fontSize: 8 });
+  y = drawRatewiseHeaders(doc, y);
 
   const shareTop = y;
   const shareRows: {
@@ -110,7 +110,7 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
   drawGroupedColumn(doc, INTERVAL_X, INTERVAL_COL.w, shareTop, y, shareRows, (row) => row.interval, "center");
   drawGroupedColumn(doc, SHARE_X, SHARE_COL.w, shareTop, y, shareRows, (row) => row.share, "right");
   drawGroupedColumn(doc, TOTAL_X, TOTAL_COL.w, shareTop, y, shareRows, (row) => row.total, "right");
-  drawDoubleTableRule(doc, y, LEFT_W);
+  drawDoubleTableRule(doc, y, LEFT_W, TABLE_X);
   y += 16;
 
   if (report.bands.length > 0) {
@@ -132,14 +132,38 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
   if (report.pageNumber > 0) drawPageNumber(doc, report.pageNumber, CONTENT_W);
 }
 
-/** Row borders stop before the % column. Interval lines are drawn on that column separately. */
+const HEADER_H = 28;
+
+/** Same 8pt type. The long amount heading wraps so the column can stay close to the figures. */
+function drawRatewiseHeaders(doc: PdfDoc, y: number): number {
+  doc.save();
+  doc.lineWidth(0.5).strokeColor("black");
+  doc.rect(TABLE_X, y, TABLE_W, HEADER_H).stroke();
+  doc.font("Helvetica-Bold").fontSize(8).fillColor("black");
+  let x = TABLE_X;
+  for (const col of BAND_COLS) {
+    if (x > TABLE_X) doc.moveTo(x, y).lineTo(x, y + HEADER_H).stroke();
+    const inner = col.w - 4;
+    const textH = doc.heightOfString(col.label, { width: inner, align: "center" });
+    doc.text(col.label, x + 2, y + Math.max(2, (HEADER_H - textH) / 2), {
+      width: inner,
+      align: "center",
+      lineBreak: true,
+    });
+    x += col.w;
+  }
+  doc.restore();
+  return y + HEADER_H;
+}
+
+/** Row borders stop before the grouped columns. */
 function drawLeftRow(
   doc: PdfDoc,
   y: number,
   cells: Record<string, string>,
   bold = false,
 ): number {
-  const next = drawBorderedDataRow(doc, y, LEFT_COLS, cells, ROW_H, bold, 8);
+  const next = drawBorderedDataRow(doc, y, LEFT_COLS, cells, ROW_H, bold, 8, TABLE_X);
   return next;
 }
 

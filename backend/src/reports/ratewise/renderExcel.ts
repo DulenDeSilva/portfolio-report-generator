@@ -25,11 +25,12 @@ export async function renderRatewiseExcel(report: RatewiseReport, outputPath: st
 function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Rate wise", { pageSetup: PAGE_SETUP, views: [{ showGridLines: false }] });
-  ws.getColumn(1).width = 22;
-  ws.getColumn(2).width = 28;
-  ws.getColumn(3).width = 16;
-  ws.getColumn(4).width = 14;
-  ws.getColumn(5).width = 22;
+  ws.getColumn(1).width = 16;
+  ws.getColumn(2).width = 18;
+  ws.getColumn(3).width = 14;
+  ws.getColumn(4).width = 12;
+  ws.getColumn(5).width = 16;
+  ws.getRow(3).height = 30;
 
   ws.mergeCells(1, 1, 1, 4);
   const title = ws.getCell(1, 1);
@@ -136,7 +137,7 @@ function header(ws: ExcelJS.Worksheet, row: number, col: number, value: string):
   const cell = ws.getCell(row, col);
   cell.value = value;
   cell.font = { bold: true, size: 10 };
-  cell.alignment = { horizontal: "center", vertical: "middle" };
+  cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
   cell.border = BORDER;
 }
 
