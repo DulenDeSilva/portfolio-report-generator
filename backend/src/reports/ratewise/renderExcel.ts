@@ -9,6 +9,7 @@ import {
   writeExcelBuffer,
   writeExcelFile,
 } from "../shared/excelStyle.js";
+import { ratewiseBandGroupKey } from "./build.js";
 import type { RatewiseReport } from "./types.js";
 
 const BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
@@ -26,9 +27,7 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   const ws = wb.addWorksheet("Rate wise", { pageSetup: PAGE_SETUP, views: [{ showGridLines: false }] });
   ws.getColumn(1).width = 22;
   ws.getColumn(2).width = 28;
-  ws.getColumn(4).width = 12;
-  ws.getColumn(5).width = 16;
-  ws.getColumn(6).width = 22;
+  ws.getColumn(3).width = 14;
 
   ws.mergeCells(1, 1, 1, 2);
   const title = ws.getCell(1, 1);
@@ -36,36 +35,30 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   title.font = { bold: true, size: 14 };
   title.alignment = { horizontal: "center" };
   if (report.scheduleLabel) {
-    ws.getCell(1, 6).value = report.scheduleLabel;
-    ws.getCell(1, 6).font = { bold: true };
-    ws.getCell(1, 6).alignment = { horizontal: "right" };
+    ws.getCell(1, 3).value = report.scheduleLabel;
+    ws.getCell(1, 3).font = { bold: true };
+    ws.getCell(1, 3).alignment = { horizontal: "right" };
   }
 
   header(ws, 3, 1, "Interest Rate");
   header(ws, 3, 2, "Total Investments - Rs.");
-  header(ws, 3, 4, "");
-  header(ws, 3, 5, "");
-  header(ws, 3, 6, "Rs.");
+  header(ws, 3, 3, "% of total");
 
   let row = 4;
-  for (const band of report.bands) {
+  for (let i = 0; i < report.bands.length; i++) {
+    const band = report.bands[i]!;
+    const next = report.bands[i + 1];
+    const intervalEnds = !next || ratewiseBandGroupKey(next.floor) !== ratewiseBandGroupKey(band.floor);
     text(ws, row, 1, band.label, false);
     money(ws, row, 2, band.amount, false);
+    shareText(ws, row, formatShare(band.amount, report.grandTotal), false, intervalEnds);
     row++;
   }
   text(ws, row, 1, "Grand Total", true);
   money(ws, row, 2, report.grandTotal, true);
   const totalCell = ws.getCell(row, 2);
   totalCell.border = { ...BORDER, bottom: { style: "double" } };
-  text(ws, row, 3, "100.00%", true);
-
-  let groupRow = 4;
-  for (const group of report.groups) {
-    text(ws, groupRow, 4, `${(group.share * 100).toFixed(2)}%`, false);
-    text(ws, groupRow, 5, group.label, false);
-    money(ws, groupRow, 6, group.amount, false);
-    groupRow++;
-  }
+  shareText(ws, row, "100.00%", true, true);
 
   if (report.bands.length > 0) {
     const chart = ratewiseBarChartPng(
@@ -78,7 +71,7 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
         colors: chartColors(report),
       },
     );
-    const chartRow = Math.max(row, groupRow) + 2;
+    const chartRow = row + 2;
     embedChart(wb, ws, chart, 0, chartRow - 1);
   }
 
@@ -108,8 +101,32 @@ function text(ws: ExcelJS.Worksheet, row: number, col: number, value: string, bo
   const cell = ws.getCell(row, col);
   cell.value = value;
   cell.font = { bold, size: 10 };
-  cell.alignment = { horizontal: col === 2 || col === 6 || col === 4 ? "right" : "center" };
+  cell.alignment = { horizontal: col === 2 || col === 3 ? "right" : "center" };
   cell.border = BORDER;
+}
+
+/** % column lines only where a rate interval ends. Side borders stay on every row. */
+function shareText(
+  ws: ExcelJS.Worksheet,
+  row: number,
+  value: string,
+  bold: boolean,
+  closeInterval: boolean,
+): void {
+  const cell = ws.getCell(row, 3);
+  cell.value = value;
+  cell.font = { bold, size: 10 };
+  cell.alignment = { horizontal: "right", vertical: "middle" };
+  cell.border = {
+    left: THIN,
+    right: THIN,
+    ...(closeInterval ? { bottom: THIN } : {}),
+  };
+}
+
+function formatShare(amount: number, total: number): string {
+  if (total <= 0) return "0.00%";
+  return `${((amount / total) * 100).toFixed(2)}%`;
 }
 
 function money(ws: ExcelJS.Worksheet, row: number, col: number, value: number, bold: boolean): void {

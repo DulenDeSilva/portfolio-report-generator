@@ -116,6 +116,14 @@ function bandLabel(floor: number): string {
   return `${floor}% <= ${floor + 1}%`;
 }
 
+/** Board interval a one-percent band belongs to. Bands outside those intervals stand alone. */
+export function ratewiseBandGroupKey(floor: number): string {
+  for (const group of SHARE_GROUPS) {
+    if (inGroup(floor, group.min, group.max)) return group.label;
+  }
+  return bandLabel(floor);
+}
+
 function shareGroups(bands: RatewiseBand[], grandTotal: number): RatewiseGroup[] {
   const groups: RatewiseGroup[] = [];
   const claimed = new Set<number>();

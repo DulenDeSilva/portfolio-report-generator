@@ -15,22 +15,19 @@ import {
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { ratewiseBandGroupKey } from "./build.js";
 import type { RatewiseReport } from "./types.js";
 
 const ROW_H = 16;
-const BAND_W = 300;
-const SIDE_X = MARGIN + BAND_W + 16;
+const TABLE_W = 450;
 
-const BAND_COLS: PdfColumn[] = [
-  { key: "rate", label: "Interest Rate", w: 130, align: "center", headerAlign: "center" },
-  { key: "amount", label: "Total Investments - Rs.", w: 170, align: "right", headerAlign: "center" },
+const LEFT_COLS: PdfColumn[] = [
+  { key: "rate", label: "Interest Rate", w: 160, align: "center", headerAlign: "center" },
+  { key: "amount", label: "Total Investments - Rs.", w: 190, align: "right", headerAlign: "center" },
 ];
-
-const SIDE_COLS: PdfColumn[] = [
-  { key: "share", label: "", w: 46, align: "right", headerAlign: "center" },
-  { key: "label", label: "", w: 78, align: "center", headerAlign: "center" },
-  { key: "amount", label: "Rs.", w: 90, align: "right", headerAlign: "center" },
-];
+const SHARE_COL: PdfColumn = { key: "share", label: "% of total", w: 100, align: "right", headerAlign: "center" };
+const BAND_COLS: PdfColumn[] = [...LEFT_COLS, SHARE_COL];
+const LEFT_W = LEFT_COLS.reduce((sum, col) => sum + col.w, 0);
 
 export async function renderRatewisePdfBuffer(report: RatewiseReport): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -59,40 +56,37 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
     titleUnderline: true,
   });
   let y = tableStartYAfterHeader(doc);
-  const headerY = y;
-  y = drawSingleRowTableHeaders(doc, y, BAND_COLS, BAND_W, { rowH: 22, fontSize: 8 });
-  const sideHeaderY = headerY;
-  drawSideHeaders(doc, sideHeaderY);
+  y = drawSingleRowTableHeaders(doc, y, BAND_COLS, TABLE_W, { rowH: 22, fontSize: 8 });
 
-  let sideY = sideHeaderY + 22;
-  for (const group of report.groups) {
-    sideY = drawShiftedRow(doc, sideY, SIDE_COLS, {
-      share: `${(group.share * 100).toFixed(2)}%`,
-      label: group.label,
-      amount: formatWholeNumber(group.amount),
-    });
-  }
+  const shareTop = y;
+  const shareRows: { share: string; bold: boolean; height: number; groupKey: string }[] = [];
 
   for (const band of report.bands) {
     y = ensureBlockFits(doc, y, ROW_H);
-    y = drawBorderedDataRow(doc, y, BAND_COLS, {
+    const rowTop = y;
+    y = drawLeftRow(doc, y, {
       rate: band.label,
       amount: formatWholeNumber(band.amount),
-    }, ROW_H);
+    });
+    shareRows.push({
+      share: formatShare(band.amount, report.grandTotal),
+      bold: false,
+      height: y - rowTop,
+      groupKey: ratewiseBandGroupKey(band.floor),
+    });
   }
 
   y = ensureBlockFits(doc, y, ROW_H);
-  y = drawBorderedDataRow(
+  const totalTop = y;
+  y = drawLeftRow(
     doc,
     y,
-    BAND_COLS,
     { rate: "Grand Total", amount: formatWholeNumber(report.grandTotal) },
-    ROW_H,
     true,
   );
-  drawDoubleTableRule(doc, y, BAND_W);
-  doc.font("Helvetica-Bold").fontSize(8).fillColor("black");
-  doc.text("100.00%", MARGIN + BAND_W + 6, y - ROW_H + 4, { width: 52, align: "left", lineBreak: false });
+  shareRows.push({ share: "100.00%", bold: true, height: y - totalTop, groupKey: "grand-total" });
+  drawShareColumn(doc, shareTop, y, shareRows);
+  drawDoubleTableRule(doc, y, LEFT_W);
   y += 16;
 
   if (report.bands.length > 0) {
@@ -114,44 +108,43 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
   if (report.pageNumber > 0) drawPageNumber(doc, report.pageNumber, CONTENT_W);
 }
 
-function drawSideHeaders(doc: PdfDoc, y: number): void {
-  const width = SIDE_COLS.reduce((sum, col) => sum + col.w, 0);
-  doc.save();
-  doc.lineWidth(0.5).strokeColor("black");
-  doc.rect(SIDE_X, y, width, 22).stroke();
-  doc.font("Helvetica-Bold").fontSize(8).fillColor("black");
-  doc.text("Rs.", SIDE_X + SIDE_COLS[0].w + SIDE_COLS[1].w, y + 6, {
-    width: SIDE_COLS[2].w - 4,
-    align: "right",
-    lineBreak: false,
-  });
-  doc.restore();
-}
-
-function drawShiftedRow(
+/** Row borders stop before the % column. Interval lines are drawn on that column separately. */
+function drawLeftRow(
   doc: PdfDoc,
   y: number,
-  cols: PdfColumn[],
   cells: Record<string, string>,
+  bold = false,
 ): number {
-  const width = cols.reduce((sum, col) => sum + col.w, 0);
+  const next = drawBorderedDataRow(doc, y, LEFT_COLS, cells, ROW_H, bold, 8);
+  return next;
+}
+
+function drawShareColumn(
+  doc: PdfDoc,
+  top: number,
+  bottom: number,
+  rows: { share: string; bold: boolean; height: number; groupKey: string }[],
+): void {
   doc.save();
-  doc.lineWidth(0.5).strokeColor("black").rect(SIDE_X, y, width, ROW_H).stroke();
-  let x = SIDE_X;
-  doc.font("Helvetica").fontSize(8).fillColor("black");
-  for (let i = 0; i < cols.length; i++) {
-    const col = cols[i]!;
-    if (i < cols.length - 1) {
-      doc.moveTo(x + col.w, y).lineTo(x + col.w, y + ROW_H).stroke();
+  doc.lineWidth(0.5).strokeColor("black");
+  doc.rect(MARGIN + LEFT_W, top, SHARE_COL.w, bottom - top).stroke();
+
+  let y = top;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    doc.font(row.bold ? "Helvetica-Bold" : "Helvetica").fontSize(8).fillColor("black");
+    doc.text(row.share, MARGIN + LEFT_W + 2, y + 4, {
+      width: SHARE_COL.w - 4,
+      align: "right",
+      lineBreak: false,
+    });
+    y += row.height;
+    const next = rows[i + 1];
+    if (next && next.groupKey !== row.groupKey) {
+      doc.moveTo(MARGIN + LEFT_W, y).lineTo(MARGIN + LEFT_W + SHARE_COL.w, y).stroke();
     }
-    const value = cells[col.key] ?? "";
-    if (value) {
-      doc.text(value, x + 2, y + 4, { width: col.w - 4, align: col.align ?? "left", lineBreak: false });
-    }
-    x += col.w;
   }
   doc.restore();
-  return y + ROW_H;
 }
 
 function chartColors(report: RatewiseReport): Record<string, string> {
@@ -163,6 +156,11 @@ function chartColors(report: RatewiseReport): Record<string, string> {
   };
   for (const band of report.bands) colors[band.chartLabel] = "#2F5597";
   return { ...colors, ...report.chartColors };
+}
+
+function formatShare(amount: number, total: number): string {
+  if (total <= 0) return "0.00%";
+  return `${((amount / total) * 100).toFixed(2)}%`;
 }
 
 function formatWholeNumber(value: number): string {

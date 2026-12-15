@@ -1,11 +1,6 @@
 import type { Express, Request, Response } from "express";
-import {
-  fetchItmsPortfolioHoldings,
-  ItmsClientError,
-  resolveItmsToken,
-} from "../integrations/itmsClient.js";
-import { loadItmsConfig } from "../integrations/itmsConfig.js";
-import { buildMasterFromItmsHoldings } from "../integrations/itmsToMaster.js";
+import { ItmsClientError } from "../integrations/itmsClient.js";
+import { loadItmsReportSource } from "./itmsPortfolio.js";
 import {
   availableProductsForGroup,
   buildAuditLetterModel,
@@ -112,13 +107,7 @@ function safeFilePart(value: string): string {
 async function loadLetterSource(req: Request) {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const asAtDate = parseAsAtDate(body);
-  const config = loadItmsConfig();
-  const token = await resolveItmsToken(extractItmsToken(req), config);
-  const holdings = await fetchItmsPortfolioHoldings(asAtDate, config, token);
-  const master = buildMasterFromItmsHoldings(holdings, {
-    asAtDate,
-    entityName: config.entityName,
-  });
+  const { holdings, master } = await loadItmsReportSource(asAtDate, extractItmsToken(req));
   return { asAtDate, holdings, master };
 }
 

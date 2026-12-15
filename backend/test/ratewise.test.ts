@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { money } from "../src/core/money.js";
 import type { Holding, MasterPortfolio, SectionKind } from "../src/core/types.js";
-import { buildRatewise } from "../src/reports/ratewise/build.js";
+import { buildRatewise, ratewiseBandGroupKey } from "../src/reports/ratewise/build.js";
 import { renderRatewiseExcelBuffer } from "../src/reports/ratewise/renderExcel.js";
 import { renderRatewisePdfBuffer } from "../src/reports/ratewise/renderPdf.js";
 
@@ -87,6 +87,18 @@ describe("total investments rate wise", () => {
     expect(report.grandTotal).toBe(650);
     expect(report.groups.find((g) => g.label === "5% <= 10%")?.amount).toBe(300);
     expect(report.groups.find((g) => g.label === "10% <= 14%")?.amount).toBe(350);
+  });
+
+  it("places one-percent bands in the board rate intervals", () => {
+    expect(ratewiseBandGroupKey(8)).toBe("5% <= 10%");
+    expect(ratewiseBandGroupKey(9)).toBe("5% <= 10%");
+    expect(ratewiseBandGroupKey(10)).toBe("10% <= 14%");
+    expect(ratewiseBandGroupKey(13)).toBe("10% <= 14%");
+    expect(ratewiseBandGroupKey(15)).toBe("15% <= 16%");
+    expect(ratewiseBandGroupKey(26)).toBe("26% <= 30%");
+    expect(ratewiseBandGroupKey(29)).toBe("26% <= 30%");
+    expect(ratewiseBandGroupKey(30)).toBe("30% <=");
+    expect(ratewiseBandGroupKey(14)).toBe("14% <= 15%");
   });
 
   it("renders pdf and excel", async () => {

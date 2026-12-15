@@ -18,7 +18,7 @@ export function buildInvestmentPortfolio(master: MasterPortfolio): InvestmentPor
   const sections = SECTIONS.map((def) => ({
     ...def,
     groups: groupByInstitution(
-      master.holdings.filter((h) => h.section === def.kind).sort(compareHoldings),
+      master.holdings.filter((h) => h.section === def.kind).sort(compareInvestmentHoldings),
     ),
   })).filter((section) => section.groups.length > 0);
 
@@ -62,7 +62,8 @@ function toLine(holding: Holding): InvestmentPortfolioLine {
   };
 }
 
-function compareHoldings(a: Holding, b: Holding): number {
+/** Same order as the Investment Portfolio report: institution, file number, maturity. */
+export function compareInvestmentHoldings(a: Holding, b: Holding): number {
   const institution = a.institution.localeCompare(b.institution, "en");
   if (institution !== 0) return institution;
   const fileA = Number(a.fileNo);

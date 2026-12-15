@@ -1,5 +1,6 @@
-import type { Holding, MasterPortfolio } from "../core/types.js";
+import type { Holding, MasterPortfolio, SectionKind } from "../core/types.js";
 import type { ItmsPortfolioHoldings } from "../integrations/itmsClient.js";
+import { compareInvestmentHoldings } from "../reports/investmentPortfolio/build.js";
 import { formatLetterAmount, formatLetterQuantity, formatLetterRate, formatTableDate, normalizePartyKey } from "./format.js";
 import type { DebentureIssueBlock, LetterCounterpartySummary, LetterInvestmentLine } from "./types.js";
 
@@ -86,9 +87,16 @@ function tbondFace(holding: Holding, holdings: ItmsPortfolioHoldings): number {
   return positiveNumber(row?.faceValue, row?.face_value, holding.amount.toString());
 }
 
+const REPORT_SECTIONS: SectionKind[] = [
+  "FIXED_DEPOSITS",
+  "REPOS",
+  "TREASURY_BONDS",
+  "DEBENTURES",
+];
+
 /**
- * Group the same FD/Repo rows the Investment Portfolio report shows,
- * under the same institution names.
+ * Every live deal from the Investment Portfolio report, in that report's
+ * section order and sort (institution, file number, maturity).
  */
 export function groupLetterInstitutions(
   master: MasterPortfolio,
@@ -116,7 +124,11 @@ export function groupLetterInstitutions(
     return entry;
   };
 
-  for (const holding of master.holdings) {
+  const ordered = REPORT_SECTIONS.flatMap((kind) =>
+    master.holdings.filter((holding) => holding.section === kind).sort(compareInvestmentHoldings),
+  );
+
+  for (const holding of ordered) {
     if (holding.section === "FIXED_DEPOSITS") {
       ensure(holding.institution).fds.push(holding);
     } else if (holding.section === "REPOS") {
@@ -165,10 +177,5 @@ export function findInstitutionGroup(
 }
 
 export function sortHoldings(rows: Holding[]): Holding[] {
-  return [...rows].sort((a, b) => {
-    const da = a.startDate?.getTime() ?? 0;
-    const db = b.startDate?.getTime() ?? 0;
-    if (da !== db) return da - db;
-    return a.fileNo.localeCompare(b.fileNo);
-  });
+  return [...rows].sort(compareInvestmentHoldings);
 }

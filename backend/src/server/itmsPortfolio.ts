@@ -157,19 +157,25 @@ function parseScheduleC5Body(req: Request): {
   return { pageNumber, scheduleLabel, chartColors, ratingPeriod1Label, ratingPeriod2Label, ratings };
 }
 
-async function loadMasterFromItms(asAtDate: string, itmsToken?: string) {
+/** Same ITMS fetch the Investment Portfolio report uses, plus the mapped master. */
+export async function loadItmsReportSource(asAtDate: string, itmsToken?: string) {
   const config = loadItmsConfig();
   const token = await resolveItmsToken(itmsToken, config);
   const [holdings, balances] = await Promise.all([
     fetchItmsPortfolioHoldings(asAtDate, config, token),
     fetchItmsBalances(asAtDate, config, token),
   ]);
-  return buildMasterFromItmsHoldings(holdings, {
+  const master = buildMasterFromItmsHoldings(holdings, {
     asAtDate,
     entityName: config.entityName,
     savings: balances.savings,
     loans: balances.loans,
   });
+  return { holdings, master, balances };
+}
+
+async function loadMasterFromItms(asAtDate: string, itmsToken?: string) {
+  return (await loadItmsReportSource(asAtDate, itmsToken)).master;
 }
 
 /**
