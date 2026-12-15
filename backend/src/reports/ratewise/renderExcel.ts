@@ -27,31 +27,45 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   const ws = wb.addWorksheet("Rate wise", { pageSetup: PAGE_SETUP, views: [{ showGridLines: false }] });
   ws.getColumn(1).width = 22;
   ws.getColumn(2).width = 28;
-  ws.getColumn(3).width = 14;
+  ws.getColumn(3).width = 16;
+  ws.getColumn(4).width = 14;
 
-  ws.mergeCells(1, 1, 1, 2);
+  ws.mergeCells(1, 1, 1, 3);
   const title = ws.getCell(1, 1);
   title.value = report.title;
   title.font = { bold: true, size: 14 };
   title.alignment = { horizontal: "center" };
   if (report.scheduleLabel) {
-    ws.getCell(1, 3).value = report.scheduleLabel;
-    ws.getCell(1, 3).font = { bold: true };
-    ws.getCell(1, 3).alignment = { horizontal: "right" };
+    ws.getCell(1, 4).value = report.scheduleLabel;
+    ws.getCell(1, 4).font = { bold: true };
+    ws.getCell(1, 4).alignment = { horizontal: "right" };
   }
 
   header(ws, 3, 1, "Interest Rate");
   header(ws, 3, 2, "Total Investments - Rs.");
-  header(ws, 3, 3, "% of total");
+  header(ws, 3, 3, "Rate Interval");
+  header(ws, 3, 4, "% of total");
 
   let row = 4;
+  let groupStart = 4;
   for (let i = 0; i < report.bands.length; i++) {
     const band = report.bands[i]!;
     const next = report.bands[i + 1];
-    const intervalEnds = !next || ratewiseBandGroupKey(next.floor) !== ratewiseBandGroupKey(band.floor);
+    const interval = ratewiseBandGroupKey(band.floor);
+    const intervalEnds = !next || ratewiseBandGroupKey(next.floor) !== interval;
     text(ws, row, 1, band.label, false);
     money(ws, row, 2, band.amount, false);
     shareText(ws, row, formatShare(band.amount, report.grandTotal), false, intervalEnds);
+    intervalCell(ws, row, intervalEnds);
+    if (intervalEnds) {
+      if (row > groupStart) ws.mergeCells(groupStart, 3, row, 3);
+      const label = ws.getCell(groupStart, 3);
+      label.value = interval;
+      label.font = { size: 10 };
+      label.alignment = { horizontal: "center", vertical: "middle" };
+      label.border = { left: THIN, right: THIN, bottom: THIN };
+      groupStart = row + 1;
+    }
     row++;
   }
   text(ws, row, 1, "Grand Total", true);
@@ -59,6 +73,7 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   const totalCell = ws.getCell(row, 2);
   totalCell.border = { ...BORDER, bottom: { style: "double" } };
   shareText(ws, row, "100.00%", true, true);
+  intervalCell(ws, row, true);
 
   if (report.bands.length > 0) {
     const chart = ratewiseBarChartPng(
@@ -113,10 +128,20 @@ function shareText(
   bold: boolean,
   closeInterval: boolean,
 ): void {
-  const cell = ws.getCell(row, 3);
+  const cell = ws.getCell(row, 4);
   cell.value = value;
   cell.font = { bold, size: 10 };
   cell.alignment = { horizontal: "right", vertical: "middle" };
+  cell.border = {
+    left: THIN,
+    right: THIN,
+    ...(closeInterval ? { bottom: THIN } : {}),
+  };
+}
+
+/** Interval column lines only where a rate interval ends. */
+function intervalCell(ws: ExcelJS.Worksheet, row: number, closeInterval: boolean): void {
+  const cell = ws.getCell(row, 3);
   cell.border = {
     left: THIN,
     right: THIN,
