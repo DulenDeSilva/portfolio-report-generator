@@ -71,12 +71,13 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
       rate: band.label,
       amount: formatWholeNumber(band.amount),
     });
+    const groupKey = ratewiseBandGroupKey(band.floor);
     shareRows.push({
-      share: formatShare(band.amount, report.grandTotal),
-      interval: ratewiseBandGroupKey(band.floor),
+      share: intervalShare(report, groupKey),
+      interval: groupKey,
       bold: false,
       height: y - rowTop,
-      groupKey: ratewiseBandGroupKey(band.floor),
+      groupKey,
     });
   }
 
@@ -124,6 +125,7 @@ function drawLeftRow(
   return next;
 }
 
+/** One percentage, centred in the interval block. */
 function drawShareColumn(
   doc: PdfDoc,
   top: number,
@@ -135,19 +137,22 @@ function drawShareColumn(
   doc.rect(SHARE_X, top, SHARE_COL.w, bottom - top).stroke();
 
   let y = top;
+  let groupTop = top;
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!;
+    y += row.height;
+    const next = rows[i + 1];
+    if (next && next.groupKey === row.groupKey) continue;
+    const blockH = y - groupTop;
     doc.font(row.bold ? "Helvetica-Bold" : "Helvetica").fontSize(8).fillColor("black");
-    doc.text(row.share, SHARE_X + 2, y + 4, {
+    const textH = doc.heightOfString(row.share, { width: SHARE_COL.w - 4, align: "right" });
+    doc.text(row.share, SHARE_X + 2, groupTop + Math.max(2, (blockH - textH) / 2), {
       width: SHARE_COL.w - 4,
       align: "right",
       lineBreak: false,
     });
-    y += row.height;
-    const next = rows[i + 1];
-    if (next && next.groupKey !== row.groupKey) {
-      doc.moveTo(SHARE_X, y).lineTo(SHARE_X + SHARE_COL.w, y).stroke();
-    }
+    if (next) doc.moveTo(SHARE_X, y).lineTo(SHARE_X + SHARE_COL.w, y).stroke();
+    groupTop = y;
   }
   doc.restore();
 }
@@ -197,9 +202,10 @@ function chartColors(report: RatewiseReport): Record<string, string> {
   return { ...colors, ...report.chartColors };
 }
 
-function formatShare(amount: number, total: number): string {
-  if (total <= 0) return "0.00%";
-  return `${((amount / total) * 100).toFixed(2)}%`;
+function intervalShare(report: RatewiseReport, groupKey: string): string {
+  const group = report.groups.find((item) => item.label === groupKey);
+  if (!group) return "0.00%";
+  return `${(group.share * 100).toFixed(2)}%`;
 }
 
 function formatWholeNumber(value: number): string {

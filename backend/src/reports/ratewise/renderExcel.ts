@@ -55,15 +55,23 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
     const intervalEnds = !next || ratewiseBandGroupKey(next.floor) !== interval;
     text(ws, row, 1, band.label, false);
     money(ws, row, 2, band.amount, false);
-    shareText(ws, row, formatShare(band.amount, report.grandTotal), false, intervalEnds);
-    intervalCell(ws, row, intervalEnds);
+    groupedBorder(ws, row, 3, intervalEnds);
+    groupedBorder(ws, row, 4, intervalEnds);
     if (intervalEnds) {
-      if (row > groupStart) ws.mergeCells(groupStart, 3, row, 3);
+      if (row > groupStart) {
+        ws.mergeCells(groupStart, 3, row, 3);
+        ws.mergeCells(groupStart, 4, row, 4);
+      }
       const label = ws.getCell(groupStart, 3);
       label.value = interval;
       label.font = { size: 10 };
       label.alignment = { horizontal: "center", vertical: "middle" };
       label.border = { left: THIN, right: THIN, bottom: THIN };
+      const share = ws.getCell(groupStart, 4);
+      share.value = intervalShare(report, interval);
+      share.font = { size: 10 };
+      share.alignment = { horizontal: "right", vertical: "middle" };
+      share.border = { left: THIN, right: THIN, bottom: THIN };
       groupStart = row + 1;
     }
     row++;
@@ -72,8 +80,12 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   money(ws, row, 2, report.grandTotal, true);
   const totalCell = ws.getCell(row, 2);
   totalCell.border = { ...BORDER, bottom: { style: "double" } };
-  shareText(ws, row, "100.00%", true, true);
-  intervalCell(ws, row, true);
+  groupedBorder(ws, row, 3, true);
+  const totalShare = ws.getCell(row, 4);
+  totalShare.value = "100.00%";
+  totalShare.font = { bold: true, size: 10 };
+  totalShare.alignment = { horizontal: "right", vertical: "middle" };
+  totalShare.border = { left: THIN, right: THIN, bottom: THIN };
 
   if (report.bands.length > 0) {
     const chart = ratewiseBarChartPng(
@@ -120,38 +132,19 @@ function text(ws: ExcelJS.Worksheet, row: number, col: number, value: string, bo
   cell.border = BORDER;
 }
 
-/** % column lines only where a rate interval ends. Side borders stay on every row. */
-function shareText(
-  ws: ExcelJS.Worksheet,
-  row: number,
-  value: string,
-  bold: boolean,
-  closeInterval: boolean,
-): void {
-  const cell = ws.getCell(row, 4);
-  cell.value = value;
-  cell.font = { bold, size: 10 };
-  cell.alignment = { horizontal: "right", vertical: "middle" };
-  cell.border = {
+/** Side borders on every row. A horizontal line only where a rate interval ends. */
+function groupedBorder(ws: ExcelJS.Worksheet, row: number, col: number, closeInterval: boolean): void {
+  ws.getCell(row, col).border = {
     left: THIN,
     right: THIN,
     ...(closeInterval ? { bottom: THIN } : {}),
   };
 }
 
-/** Interval column lines only where a rate interval ends. */
-function intervalCell(ws: ExcelJS.Worksheet, row: number, closeInterval: boolean): void {
-  const cell = ws.getCell(row, 3);
-  cell.border = {
-    left: THIN,
-    right: THIN,
-    ...(closeInterval ? { bottom: THIN } : {}),
-  };
-}
-
-function formatShare(amount: number, total: number): string {
-  if (total <= 0) return "0.00%";
-  return `${((amount / total) * 100).toFixed(2)}%`;
+function intervalShare(report: RatewiseReport, groupKey: string): string {
+  const group = report.groups.find((item) => item.label === groupKey);
+  if (!group) return "0.00%";
+  return `${(group.share * 100).toFixed(2)}%`;
 }
 
 function money(ws: ExcelJS.Worksheet, row: number, col: number, value: number, bold: boolean): void {
