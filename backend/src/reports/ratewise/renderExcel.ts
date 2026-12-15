@@ -29,22 +29,24 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   ws.getColumn(2).width = 28;
   ws.getColumn(3).width = 16;
   ws.getColumn(4).width = 14;
+  ws.getColumn(5).width = 22;
 
-  ws.mergeCells(1, 1, 1, 3);
+  ws.mergeCells(1, 1, 1, 4);
   const title = ws.getCell(1, 1);
   title.value = report.title;
   title.font = { bold: true, size: 14 };
   title.alignment = { horizontal: "center" };
   if (report.scheduleLabel) {
-    ws.getCell(1, 4).value = report.scheduleLabel;
-    ws.getCell(1, 4).font = { bold: true };
-    ws.getCell(1, 4).alignment = { horizontal: "right" };
+    ws.getCell(1, 5).value = report.scheduleLabel;
+    ws.getCell(1, 5).font = { bold: true };
+    ws.getCell(1, 5).alignment = { horizontal: "right" };
   }
 
   header(ws, 3, 1, "Interest Rate");
   header(ws, 3, 2, "Total Investments - Rs.");
   header(ws, 3, 3, "Rate Interval");
   header(ws, 3, 4, "% of total");
+  header(ws, 3, 5, "Rs.");
 
   let row = 4;
   let groupStart = 4;
@@ -57,10 +59,12 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
     money(ws, row, 2, band.amount, false);
     groupedBorder(ws, row, 3, intervalEnds);
     groupedBorder(ws, row, 4, intervalEnds);
+    groupedBorder(ws, row, 5, intervalEnds);
     if (intervalEnds) {
       if (row > groupStart) {
         ws.mergeCells(groupStart, 3, row, 3);
         ws.mergeCells(groupStart, 4, row, 4);
+        ws.mergeCells(groupStart, 5, row, 5);
       }
       const label = ws.getCell(groupStart, 3);
       label.value = interval;
@@ -72,6 +76,12 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
       share.font = { size: 10 };
       share.alignment = { horizontal: "right", vertical: "middle" };
       share.border = { left: THIN, right: THIN, bottom: THIN };
+      const total = ws.getCell(groupStart, 5);
+      total.value = intervalAmount(report, interval);
+      total.numFmt = WHOLE_FMT;
+      total.font = { size: 10 };
+      total.alignment = { horizontal: "right", vertical: "middle" };
+      total.border = { left: THIN, right: THIN, bottom: THIN };
       groupStart = row + 1;
     }
     row++;
@@ -86,6 +96,12 @@ function buildWorkbook(report: RatewiseReport): ExcelJS.Workbook {
   totalShare.font = { bold: true, size: 10 };
   totalShare.alignment = { horizontal: "right", vertical: "middle" };
   totalShare.border = { left: THIN, right: THIN, bottom: THIN };
+  const intervalGrand = ws.getCell(row, 5);
+  intervalGrand.value = report.grandTotal;
+  intervalGrand.numFmt = WHOLE_FMT;
+  intervalGrand.font = { bold: true, size: 10 };
+  intervalGrand.alignment = { horizontal: "right", vertical: "middle" };
+  intervalGrand.border = { left: THIN, right: THIN, bottom: THIN };
 
   if (report.bands.length > 0) {
     const chart = ratewiseBarChartPng(
@@ -145,6 +161,10 @@ function intervalShare(report: RatewiseReport, groupKey: string): string {
   const group = report.groups.find((item) => item.label === groupKey);
   if (!group) return "0.00%";
   return `${(group.share * 100).toFixed(2)}%`;
+}
+
+function intervalAmount(report: RatewiseReport, groupKey: string): number {
+  return report.groups.find((item) => item.label === groupKey)?.amount ?? 0;
 }
 
 function money(ws: ExcelJS.Worksheet, row: number, col: number, value: number, bold: boolean): void {

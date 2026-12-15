@@ -21,16 +21,18 @@ import type { RatewiseReport } from "./types.js";
 const ROW_H = 16;
 
 const LEFT_COLS: PdfColumn[] = [
-  { key: "rate", label: "Interest Rate", w: 150, align: "center", headerAlign: "center" },
-  { key: "amount", label: "Total Investments - Rs.", w: 180, align: "right", headerAlign: "center" },
+  { key: "rate", label: "Interest Rate", w: 128, align: "center", headerAlign: "center" },
+  { key: "amount", label: "Total Investments - Rs.", w: 128, align: "right", headerAlign: "center" },
 ];
-const INTERVAL_COL: PdfColumn = { key: "interval", label: "Rate Interval", w: 100, align: "center", headerAlign: "center" };
-const SHARE_COL: PdfColumn = { key: "share", label: "% of total", w: 90, align: "right", headerAlign: "center" };
-const BAND_COLS: PdfColumn[] = [...LEFT_COLS, INTERVAL_COL, SHARE_COL];
+const INTERVAL_COL: PdfColumn = { key: "interval", label: "Rate Interval", w: 88, align: "center", headerAlign: "center" };
+const SHARE_COL: PdfColumn = { key: "share", label: "% of total", w: 68, align: "right", headerAlign: "center" };
+const TOTAL_COL: PdfColumn = { key: "intervalTotal", label: "Rs.", w: 120, align: "right", headerAlign: "center" };
+const BAND_COLS: PdfColumn[] = [...LEFT_COLS, INTERVAL_COL, SHARE_COL, TOTAL_COL];
 const LEFT_W = LEFT_COLS.reduce((sum, col) => sum + col.w, 0);
 const TABLE_W = BAND_COLS.reduce((sum, col) => sum + col.w, 0);
 const INTERVAL_X = MARGIN + LEFT_W;
 const SHARE_X = INTERVAL_X + INTERVAL_COL.w;
+const TOTAL_X = SHARE_X + SHARE_COL.w;
 
 export async function renderRatewisePdfBuffer(report: RatewiseReport): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -62,7 +64,14 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
   y = drawSingleRowTableHeaders(doc, y, BAND_COLS, TABLE_W, { rowH: 22, fontSize: 8 });
 
   const shareTop = y;
-  const shareRows: { share: string; interval: string; bold: boolean; height: number; groupKey: string }[] = [];
+  const shareRows: {
+    share: string;
+    interval: string;
+    total: string;
+    bold: boolean;
+    height: number;
+    groupKey: string;
+  }[] = [];
 
   for (const band of report.bands) {
     y = ensureBlockFits(doc, y, ROW_H);
@@ -75,6 +84,7 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
     shareRows.push({
       share: intervalShare(report, groupKey),
       interval: groupKey,
+      total: intervalTotal(report, groupKey),
       bold: false,
       height: y - rowTop,
       groupKey,
@@ -89,9 +99,17 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
     { rate: "Grand Total", amount: formatWholeNumber(report.grandTotal) },
     true,
   );
-  shareRows.push({ share: "100.00%", interval: "", bold: true, height: y - totalTop, groupKey: "grand-total" });
-  drawShareColumn(doc, shareTop, y, shareRows);
-  drawIntervalColumn(doc, shareTop, y, shareRows);
+  shareRows.push({
+    share: "100.00%",
+    interval: "",
+    total: formatWholeNumber(report.grandTotal),
+    bold: true,
+    height: y - totalTop,
+    groupKey: "grand-total",
+  });
+  drawGroupedColumn(doc, INTERVAL_X, INTERVAL_COL.w, shareTop, y, shareRows, (row) => row.interval, "center");
+  drawGroupedColumn(doc, SHARE_X, SHARE_COL.w, shareTop, y, shareRows, (row) => row.share, "right");
+  drawGroupedColumn(doc, TOTAL_X, TOTAL_COL.w, shareTop, y, shareRows, (row) => row.total, "right");
   drawDoubleTableRule(doc, y, LEFT_W);
   y += 16;
 
@@ -125,16 +143,22 @@ function drawLeftRow(
   return next;
 }
 
-/** One percentage, centred in the interval block. */
-function drawShareColumn(
+type GroupedRow = { bold: boolean; height: number; groupKey: string };
+
+/** One value, centred in each rate-interval block. Empty values leave the block blank. */
+function drawGroupedColumn<T extends GroupedRow>(
   doc: PdfDoc,
+  x: number,
+  width: number,
   top: number,
   bottom: number,
-  rows: { share: string; bold: boolean; height: number; groupKey: string }[],
+  rows: T[],
+  valueOf: (row: T) => string,
+  align: "left" | "center" | "right",
 ): void {
   doc.save();
   doc.lineWidth(0.5).strokeColor("black");
-  doc.rect(SHARE_X, top, SHARE_COL.w, bottom - top).stroke();
+  doc.rect(x, top, width, bottom - top).stroke();
 
   let y = top;
   let groupTop = top;
@@ -143,49 +167,18 @@ function drawShareColumn(
     y += row.height;
     const next = rows[i + 1];
     if (next && next.groupKey === row.groupKey) continue;
-    const blockH = y - groupTop;
-    doc.font(row.bold ? "Helvetica-Bold" : "Helvetica").fontSize(8).fillColor("black");
-    const textH = doc.heightOfString(row.share, { width: SHARE_COL.w - 4, align: "right" });
-    doc.text(row.share, SHARE_X + 2, groupTop + Math.max(2, (blockH - textH) / 2), {
-      width: SHARE_COL.w - 4,
-      align: "right",
-      lineBreak: false,
-    });
-    if (next) doc.moveTo(SHARE_X, y).lineTo(SHARE_X + SHARE_COL.w, y).stroke();
-    groupTop = y;
-  }
-  doc.restore();
-}
-
-/** One interval label, centred in the block of 1% rows that belong to it. */
-function drawIntervalColumn(
-  doc: PdfDoc,
-  top: number,
-  bottom: number,
-  rows: { interval: string; height: number; groupKey: string }[],
-): void {
-  doc.save();
-  doc.lineWidth(0.5).strokeColor("black");
-  doc.rect(INTERVAL_X, top, INTERVAL_COL.w, bottom - top).stroke();
-
-  let y = top;
-  let groupTop = top;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!;
-    y += row.height;
-    const next = rows[i + 1];
-    if (next && next.groupKey === row.groupKey) continue;
-    if (row.interval) {
+    const value = valueOf(row);
+    if (value) {
       const blockH = y - groupTop;
-      doc.font("Helvetica").fontSize(8).fillColor("black");
-      const textH = doc.heightOfString(row.interval, { width: INTERVAL_COL.w - 4, align: "center" });
-      doc.text(row.interval, INTERVAL_X + 2, groupTop + Math.max(2, (blockH - textH) / 2), {
-        width: INTERVAL_COL.w - 4,
-        align: "center",
+      doc.font(row.bold ? "Helvetica-Bold" : "Helvetica").fontSize(8).fillColor("black");
+      const textH = doc.heightOfString(value, { width: width - 4, align });
+      doc.text(value, x + 2, groupTop + Math.max(2, (blockH - textH) / 2), {
+        width: width - 4,
+        align,
         lineBreak: false,
       });
     }
-    if (next) doc.moveTo(INTERVAL_X, y).lineTo(INTERVAL_X + INTERVAL_COL.w, y).stroke();
+    if (next) doc.moveTo(x, y).lineTo(x + width, y).stroke();
     groupTop = y;
   }
   doc.restore();
@@ -206,6 +199,11 @@ function intervalShare(report: RatewiseReport, groupKey: string): string {
   const group = report.groups.find((item) => item.label === groupKey);
   if (!group) return "0.00%";
   return `${(group.share * 100).toFixed(2)}%`;
+}
+
+function intervalTotal(report: RatewiseReport, groupKey: string): string {
+  const group = report.groups.find((item) => item.label === groupKey);
+  return formatWholeNumber(group?.amount ?? 0);
 }
 
 function formatWholeNumber(value: number): string {
