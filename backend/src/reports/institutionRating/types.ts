@@ -1,5 +1,6 @@
 import type { Money } from "../../core/money.js";
 import type { ChartColorMap } from "../shared/charts.js";
+import type { MarketRateMovement } from "./marketRates.js";
 
 export interface InstitutionCurrentRatings {
   [institution: string]: { current?: string; agency?: string };
@@ -63,5 +64,6 @@ export interface InstitutionRatingReport {
   typeShares: InstitutionRatingTypeShares;
   /** Grand total of every row, including government securities and loans to members. */
   institutionTotal: Money;
+  marketRates: MarketRateMovement;
   chartColors?: ChartColorMap;
 }

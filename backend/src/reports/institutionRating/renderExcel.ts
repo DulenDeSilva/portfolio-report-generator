@@ -12,6 +12,7 @@ import {
 } from "../shared/excelStyle.js";
 import { formatPortfolioShare } from "../shared/portfolioBreakdown.js";
 import { headingWithAgency } from "../shared/ratingAgency.js";
+import type { MarketRateMovement } from "./marketRates.js";
 import type { InstitutionRatingReport } from "./types.js";
 
 const TABLE_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
@@ -143,6 +144,8 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
     report.columnTotals.loansToMembers,
   );
   rowIdx += 2;
+  rowIdx = writeMarketRateTable(ws, rowIdx, report.marketRates);
+  rowIdx += 2;
 
   if (report.rows.length > 0) {
     const chart = pieChartPng(
@@ -158,6 +161,84 @@ function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   }
 
   return wb;
+}
+
+function writeMarketRateTable(
+  ws: ExcelJS.Worksheet,
+  startRow: number,
+  movement: MarketRateMovement,
+): number {
+  const productCol = 2;
+  const tenorCol = 3;
+  const firstMonth = 4;
+  const monthCount = movement.monthLabels.length;
+  const lastCol = firstMonth + monthCount - 1;
+  let row = startRow;
+
+  ws.mergeCells(row, productCol, row, lastCol);
+  const title = ws.getCell(row, productCol);
+  title.value = movement.title;
+  title.font = { bold: true, underline: true, size: 11 };
+  title.alignment = { horizontal: "center", vertical: "middle" };
+  row += 1;
+
+  const yearRow = row;
+  const monthRow = row + 1;
+  ws.mergeCells(yearRow, productCol, monthRow, tenorCol);
+  ws.getCell(yearRow, productCol).border = TABLE_BORDER;
+  ws.getCell(yearRow, tenorCol).border = TABLE_BORDER;
+  ws.getCell(monthRow, productCol).border = TABLE_BORDER;
+  ws.getCell(monthRow, tenorCol).border = TABLE_BORDER;
+
+  let col = firstMonth;
+  for (const span of movement.yearSpans) {
+    if (span.count > 1) ws.mergeCells(yearRow, col, yearRow, col + span.count - 1);
+    const yearCell = ws.getCell(yearRow, col);
+    yearCell.value = span.year;
+    yearCell.font = { bold: true };
+    yearCell.alignment = { horizontal: "center", vertical: "middle" };
+    for (let i = 0; i < span.count; i++) ws.getCell(yearRow, col + i).border = TABLE_BORDER;
+    col += span.count;
+  }
+  movement.monthLabels.forEach((label, index) => {
+    const cell = ws.getCell(monthRow, firstMonth + index);
+    cell.value = label;
+    cell.font = { bold: true, size: 9 };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = TABLE_BORDER;
+  });
+  row = monthRow + 1;
+
+  let index = 0;
+  while (index < movement.lines.length) {
+    const product = movement.lines[index]!.product;
+    let end = index + 1;
+    while (end < movement.lines.length && movement.lines[end]!.product === product) end += 1;
+    const span = end - index;
+    if (span > 1) ws.mergeCells(row, productCol, row + span - 1, productCol);
+    const productCell = ws.getCell(row, productCol);
+    productCell.value = product;
+    productCell.alignment = { horizontal: "left", vertical: "middle" };
+    productCell.border = TABLE_BORDER;
+    for (let lineIndex = 0; lineIndex < span; lineIndex++) {
+      const line = movement.lines[index + lineIndex]!;
+      const lineRow = ws.getRow(row + lineIndex);
+      const tenor = lineRow.getCell(tenorCol);
+      tenor.value = line.tenor;
+      tenor.alignment = { horizontal: "center", vertical: "middle" };
+      tenor.border = TABLE_BORDER;
+      lineRow.getCell(productCol).border = TABLE_BORDER;
+      line.cells.forEach((value, cellIndex) => {
+        const cell = lineRow.getCell(firstMonth + cellIndex);
+        cell.value = value;
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+        cell.border = TABLE_BORDER;
+      });
+    }
+    row += span;
+    index = end;
+  }
+  return row;
 }
 
 function styleHeader(cell: ExcelJS.Cell): void {

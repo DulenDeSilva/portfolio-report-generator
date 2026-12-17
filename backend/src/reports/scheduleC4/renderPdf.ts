@@ -18,11 +18,12 @@ import {
 } from "../shared/layout.js";
 import type { ScheduleC4Report } from "./types.js";
 
-const ROW_H = 14;
-const HEADER_H = 22;
+const ROW_H = 18;
+const HEADER_H = 26;
+const TABLE_FONT = 9;
 const CHART_GAP = 18;
-const YEAR_COL_W = 120;
-const AMOUNT_COL_W = 96;
+const YEAR_COL_W = 180;
+const AMOUNT_COL_W = 150;
 
 function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: number): number {
   const cmp = report.loansComparison;
@@ -115,7 +116,7 @@ async function renderScheduleC4PdfToStream(
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
-      fontSize: 7,
+      fontSize: TABLE_FONT,
       left,
     });
 
@@ -127,7 +128,7 @@ async function renderScheduleC4PdfToStream(
         { year: String(row.year), amount: formatMoney(row.amount) },
         ROW_H,
         false,
-        7,
+        TABLE_FONT,
         left,
       );
     }
@@ -139,7 +140,7 @@ async function renderScheduleC4PdfToStream(
       { year: "Total", amount: formatMoney(report.totalMaturities) },
       ROW_H,
       true,
-      7,
+      TABLE_FONT,
       left,
     );
     drawDoubleTableRule(doc, y, tableW, left);
@@ -167,7 +168,7 @@ async function renderScheduleC4PdfToStream(
         { year: row.label, amount: row.amount ?? "" },
         ROW_H,
         row.bold,
-        7,
+        TABLE_FONT,
         left,
       );
       if (row.double) drawDoubleTableRule(doc, y, tableW, left);

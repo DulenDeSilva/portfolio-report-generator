@@ -19,12 +19,90 @@ import {
 } from "../shared/layout.js";
 import { formatPortfolioShare } from "../shared/portfolioBreakdown.js";
 import { headingWithAgency } from "../shared/ratingAgency.js";
+import type { MarketRateMovement } from "./marketRates.js";
 import type { InstitutionRatingReport } from "./types.js";
+import type { PdfDoc } from "../shared/layout.js";
 
 const ROW_H = 12;
 const HEADER_H = 44;
 const DATA_FONT = 6;
 const CHART_GAP = 12;
+
+function drawMarketRateTable(doc: PdfDoc, y: number, movement: MarketRateMovement): number {
+  const productW = 88;
+  const tenorW = 64;
+  const monthW = 58;
+  const rowH = 16;
+  const headerH = 16;
+  const monthCount = movement.monthLabels.length;
+  const tableW = productW + tenorW + monthW * monthCount;
+  const left = centeredTableLeft(tableW, CONTENT_W);
+  const blockH = 22 + headerH * 2 + rowH * movement.lines.length;
+  y = ensureBlockFits(doc, y, blockH);
+
+  doc.font("Helvetica-Bold").fontSize(9).fillColor("black");
+  doc.text(movement.title, left, y, { width: tableW, align: "center", underline: true });
+  y = doc.y + 6;
+
+  const labelW = productW + tenorW;
+  box(doc, left, y, labelW, headerH * 2);
+  let x = left + labelW;
+  for (const span of movement.yearSpans) {
+    const w = monthW * span.count;
+    box(doc, x, y, w, headerH);
+    doc.font("Helvetica-Bold").fontSize(8).fillColor("black");
+    doc.text(String(span.year), x, y + 4, { width: w, align: "center", lineBreak: false });
+    x += w;
+  }
+  x = left + labelW;
+  for (const label of movement.monthLabels) {
+    box(doc, x, y + headerH, monthW, headerH);
+    doc.font("Helvetica-Bold").fontSize(7).fillColor("black");
+    doc.text(label, x + 2, y + headerH + 4, { width: monthW - 4, align: "center", lineBreak: false });
+    x += monthW;
+  }
+  y += headerH * 2;
+
+  let index = 0;
+  while (index < movement.lines.length) {
+    const product = movement.lines[index]!.product;
+    let end = index + 1;
+    while (end < movement.lines.length && movement.lines[end]!.product === product) end += 1;
+    const span = end - index;
+    box(doc, left, y, productW, rowH * span);
+    doc.font("Helvetica").fontSize(8).fillColor("black");
+    doc.text(product, left + 3, y + (rowH * span) / 2 - 5, {
+      width: productW - 6,
+      align: "left",
+      lineBreak: false,
+    });
+    for (let row = 0; row < span; row++) {
+      const line = movement.lines[index + row]!;
+      const rowY = y + row * rowH;
+      box(doc, left + productW, rowY, tenorW, rowH);
+      doc.font("Helvetica").fontSize(8);
+      doc.text(line.tenor, left + productW + 2, rowY + 4, {
+        width: tenorW - 4,
+        align: "center",
+        lineBreak: false,
+      });
+      line.cells.forEach((cell, cellIndex) => {
+        const cellX = left + labelW + cellIndex * monthW;
+        box(doc, cellX, rowY, monthW, rowH);
+        doc.text(cell, cellX + 2, rowY + 4, { width: monthW - 4, align: "center", lineBreak: false });
+      });
+    }
+    y += rowH * span;
+    index = end;
+  }
+  return y;
+}
+
+function box(doc: PdfDoc, x: number, y: number, w: number, h: number): void {
+  doc.save();
+  doc.lineWidth(0.5).strokeColor("black").rect(x, y, w, h).stroke();
+  doc.restore();
+}
 
 function moneyCell(value: Money): string {
   return value.isZero() ? "" : formatWhole(value);
@@ -193,6 +271,8 @@ async function renderInstitutionRatingPdfToStream(
       moneyMarket: typeShare(report.typeShares.moneyMarket, report.columnTotals.moneyMarket),
       loansToMembers: typeShare(report.typeShares.loansToMembers, report.columnTotals.loansToMembers),
     }, left);
+
+    y = drawMarketRateTable(doc, y + 16, report.marketRates);
     y += CHART_GAP;
 
     if (report.rows.length > 0) {
