@@ -21,8 +21,8 @@ function buildWorkbook(report: PortfolioShareReport): ExcelJS.Workbook {
   const lastCol = 4;
 
   ws.getColumn(2).width = 28;
-  ws.getColumn(3).width = 20;
-  ws.getColumn(4).width = 18;
+  ws.getColumn(3).width = 22;
+  ws.getColumn(4).width = 24;
 
   const headerRow = writeTitleBlock(ws, report.entity, report.title, lastCol, {
     scheduleLabel: report.scheduleLabel,

@@ -89,4 +89,47 @@ describe("institution-wise rating assessment", () => {
     const xlsx = await renderInstitutionRatingExcelBuffer(report);
     expect(xlsx.length).toBeGreaterThan(100);
   });
+
+  it("fills market-rate cells from the deal month and tenor, and leaves the rest empty", () => {
+    const report = buildInstitutionRating({
+      ...master([
+        {
+          ...holding("FIXED_DEPOSITS", "Bank of Ceylon", "500"),
+          interestRate: 9.5,
+          period: "5 Years",
+          startDate: new Date(2026, 4, 2),
+        },
+        {
+          ...holding("FIXED_DEPOSITS", "Bank of Ceylon", "100"),
+          interestRate: 8,
+          period: "5 Years",
+          startDate: new Date(2026, 4, 20),
+        },
+        {
+          ...holding("REPOS", "NSB", "200"),
+          interestRate: 9.3,
+          period: "3 Months",
+          startDate: new Date(2026, 5, 6),
+        },
+        {
+          ...holding("TREASURY_BONDS", "CBSL", "300"),
+          interestRate: 9.9,
+          period: "91 Days",
+          startDate: new Date(2026, 6, 1),
+        },
+      ]),
+      asAtDate: new Date(2026, 8, 30),
+    });
+
+    expect(report.marketRates.title).toBe("Movement in market rates for the period May - Sep 2026");
+    expect(report.marketRates.monthLabels).toEqual(["May", "Jun", "July", "August", "September"]);
+    const fd = report.marketRates.lines.find((line) => line.product === "Fixed Deposit" && line.tenor === "5 Years")!;
+    expect(fd.cells).toEqual(["9.50%", "-", "-", "-", "-"]);
+    const repo = report.marketRates.lines.find((line) => line.product === "Repo" && line.tenor === "3 Months")!;
+    expect(repo.cells[1]).toBe("9.30%");
+    const bill = report.marketRates.lines.find((line) => line.product === "Treasury Bill" && line.tenor === "3 Months")!;
+    expect(bill.cells[2]).toBe("9.90%");
+    const moneyMarket = report.marketRates.lines.find((line) => line.product === "Money Market")!;
+    expect(moneyMarket.cells.every((cell) => cell === "-")).toBe(true);
+  });
 });

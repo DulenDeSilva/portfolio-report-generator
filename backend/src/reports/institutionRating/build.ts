@@ -1,6 +1,7 @@
 import { money, sum } from "../../core/money.js";
 import type { MasterPortfolio } from "../../core/types.js";
 import { resolveRatingAgency, withAgency } from "../shared/ratingAgency.js";
+import { buildMarketRateMovement } from "./marketRates.js";
 import { institutionName, institutionShortName } from "../shared/institutions.js";
 import type {
   InstitutionCurrentRatings,
@@ -198,6 +199,7 @@ export function buildInstitutionRating(
     columnTotals,
     typeShares,
     institutionTotal,
+    marketRates: buildMarketRateMovement(master),
     chartColors: params.chartColors,
   };
 }
