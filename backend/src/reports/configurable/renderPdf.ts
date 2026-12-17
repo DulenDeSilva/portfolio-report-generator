@@ -4,7 +4,7 @@ import { formatMoney } from "../../core/money.js";
 import {
   CONTENT_W,
   FONT,
-  MARGIN,
+  MARGIN_LEFT,
   centeredTableLeft,
   measureTableRowHeight,
   createA4PdfDocument,
@@ -123,7 +123,10 @@ async function renderConfigurablePdfToStream(
     const doc = createA4PdfDocument();
     doc.pipe(stream);
 
-    const tableW = report.columns.reduce((sum, id) => sum + COLUMN_WEIGHT[id], 0);
+    const tableW = Math.min(
+      report.columns.reduce((sum, id) => sum + COLUMN_WEIGHT[id], 0),
+      CONTENT_W,
+    );
     const cols = buildPdfColumns(report.columns, tableW);
     const left = centeredTableLeft(tableW, CONTENT_W);
     const amountIndex = report.columns.indexOf("amount");
@@ -134,7 +137,7 @@ async function renderConfigurablePdfToStream(
 
     doc.font("Helvetica").fontSize(SUMMARY_FONT).fillColor("black");
     doc.moveDown(0.4);
-    doc.text(report.filterSummary.join("   |   "), MARGIN, doc.y, { width: CONTENT_W, align: "center" });
+    doc.text(report.filterSummary.join("   |   "), MARGIN_LEFT, doc.y, { width: CONTENT_W, align: "center" });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,

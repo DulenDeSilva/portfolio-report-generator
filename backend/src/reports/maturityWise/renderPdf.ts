@@ -6,8 +6,8 @@ import { FOOTER_LABELS, formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
   FONT,
-  MARGIN,
   centeredTableLeft,
+  fitColumnsToContent,
   TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
   createA4PdfDocument,
   drawBlueRule,
@@ -32,19 +32,24 @@ const HEADER_FONT = 6.5;
 const YEAR_COL_W = 32;
 const YEAR_TOTAL_W = 88;
 
-const DATA_COLS: PdfColumn[] = [
-  { key: "fileNo", label: "FILE NO", w: 28, align: "center", headerAlign: "center" },
-  { key: "institution", label: "NAME OF INSTITUTION", w: 76, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF INVESTMENT", w: 56, align: "left", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right", headerAlign: "center" },
-  { key: "rate", label: "INT. RATE (%)", w: 38, align: "right", headerAlign: "center" },
-  { key: "period", label: "PERIOD", w: 34, align: "center", headerAlign: "center" },
-  { key: "start", label: "START DATE", w: 44, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY DATE", w: 44, align: "center", headerAlign: "center" },
-];
+const FITTED_COLS = fitColumnsToContent([
+  { key: "fileNo", label: "FILE NO", w: 28, align: "center" as const, headerAlign: "center" as const },
+  { key: "institution", label: "NAME OF INSTITUTION", w: 76, align: "left" as const, headerAlign: "center" as const },
+  { key: "type", label: "TYPE OF INVESTMENT", w: 56, align: "left" as const, headerAlign: "center" as const },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right" as const, headerAlign: "center" as const },
+  { key: "rate", label: "INT. RATE (%)", w: 38, align: "right" as const, headerAlign: "center" as const },
+  { key: "period", label: "PERIOD", w: 34, align: "center" as const, headerAlign: "center" as const },
+  { key: "start", label: "START DATE", w: 44, align: "center" as const, headerAlign: "center" as const },
+  { key: "maturity", label: "MATURITY DATE", w: 44, align: "center" as const, headerAlign: "center" as const },
+  { key: "year", label: "", w: YEAR_COL_W },
+  { key: "yearTotal", label: "", w: YEAR_TOTAL_W },
+]);
+const DATA_COLS: PdfColumn[] = FITTED_COLS.slice(0, 8);
+const YEAR_COL_W_FITTED = FITTED_COLS[8]!.w;
+const YEAR_TOTAL_W_FITTED = FITTED_COLS[9]!.w;
 
 const TABLE_COLS = DATA_COLS;
-const TABLE_W = DATA_COLS.reduce((sum, col) => sum + col.w, 0) + YEAR_COL_W + YEAR_TOTAL_W;
+const TABLE_W = DATA_COLS.reduce((sum, col) => sum + col.w, 0) + YEAR_COL_W_FITTED + YEAR_TOTAL_W_FITTED;
 const TABLE_LEFT = centeredTableLeft(TABLE_W);
 
 function rowToCells(row: MaturityWiseRow): Record<string, string> {
@@ -80,8 +85,8 @@ function groupRowsByYear(rows: MaturityWiseRow[]): MaturityWiseRow[][] {
 function headerColsWithAnnex(): PdfColumn[] {
   return [
     ...TABLE_COLS,
-    { key: "year", label: "", w: YEAR_COL_W, align: "center", headerAlign: "center" },
-    { key: "yearTotal", label: "", w: YEAR_TOTAL_W, align: "center", headerAlign: "center" },
+    { key: "year", label: "", w: YEAR_COL_W_FITTED, align: "center", headerAlign: "center" },
+    { key: "yearTotal", label: "", w: YEAR_TOTAL_W_FITTED, align: "center", headerAlign: "center" },
   ];
 }
 
@@ -152,8 +157,8 @@ async function renderMaturityWisePdfToStream(
         ROW_H,
         year,
         formatMoney(subtotal),
-        YEAR_COL_W,
-        YEAR_TOTAL_W,
+        YEAR_COL_W_FITTED,
+        YEAR_TOTAL_W_FITTED,
         TABLE_LEFT,
       );
       if (gi < groups.length - 1) {
@@ -220,8 +225,8 @@ function drawFooterRows(doc: PdfDoc, report: MaturityWiseReport, y: number): num
       doc,
       y,
       TABLE_COLS,
-      YEAR_COL_W,
-      YEAR_TOTAL_W,
+      YEAR_COL_W_FITTED,
+      YEAR_TOTAL_W_FITTED,
       row.label,
       row.value,
       ROW_H,

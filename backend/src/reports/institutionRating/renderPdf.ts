@@ -4,7 +4,8 @@ import { formatWhole, type Money } from "../../core/money.js";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
-  MARGIN,
+  fitColumnsToContent,
+  fittedChartBox,
   measureTableRowHeight,
   centeredTableLeft,
   createA4PdfDocument,
@@ -35,7 +36,7 @@ function buildColumns(ratingAgency?: string) {
   const agreedW = 38;
   const pctW = 34;
   const amountW = 51;
-  return [
+  return fitColumnsToContent([
     { key: "institution", label: "Institution", w: instW, align: "left" as const },
     { key: "currentRating", label: headingWithAgency("Current Rating", ratingAgency), w: currentW, align: "center" as const, headerAlign: "center" as const },
     { key: "agreedRating", label: "Agreed Rating", w: agreedW, align: "center" as const, headerAlign: "center" as const },
@@ -47,7 +48,7 @@ function buildColumns(ratingAgency?: string) {
     { key: "moneyMarket", label: "Money Market Rs.", w: amountW, align: "right" as const },
     { key: "loansToMembers", label: "Loans To Members Rs.", w: amountW, align: "right" as const },
     { key: "share", label: "As a % of Investment Portfolio", w: pctW, align: "right" as const },
-  ];
+  ]);
 }
 
 function rowCells(row: {
@@ -205,8 +206,8 @@ async function renderInstitutionRatingPdfToStream(
         },
       );
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
-      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      const box = fittedChartBox(chart.width, chart.height);
+      doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
     }
 
     if (report.pageNumber > 0) {

@@ -8,6 +8,16 @@ export const RATE_FMT = "0.00";
 export const THIN = { style: "thin" as const };
 export const BLUE = "FF1F4E78";
 
+/** Excel margins are inches. Left is 2cm so printed reports can be filed. */
+export const PAGE_MARGINS: NonNullable<ExcelJS.PageSetup["margins"]> = {
+  left: 2 / 2.54,
+  right: 28 / 72,
+  top: 28 / 72,
+  bottom: 28 / 72,
+  header: 0.3,
+  footer: 0.3,
+};
+
 export const PAGE_SETUP: Partial<ExcelJS.PageSetup> = {
   /** Excel paper size 9 = ISO A4 — every report worksheet must use this or PAGE_SETUP_A4_LANDSCAPE. */
   paperSize: 9,
@@ -15,6 +25,7 @@ export const PAGE_SETUP: Partial<ExcelJS.PageSetup> = {
   fitToPage: true,
   fitToWidth: 1,
   fitToHeight: 0,
+  margins: PAGE_MARGINS,
 };
 
 /** A4 landscape — wide matrix tables (Schedule C2i Sheet1 / Sheet2). */
@@ -24,6 +35,7 @@ export const PAGE_SETUP_A4_LANDSCAPE: Partial<ExcelJS.PageSetup> = {
   fitToPage: true,
   fitToWidth: 1,
   fitToHeight: 1,
+  margins: PAGE_MARGINS,
 };
 
 export function writeTitleBlock(

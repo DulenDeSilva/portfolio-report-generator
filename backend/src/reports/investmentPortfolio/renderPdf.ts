@@ -4,8 +4,10 @@ import { calendarParts } from "../shared/dates.js";
 import {
   CONTENT_W,
   MARGIN,
+  MARGIN_LEFT,
   measureTableRowHeight,
   centeredTableLeft,
+  fitColumnsToContent,
   createA4PdfDocument,
   FONT,
   drawBorderedDataRow,
@@ -28,7 +30,7 @@ const SECTION_AMOUNT_FILL = "#C5D8F0";
 const GRAND_FILL = "#D6E3F0";
 const GRAND_AMOUNT_FILL = "#1F4E78";
 
-const COLS: PdfColumn[] = [
+const COLS: PdfColumn[] = fitColumnsToContent([
   { key: "file", label: "FILE", label2: "NO.", w: 46, align: "left", headerAlign: "center" },
   { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 88, align: "left", headerAlign: "center" },
   { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 57, align: "left", headerAlign: "center" },
@@ -39,7 +41,7 @@ const COLS: PdfColumn[] = [
   { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 42, align: "right", headerAlign: "center" },
   { key: "start", label: "START", label2: "DATE", w: 42, align: "center", headerAlign: "center" },
   { key: "maturity", label: "MATURITY", label2: "DATE", w: 47, align: "center", headerAlign: "center" },
-];
+]);
 const TABLE_W = COLS.reduce((sum, col) => sum + col.w, 0);
 const TABLE_X = centeredTableLeft(TABLE_W, PAGE_W);
 
@@ -68,9 +70,9 @@ export async function renderInvestmentPortfolioPdfBuffer(
 function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
   let y = MARGIN;
   doc.font("Helvetica-Bold").fontSize(12).fillColor("black");
-  doc.text(report.entity, MARGIN, y, { width: PAGE_W, align: "center" });
+  doc.text(report.entity, MARGIN_LEFT, y, { width: PAGE_W, align: "center" });
   y += 16;
-  doc.fontSize(11).text(report.title, MARGIN, y, { width: PAGE_W, align: "center" });
+  doc.fontSize(11).text(report.title, MARGIN_LEFT, y, { width: PAGE_W, align: "center" });
   y += 20;
   y = drawPortfolioHeaders(doc, y);
 
@@ -227,7 +229,7 @@ function columnBox(key: string): { x: number; w: number } {
     if (col.key === key) return { x, w: col.w };
     x += col.w;
   }
-  return { x: MARGIN, w: 0 };
+  return { x: MARGIN_LEFT, w: 0 };
 }
 
 function lineCells(line: InvestmentPortfolioLine): Record<string, string> {

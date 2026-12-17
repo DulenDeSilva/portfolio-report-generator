@@ -3,8 +3,9 @@ import { PLOT_BG_KEYS } from "../shared/charts.js";
 import { ratewiseBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
-  MARGIN,
+  MARGIN_LEFT,
   createA4PdfDocument,
+  fittedChartBox,
   drawBorderedDataRow,
   drawDoubleTableRule,
   drawPageNumber,
@@ -29,7 +30,7 @@ const TOTAL_COL: PdfColumn = { key: "intervalTotal", label: "Rs.", w: 76, align:
 const BAND_COLS: PdfColumn[] = [...LEFT_COLS, INTERVAL_COL, SHARE_COL, TOTAL_COL];
 const LEFT_W = LEFT_COLS.reduce((sum, col) => sum + col.w, 0);
 const TABLE_W = BAND_COLS.reduce((sum, col) => sum + col.w, 0);
-const TABLE_X = MARGIN + Math.max(0, (CONTENT_W - TABLE_W) / 2);
+const TABLE_X = MARGIN_LEFT + Math.max(0, (CONTENT_W - TABLE_W) / 2);
 const INTERVAL_X = TABLE_X + LEFT_W;
 const SHARE_X = INTERVAL_X + INTERVAL_COL.w;
 const TOTAL_X = SHARE_X + SHARE_COL.w;
@@ -125,8 +126,8 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
       },
     );
     y = ensureBlockFits(doc, y, chart.height + 8);
-    const chartX = MARGIN + Math.max(0, (CONTENT_W - chart.width) / 2);
-    doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+    const box = fittedChartBox(chart.width, chart.height);
+    doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
   }
 
   if (report.pageNumber > 0) drawPageNumber(doc, report.pageNumber, CONTENT_W);

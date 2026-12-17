@@ -6,7 +6,7 @@ import {
 } from "./portfolioBreakdown.js";
 import { portfolioBarChartPng } from "./chartImage.js";
 import type ExcelJS from "exceljs";
-import { MARGIN, ensureBlockFits, type PdfDoc } from "./layout.js";
+import { MARGIN_LEFT, ensureBlockFits, fittedChartBox, type PdfDoc } from "./layout.js";
 import { THIN, NUM_FMT, embedChart, pctCell } from "./excelStyle.js";
 
 const TABLE_LINE = 0.5;
@@ -52,7 +52,7 @@ export function drawPortfolioSummaryBlock(
   pageContentW: number,
   chartColors?: ChartColorMap,
 ): number {
-  const tableX = MARGIN + (pageContentW - SUMMARY_TABLE_W) / 2;
+  const tableX = MARGIN_LEFT + (pageContentW - SUMMARY_TABLE_W) / 2;
   const blockH = SUMMARY_ROW_H * (breakdown.lines.length + 2) + 300;
   // Summary section — never redraw the main holdings table headers on a new page.
   y = ensureBlockFits(doc, y, blockH);
@@ -103,9 +103,9 @@ export function drawPortfolioSummaryBlock(
     height: 300,
     colors: chartColors,
   });
-  y = ensureBlockFits(doc, y, chart.height + 8);
-  const chartX = MARGIN + (pageContentW - chart.width) / 2;
-  doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+  const box = fittedChartBox(chart.width, chart.height, pageContentW);
+  y = ensureBlockFits(doc, y, box.height + 8);
+  doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
   return y + chart.height + 8;
 }
 

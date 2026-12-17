@@ -6,8 +6,8 @@ import { formatDate } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
-  MARGIN,
   centeredTableLeft,
+  fittedChartBox,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawBorderedSummaryRow,
@@ -141,8 +141,8 @@ async function renderScheduleC6iPdfToStream(
         { width: 540, height: 340, colors: report.chartColors },
       );
       y = ensureSpace(doc, y, chart.height, redraw);
-      const chartX = MARGIN + Math.max(0, (CONTENT_W - chart.width) / 2);
-      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      const box = fittedChartBox(chart.width, chart.height);
+      doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
     }
 
     if (report.pageNumber > 0) {

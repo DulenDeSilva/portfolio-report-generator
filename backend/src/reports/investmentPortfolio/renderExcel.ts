@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { wholeRupees } from "../../core/money.js";
-import { PCT_FMT, RATE_FMT, THIN, WHOLE_FMT, writeExcelBuffer, writeExcelFile } from "../shared/excelStyle.js";
+import { PAGE_MARGINS, PCT_FMT, RATE_FMT, THIN, WHOLE_FMT, writeExcelBuffer, writeExcelFile } from "../shared/excelStyle.js";
 import { rateFraction, ratePercentPoints } from "../shared/rates.js";
 import { calendarParts } from "../shared/dates.js";
 import type { InvestmentPortfolioReport } from "./types.js";
@@ -32,6 +32,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
+      margins: PAGE_MARGINS,
     },
     views: [{ showGridLines: false }],
   });

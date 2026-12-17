@@ -6,8 +6,8 @@ import { formatDate, monthOf } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
-  MARGIN,
   centeredTableLeft,
+  fittedChartBox,
   createA4PdfDocument,
   drawBorderedSummaryRow,
   drawContinuationTableHeaders,
@@ -161,8 +161,8 @@ async function renderScheduleC3PdfToStream(
       });
       y += CHART_GAP;
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
-      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      const box = fittedChartBox(chart.width, chart.height);
+      doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
     }
 
     drawPageNumber(doc, report.pageNumber, CONTENT_W);

@@ -4,8 +4,8 @@ import { formatMoney } from "../../core/money.js";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
-  MARGIN,
   centeredTableLeft,
+  fittedChartBox,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -121,9 +121,9 @@ async function renderScheduleC6PdfToStream(
         report.rows.map((r) => ({ label: r.institution, value: r.amount.toNumber() })),
         { width: 480, height: 260, title: "Debentures", colors: report.chartColors },
       );
-      y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
-      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      const box = fittedChartBox(chart.width, chart.height);
+      y = ensureBlockFits(doc, y, box.height);
+      doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
     }
 
     if (report.pageNumber > 0) {

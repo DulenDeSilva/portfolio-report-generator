@@ -3,23 +3,31 @@ import { mapStandardPdfFont, scaleFontSize, currentFontSizeScale, layoutPx } fro
 
 export type PdfDoc = InstanceType<typeof PDFDocument>;
 
+/** Top, right, and bottom margin (pt), about 1cm. */
 export const MARGIN = 28;
+/** Left binding margin: 2cm, so printed reports can be filed. */
+export const MARGIN_LEFT = (72 / 2.54) * 2;
 export const BLUE = "#1F4E78";
 
 /** ISO A4 page size in PDF points (72 pt/in). Every report PDF must use these dimensions. */
 export const A4_PORTRAIT: [number, number] = [595.28, 841.89];
 export const A4_LANDSCAPE: [number, number] = [841.89, 595.28];
 
-/** A4 portrait content width (595.28pt − 2×margin). */
-export const CONTENT_W = A4_PORTRAIT[0] - MARGIN * 2;
-/** A4 landscape content width (841.89pt − 2×margin). */
-export const CONTENT_W_LANDSCAPE = A4_LANDSCAPE[0] - MARGIN * 2;
+/** A4 portrait content width (page − 2cm left − right margin). */
+export const CONTENT_W = A4_PORTRAIT[0] - MARGIN_LEFT - MARGIN;
+/** A4 landscape content width (page − 2cm left − right margin). */
+export const CONTENT_W_LANDSCAPE = A4_LANDSCAPE[0] - MARGIN_LEFT - MARGIN;
 
 /** Create a PDFKit document on A4 — every report must use this (portrait or landscape). */
 export function createA4PdfDocument(landscape = false): PdfDoc {
   const doc = new PDFDocument({
     size: landscape ? A4_LANDSCAPE : A4_PORTRAIT,
-    margin: MARGIN,
+    margins: {
+      top: MARGIN,
+      bottom: MARGIN,
+      left: MARGIN_LEFT,
+      right: MARGIN,
+    },
   });
   bindReportPdfFonts(doc);
   return doc;
@@ -75,7 +83,7 @@ export function drawReportHeader(
   title: string,
   opts: { subtitle?: string; scheduleLabel?: string; width?: number; left?: number; titleUnderline?: boolean } = {},
 ): number {
-  const left = opts.left ?? MARGIN;
+  const left = opts.left ?? MARGIN_LEFT;
   const w = opts.width ?? CONTENT_W;
   const titleY = MARGIN + (opts.scheduleLabel ? 14 : 0);
   doc.fillColor("black");
@@ -108,7 +116,34 @@ export function tableStartYAfterHeader(doc: PdfDoc, gap = TABLE_GAP_AFTER_HEADER
 
 /** Left edge that places a table in the middle of the content width. */
 export function centeredTableLeft(tableW: number, contentW = CONTENT_W): number {
-  return MARGIN + Math.max(0, (contentW - tableW) / 2);
+  return MARGIN_LEFT + Math.max(0, (contentW - tableW) / 2);
+}
+
+/**
+ * Shrink column widths only when the table is wider than the content area.
+ * Tables that already fit are returned unchanged.
+ */
+export function fitColumnsToContent<T extends { w: number }>(cols: T[], contentW = CONTENT_W): T[] {
+  const total = cols.reduce((sum, col) => sum + col.w, 0);
+  if (total <= contentW) return cols;
+  const scale = contentW / total;
+  const fitted = cols.map((col) => ({ ...col, w: Math.floor(col.w * scale * 100) / 100 }));
+  const used = fitted.reduce((sum, col) => sum + col.w, 0);
+  const last = fitted[fitted.length - 1];
+  if (last) last.w = Math.round((last.w + (contentW - used)) * 100) / 100;
+  return fitted;
+}
+
+/** Place a chart inside the content area, scaling it down only if it would cross the right margin. */
+export function fittedChartBox(
+  designedW: number,
+  designedH: number,
+  contentW = CONTENT_W,
+): { x: number; width: number; height: number } {
+  const scale = designedW > contentW ? contentW / designedW : 1;
+  const width = designedW * scale;
+  const height = designedH * scale;
+  return { x: MARGIN_LEFT + (contentW - width) / 2, width, height };
 }
 
 /** Single-row table headers on a continuation page (no title block). */
@@ -153,7 +188,7 @@ export function drawPageNumber(
   pageNumber: number,
   width = CONTENT_W,
   pageOffset = 0,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): void {
   doc.fontSize(FONT.page).fillColor("black").text(
     `Page - ${pageNumber + pageOffset}`,
@@ -168,7 +203,7 @@ export function drawTableRule(
   y: number,
   width: number,
   color = "black",
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): void {
   doc.moveTo(left, y).lineTo(left + width, y).strokeColor(color).lineWidth(0.5).stroke();
   doc.strokeColor("black");
@@ -179,7 +214,7 @@ export function drawDoubleTableRule(
   doc: PdfDoc,
   y: number,
   width: number,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): void {
   doc.save();
   doc.strokeColor("black").lineWidth(0.5);
@@ -189,7 +224,7 @@ export function drawDoubleTableRule(
 }
 
 /** Prominent blue separator used between year/section groups. */
-export function drawBlueRule(doc: PdfDoc, y: number, width: number, left = MARGIN): void {
+export function drawBlueRule(doc: PdfDoc, y: number, width: number, left = MARGIN_LEFT): void {
   doc.moveTo(left, y).lineTo(left + width, y).strokeColor(BLUE).lineWidth(1).stroke();
   doc.strokeColor("black").lineWidth(0.5);
 }
@@ -241,7 +276,7 @@ export function drawSingleRowTableHeaders(
 ): number {
   const fontSize = opts.fontSize ?? FONT.tableHeader;
   const designed = opts.rowH ?? 22;
-  const left = opts.left ?? MARGIN;
+  const left = opts.left ?? MARGIN_LEFT;
   const pad = 2;
   doc.font("Helvetica-Bold").fontSize(fontSize).fillColor("black");
   let textH = 0;
@@ -284,7 +319,7 @@ export function drawTwoRowTableHeaders(
   y: number,
   cols: PdfColumn[],
   tableW: number,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): number {
   const lineH = layoutPx(HEADER_LINE_H);
   const h = lineH * 2;
@@ -335,7 +370,7 @@ export function drawContinuationTwoRowTableHeaders(
   doc: PdfDoc,
   cols: PdfColumn[],
   tableW: number,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): number {
   return drawTwoRowTableHeaders(doc, MARGIN, cols, tableW, left);
 }
@@ -350,7 +385,7 @@ export function drawBorderedSummaryRow(
   value: string,
   rowH: number,
   labelAlign: "left" | "right" = "right",
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): number {
   rowH = layoutPx(rowH);
   const tableW = cols.reduce((s, c) => s + c.w, 0);
@@ -380,7 +415,7 @@ export function drawBorderedDataRow(
   rowH: number,
   bold = false,
   fontSize: number = FONT.tableData,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): number {
   const height = fittedRowHeight(doc, cols, cells, rowH, bold, fontSize);
   const tableW = cols.reduce((s, c) => s + c.w, 0);
@@ -458,7 +493,7 @@ export function drawTableDataCells(
   rowH: number,
   bold = false,
   fontSize: number = FONT.tableData,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): void {
   const pad = 3;
   doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(fontSize).fillColor("black");
@@ -503,7 +538,7 @@ export function drawMonthTableBlock(
   cols: PdfColumn[],
   rowCells: Record<string, string>[],
   rowH: number,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): number {
   if (rowCells.length === 0) return y;
   const heights = rowCells.map((cells) =>
@@ -543,7 +578,7 @@ export function drawYearGroupedBlock(
   yearTotal: string,
   yearColW: number,
   totalColW: number,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): number {
   if (rowCells.length === 0) return y;
   const dataW = dataCols.reduce((s, c) => s + c.w, 0);
@@ -616,7 +651,7 @@ export function drawYearGroupedFooterRow(
   value: string,
   rowH: number,
   bold = false,
-  left = MARGIN,
+  left = MARGIN_LEFT,
 ): number {
   rowH = layoutPx(rowH);
   const dataW = dataCols.reduce((s, c) => s + c.w, 0);
@@ -647,7 +682,7 @@ export function drawYearGroupedFooterRow(
 /** Draw a single-row column header band; returns y below the rule. */
 export function drawColumnHeaders(doc: PdfDoc, y: number, cols: PdfColumn[], tableW: number): number {
   doc.font("Helvetica-Bold").fontSize(FONT.tableHeader).fillColor("black");
-  let x = MARGIN;
+  let x = MARGIN_LEFT;
   for (const col of cols) {
     doc.text(col.label, x + 1, y + 2, { width: col.w - 2, align: col.align ?? "left" });
     x += col.w;
@@ -667,7 +702,7 @@ export function drawDataCells(
   bold = false,
 ): void {
   doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData).fillColor("black");
-  let x = MARGIN;
+  let x = MARGIN_LEFT;
   for (const col of cols) {
     const v = cells[col.key] ?? "";
     if (v) doc.text(v, x + 1, y, { width: col.w - 2, align: col.align ?? "left", lineBreak: false });

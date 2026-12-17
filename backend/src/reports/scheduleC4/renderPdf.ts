@@ -4,8 +4,8 @@ import { formatMoney } from "../../core/money.js";
 import { periodWiseMaturityBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
-  MARGIN,
   centeredTableLeft,
+  fittedChartBox,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -180,9 +180,9 @@ async function renderScheduleC4PdfToStream(
         report.years.map((y) => ({ year: y.year, total: y.amount.toNumber() })),
         { width: 500, height: 300, colors: report.chartColors },
       );
-      y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
-      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      const box = fittedChartBox(chart.width, chart.height);
+      y = ensureBlockFits(doc, y, box.height);
+      doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
       y += chart.height;
     }
 

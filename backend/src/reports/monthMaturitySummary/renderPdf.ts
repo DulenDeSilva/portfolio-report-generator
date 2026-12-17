@@ -3,7 +3,8 @@ import { Writable } from "node:stream";
 import { maturityMonthBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
-  MARGIN,
+  fitColumnsToContent,
+  fittedChartBox,
   centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
@@ -52,10 +53,12 @@ async function renderMonthMaturitySummaryPdfToStream(
     doc.pipe(stream);
 
     const summary = report.summary;
-    const cols = buildSummaryPdfColumns(summary).map((c) => ({
-      ...c,
-      headerAlign: "center" as const,
-    }));
+    const cols = fitColumnsToContent(
+      buildSummaryPdfColumns(summary).map((c) => ({
+        ...c,
+        headerAlign: "center" as const,
+      })),
+    );
     const tableW = cols.reduce((sum, col) => sum + col.w, 0);
     const left = centeredTableLeft(tableW);
 
@@ -103,9 +106,9 @@ async function renderMonthMaturitySummaryPdfToStream(
         height: 300,
         colors: report.chartColors,
       });
-      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
-      y = ensureBlockFits(doc, y, chart.height);
-      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      const box = fittedChartBox(chart.width, chart.height);
+      y = ensureBlockFits(doc, y, box.height);
+      doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
     }
 
     if (report.pageNumber > 0) {
