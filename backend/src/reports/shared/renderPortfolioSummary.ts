@@ -29,9 +29,18 @@ function strokeColDividers(doc: PdfDoc, x: number, y: number, colWidths: number[
   doc.restore();
 }
 
-const COL_W = [150, 88, 64];
-const SUMMARY_TABLE_W = COL_W.reduce((sum, w) => sum + w, 0);
-const SUMMARY_ROW_H = 14;
+const TABLE_FONT = 10;
+const CELL_PAD = 5;
+const SUMMARY_ROW_H = 22;
+
+/** Wider than the old 302pt table, still inside the portrait content width. */
+function summaryColumnWidths(contentW: number): [number, number, number] {
+  const target = Math.min(contentW, 490);
+  const typeW = Math.round(target * 0.4);
+  const amountW = Math.round(target * 0.36);
+  const shareW = target - typeW - amountW;
+  return [typeW, amountW, shareW];
+}
 
 export function portfolioChartTitle(asAtLabel: string): string {
   return `Investment Portfolio as at ${asAtLabel}`;
@@ -52,51 +61,63 @@ export function drawPortfolioSummaryBlock(
   pageContentW: number,
   chartColors?: ChartColorMap,
 ): number {
-  const tableX = MARGIN_LEFT + (pageContentW - SUMMARY_TABLE_W) / 2;
-  const blockH = SUMMARY_ROW_H * (breakdown.lines.length + 2) + 300;
+  const colW = summaryColumnWidths(pageContentW);
+  const tableW = colW[0] + colW[1] + colW[2];
+  const tableX = MARGIN_LEFT + Math.max(0, (pageContentW - tableW) / 2);
+  const headers = ["Type of Investment", "Amount (Rs.)", "% of Total Portfolio"];
+  doc.font("Helvetica-Bold").fontSize(TABLE_FONT);
+  let headerH = SUMMARY_ROW_H;
+  for (let i = 0; i < headers.length; i++) {
+    const textH = doc.heightOfString(headers[i], {
+      width: colW[i] - CELL_PAD * 2,
+      align: "center",
+    });
+    headerH = Math.max(headerH, Math.ceil(textH) + CELL_PAD * 2);
+  }
+  const blockH = headerH + SUMMARY_ROW_H * (breakdown.lines.length + 1) + 320;
   // Summary section — never redraw the main holdings table headers on a new page.
   y = ensureBlockFits(doc, y, blockH);
 
-  const headers = ["Type of Investment", "Amount (Rs.)", "% of Total Portfolio"];
-  strokeBox(doc, tableX, y, SUMMARY_TABLE_W, SUMMARY_ROW_H);
-  strokeColDividers(doc, tableX, y, COL_W, SUMMARY_ROW_H);
-  doc.font("Helvetica-Bold").fontSize(7).fillColor("black");
+  strokeBox(doc, tableX, y, tableW, headerH);
+  strokeColDividers(doc, tableX, y, colW, headerH);
+  doc.font("Helvetica-Bold").fontSize(TABLE_FONT).fillColor("black");
   let cx = tableX;
   for (let i = 0; i < headers.length; i++) {
-    doc.text(headers[i], cx + 3, y + 3, { width: COL_W[i] - 6, align: i === 0 ? "left" : "right" });
-    cx += COL_W[i];
+    const textW = colW[i] - CELL_PAD * 2;
+    const textH = doc.heightOfString(headers[i], { width: textW, align: "center" });
+    doc.text(headers[i], cx + CELL_PAD, y + Math.max(CELL_PAD, (headerH - textH) / 2), {
+      width: textW,
+      align: "center",
+    });
+    cx += colW[i];
   }
-  y += SUMMARY_ROW_H;
+  y += headerH;
+
+  const drawBodyRow = (label: string, amount: string, share: string, bold: boolean) => {
+    strokeBox(doc, tableX, y, tableW, SUMMARY_ROW_H);
+    strokeColDividers(doc, tableX, y, colW, SUMMARY_ROW_H);
+    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(TABLE_FONT).fillColor("black");
+    const values = [label, amount, share];
+    const aligns: Array<"left" | "right"> = ["left", "right", "right"];
+    let x = tableX;
+    for (let i = 0; i < values.length; i++) {
+      const textW = colW[i] - CELL_PAD * 2;
+      const textH = doc.heightOfString(values[i], { width: textW, align: aligns[i], lineBreak: false });
+      doc.text(values[i], x + CELL_PAD, y + Math.max(CELL_PAD, (SUMMARY_ROW_H - textH) / 2), {
+        width: textW,
+        align: aligns[i],
+        lineBreak: false,
+      });
+      x += colW[i];
+    }
+    y += SUMMARY_ROW_H;
+  };
 
   for (const line of breakdown.lines) {
-    strokeBox(doc, tableX, y, SUMMARY_TABLE_W, SUMMARY_ROW_H);
-    strokeColDividers(doc, tableX, y, COL_W, SUMMARY_ROW_H);
-    doc.font("Helvetica").fontSize(7);
-    doc.text(line.label, tableX + 3, y + 3, { width: COL_W[0] - 6, align: "left" });
-    doc.text(formatAmountWholeRs(line.amount), tableX + COL_W[0] + 3, y + 3, {
-      width: COL_W[1] - 6,
-      align: "right",
-    });
-    doc.text(formatPortfolioShare(line.share), tableX + COL_W[0] + COL_W[1] + 3, y + 3, {
-      width: COL_W[2] - 6,
-      align: "right",
-    });
-    y += SUMMARY_ROW_H;
+    drawBodyRow(line.label, formatAmountWholeRs(line.amount), formatPortfolioShare(line.share), false);
   }
-
-  strokeBox(doc, tableX, y, SUMMARY_TABLE_W, SUMMARY_ROW_H);
-  strokeColDividers(doc, tableX, y, COL_W, SUMMARY_ROW_H);
-  doc.font("Helvetica-Bold").fontSize(7);
-  doc.text("Total Portfolio", tableX + 3, y + 3, { width: COL_W[0] - 6, align: "left" });
-  doc.text(formatAmountWholeRs(breakdown.total), tableX + COL_W[0] + 3, y + 3, {
-    width: COL_W[1] - 6,
-    align: "right",
-  });
-  doc.text("100.0%", tableX + COL_W[0] + COL_W[1] + 3, y + 3, {
-    width: COL_W[2] - 6,
-    align: "right",
-  });
-  y += SUMMARY_ROW_H + 14;
+  drawBodyRow("Total Portfolio", formatAmountWholeRs(breakdown.total), "100.0%", true);
+  y += 16;
 
   const chart = portfolioBarChartPng(breakdownChartData(breakdown), portfolioChartTitle(asAtLabel), {
     width: 520,
@@ -106,7 +127,7 @@ export function drawPortfolioSummaryBlock(
   const box = fittedChartBox(chart.width, chart.height, pageContentW);
   y = ensureBlockFits(doc, y, box.height + 8);
   doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
-  return y + chart.height + 8;
+  return y + box.height + 8;
 }
 
 export function writePortfolioSummaryExcel(
@@ -122,13 +143,14 @@ export function writePortfolioSummaryExcel(
   const border = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 
   const hdr = ws.getRow(rowIdx);
+  hdr.height = 32;
   hdr.getCell(startCol).value = "Type of Investment";
   hdr.getCell(startCol + 1).value = "Amount (Rs.)";
   hdr.getCell(startCol + 2).value = "% of Total Portfolio";
   for (let c = startCol; c <= startCol + 2; c++) {
     const cell = hdr.getCell(c);
-    cell.font = { bold: true };
-    cell.alignment = { horizontal: c === startCol ? "left" : "right", vertical: "middle" };
+    cell.font = { bold: true, size: 12 };
+    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     cell.border = border;
   }
   rowIdx++;

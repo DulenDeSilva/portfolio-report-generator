@@ -692,11 +692,21 @@ export function debentureMaturitiesBarChartPng(
   const ctx = canvas.getContext("2d");
   ctx.scale(SCALE, SCALE);
 
-  const marginL = layoutPx(78);
-  const marginR = layoutPx(20);
+  const maxVal = Math.max(...years.map((y) => y.total), 1);
+  const yMax = niceMoneyAxisMax(maxVal);
+  const tickStep = pickMoneyTickStep(yMax);
+  ctx.font = canvasFont(9);
+  let maxTickW = 0;
+  for (let tick = 0; tick <= yMax; tick += tickStep) {
+    maxTickW = Math.max(maxTickW, ctx.measureText(formatChartMoney(tick)).width);
+  }
+  // Rotated axis title sits in its own band, left of the tick numbers.
+  const axisBand = layoutPx(18);
+  const marginL = Math.ceil(axisBand + 10 + maxTickW + 8);
+  const marginR = layoutPx(36);
   const marginT = layoutPx(40);
   const marginB = layoutPx(52);
-  const plotW = width - marginL - marginR;
+  const plotW = Math.max(40, width - marginL - marginR);
   const plotH = height - marginT - marginB;
   const plotX = marginL;
   const plotY = marginT;
@@ -715,11 +725,13 @@ export function debentureMaturitiesBarChartPng(
   ctx.textBaseline = "top";
   ctx.fillText("Debenture Maturities", width / 2, 10);
 
-  const maxVal = Math.max(...years.map((y) => y.total), 1);
-  const yMax = niceMoneyAxisMax(maxVal);
   const n = years.length || 1;
-  const gap = Math.max(16, Math.min(28, Math.floor(plotW / (n * 5))));
-  const barW = Math.max(48, (plotW - gap * (n + 1)) / n);
+  let gap = Math.max(8, Math.min(22, Math.floor(plotW / (n * 6))));
+  let barW = (plotW - gap * (n + 1)) / n;
+  if (barW < 14) {
+    gap = 6;
+    barW = Math.max(6, (plotW - gap * (n + 1)) / n);
+  }
 
   ctx.strokeStyle = bg.gridColor;
   ctx.lineWidth = 1;
@@ -727,7 +739,6 @@ export function debentureMaturitiesBarChartPng(
   ctx.fillStyle = "#333333";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
-  const tickStep = pickMoneyTickStep(yMax);
   for (let tick = 0; tick <= yMax; tick += tickStep) {
     const ty = plotY + plotH - (tick / yMax) * plotH;
     ctx.beginPath();
@@ -738,7 +749,7 @@ export function debentureMaturitiesBarChartPng(
   }
 
   ctx.save();
-  ctx.translate(22, plotY + plotH / 2);
+  ctx.translate(axisBand / 2, plotY + plotH / 2);
   ctx.rotate(-Math.PI / 2);
   ctx.textAlign = "center";
   ctx.font = canvasFont(10);
@@ -764,8 +775,12 @@ export function debentureMaturitiesBarChartPng(
     }
 
     const valueLabel = formatChartMoney(y.total);
-    const labelY = Math.max(plotY + 10, by - 6);
-    drawFittedCenteredText(ctx, valueLabel, bx + barW / 2, labelY, barW + 12, {
+    ctx.font = canvasFont(8);
+    const labelW = ctx.measureText(valueLabel).width;
+    const half = labelW / 2 + 2;
+    const labelCx = Math.min(width - half, Math.max(half, bx + barW / 2));
+    const labelY = Math.max(plotY + 12, by - 4);
+    drawFittedCenteredText(ctx, valueLabel, labelCx, labelY, Math.max(24, width - 4), {
       maxSize: 8,
       minSize: 6,
       baseline: "bottom",
