@@ -17,14 +17,15 @@ import {
 } from "../shared/layout.js";
 import type { ScheduleC6Report } from "./types.js";
 
-const ROW_H = 14;
-const HEADER_H = 28;
+const ROW_H = 18;
+const HEADER_H = 32;
+const TABLE_FONT = 9;
 const CHART_GAP = 16;
 
 function buildColumns() {
-  const instW = 150;
-  const amountW = 88;
-  const pctW = 96;
+  const instW = 216;
+  const amountW = 128;
+  const pctW = 140;
   return [
     { key: "institution", label: "Institution", w: instW, align: "left" as const },
     { key: "amount", label: "Amount Rs.", w: amountW, align: "right" as const },
@@ -77,7 +78,7 @@ async function renderScheduleC6PdfToStream(
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
-      fontSize: 7,
+      fontSize: TABLE_FONT,
       left,
     });
 
@@ -93,7 +94,7 @@ async function renderScheduleC6PdfToStream(
         },
         ROW_H,
         false,
-        7,
+        TABLE_FONT,
         left,
       );
     }
@@ -109,7 +110,7 @@ async function renderScheduleC6PdfToStream(
       },
       ROW_H,
       true,
-      7,
+      TABLE_FONT,
       left,
     );
     drawDoubleTableRule(doc, y, tableW, left);
