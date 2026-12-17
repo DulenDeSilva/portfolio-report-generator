@@ -1,9 +1,9 @@
 import { formatWhole } from "../../core/money.js";
 import type { Money } from "../../core/money.js";
 import {
-  CONTENT_W,
   FONT,
   MARGIN,
+  centeredTableLeft,
   drawBorderedDataRow,
   drawContinuationTwoRowTableHeaders,
   drawDoubleTableRule,
@@ -20,11 +20,9 @@ const ROW_H = 14;
 const TITLE_GAP = 16;
 
 function buildSummaryColumns(summary: ScheduleC3Summary): PdfColumn[] {
-  const monthW = 72;
+  const monthW = 78;
   const totalW = 78;
-  const typeCount = summary.types.length;
-  const typeW =
-    typeCount > 0 ? Math.floor((CONTENT_W - monthW - totalW) / typeCount) : 0;
+  const typeW = 72;
   const cols: PdfColumn[] = [
     {
       key: "month",
@@ -45,12 +43,11 @@ function buildSummaryColumns(summary: ScheduleC3Summary): PdfColumn[] {
       headerAlign: "center",
     });
   }
-  const used = cols.reduce((s, c) => s + c.w, 0);
   cols.push({
     key: "total",
     label: "Total",
     label2: "(Rs.)",
-    w: CONTENT_W - used,
+    w: totalW,
     align: "right",
     headerAlign: "center",
   });
@@ -88,33 +85,34 @@ export function drawScheduleC3Summary(
 
   const summary = report.summary;
   const cols = buildSummaryColumns(summary);
-  const tableW = CONTENT_W;
+  const tableW = cols.reduce((sum, col) => sum + col.w, 0);
+  const left = centeredTableLeft(tableW);
   const needed = estimateSummaryHeight(summary);
 
   let y = ensureBlockFits(doc, startY + SUMMARY_GAP, needed, () => MARGIN + SUMMARY_GAP);
 
   doc.font("Helvetica-Bold").fontSize(FONT.title).fillColor("black");
-  doc.text("Summary", MARGIN, y, { width: tableW, align: "center" });
+  doc.text("Summary", left, y, { width: tableW, align: "center" });
   y += TITLE_GAP;
 
-  y = drawTwoRowTableHeaders(doc, y, cols, tableW);
+  y = drawTwoRowTableHeaders(doc, y, cols, tableW, left);
 
   for (const m of summary.months) {
     y = ensureBlockFits(doc, y, layoutPx(ROW_H) + 2, () =>
-      drawContinuationTwoRowTableHeaders(doc, cols, tableW),
+      drawContinuationTwoRowTableHeaders(doc, cols, tableW, left),
     );
-    y = drawBorderedDataRow(doc, y, cols, monthRowCells(summary, m.monthName, m.byType, m.total), ROW_H);
+    y = drawBorderedDataRow(doc, y, cols, monthRowCells(summary, m.monthName, m.byType, m.total), ROW_H, false, 7, left);
   }
 
-  y = ensureBlockFits(doc, y, layoutPx(ROW_H) + 8, () => drawContinuationTwoRowTableHeaders(doc, cols, tableW));
+  y = ensureBlockFits(doc, y, layoutPx(ROW_H) + 8, () => drawContinuationTwoRowTableHeaders(doc, cols, tableW, left));
   const totalCells: Record<string, string> = { month: "Total" };
   for (const t of summary.types) {
     const amt = summary.totalsByType[t.type];
     totalCells[t.type] = amt.isZero() ? "" : formatWhole(amt);
   }
   totalCells.total = formatWhole(summary.total);
-  y = drawBorderedDataRow(doc, y, cols, totalCells, ROW_H, true);
-  drawDoubleTableRule(doc, y, tableW);
+  y = drawBorderedDataRow(doc, y, cols, totalCells, ROW_H, true, 7, left);
+  drawDoubleTableRule(doc, y, tableW, left);
 
   return y;
 }

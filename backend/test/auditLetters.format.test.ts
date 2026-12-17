@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { buildMasterFromItmsHoldings } from "../src/integrations/itmsToMaster.js";
+import { buildOurRef } from "../src/letters/buildLetter.js";
+import {
+  formatLetterAmount,
+  formatLetterDateLabel,
+  formatLetterRate,
+} from "../src/letters/format.js";
+import { groupLetterInstitutions } from "../src/letters/groupHoldings.js";
+
+describe("audit letter formatting", () => {
+  it("formats letter dates with ordinals", () => {
+    expect(formatLetterDateLabel("2025-12-31")).toBe("31st December 2025");
+    expect(formatLetterDateLabel("2026-01-12")).toBe("12th January 2026");
+  });
+
+  it("formats amounts like the sample letters", () => {
+    expect(formatLetterAmount(601_251_781)).toBe("601,251,781/-");
+    expect(formatLetterAmount(1_027_097_867.34)).toBe("1,027,097,867/34");
+  });
+
+  it("formats rates and our ref", () => {
+    expect(formatLetterRate(30)).toBe("30.00%");
+    expect(buildOurRef("2026", "07")).toBe("MSPS/2026/07");
+    expect(buildOurRef("2026", "13")).toBe("MSPS/2026/13");
+  });
+
+  it("groups letter holdings by the same institution names as the investment portfolio", () => {
+    const itmsHoldings = {
+      fixedDeposits: [
+        {
+          portfolio: "DFCC BANK FD",
+          counterparty_name: "DFCC BANK",
+          file_number: "101",
+          value_date: "2023-05-02",
+          maturity_date: "2028-05-02",
+          requested_amount: 100,
+          target_yield: 10,
+          status: "Approved",
+          current_approval_level: "final_approved",
+        },
+        {
+          portfolio: "Hatton National Bank FD",
+          file_number: "202",
+          value_date: "2024-01-01",
+          maturity_date: "2026-01-01",
+          requested_amount: 50,
+          target_yield: 9,
+          status: "Approved",
+          current_approval_level: "final_approved",
+        },
+      ],
+      repos: [
+        {
+          counterpartyName: "NATIONAL SAVINGS BANK",
+          deal_number: "CusRepo-1-202500003375",
+          valueDate: "2025-12-08",
+          maturityDate: "2026-01-08",
+          principalAmount: 500,
+          interestRate: 8.05,
+        },
+      ],
+      debentures: [
+        {
+          issuer: "Hatton National Bank",
+          investmentDate: "2019-09-23",
+          maturityDate: "2026-09-23",
+          faceValue: 254_300_000,
+          couponRate: 12.8,
+          debentureType: "Debenture",
+          status: "Approved",
+        },
+      ],
+      gsecs: [
+        {
+          counterpartyName: "Commercial Bank of Ceylon PLC",
+          face_value: 1_000_000_000,
+          holding_amount: 980_000_000,
+          trade_date: "2024-01-15",
+          maturity_date: "2030-01-15",
+          status: "Approved",
+        },
+        {
+          counterpartyName: "Commercial Bank",
+          faceValue: 840_000_000,
+          tradeDate: "2024-06-01",
+          maturityDate: "2031-06-01",
+          status: "Approved",
+        },
+      ],
+    };
+
+    const master = buildMasterFromItmsHoldings(itmsHoldings, {
+      asAtDate: "2025-12-31",
+      entityName: "MSPS",
+    });
+    const groups = groupLetterInstitutions(master, itmsHoldings);
+
+    expect(groups.map((g) => g.label).sort()).toEqual([
+      "Commercial Bank",
+      "DFCC Bank",
+      "Hatton National Bank",
+      "National Savings Bank",
+    ]);
+    expect(groups.find((g) => g.label === "DFCC Bank")?.fds).toHaveLength(1);
+    const hnb = groups.find((g) => g.label === "Hatton National Bank");
+    expect(hnb?.fds).toHaveLength(1);
+    expect(hnb?.debentureIssues[0]?.title).toBe("Hatton National Bank – Debenture Issue 2019");
+    expect(hnb?.debentureIssues[0]?.quantityDisplay).toBe("2,543,000");
+    expect(hnb?.debentureIssues[0]?.rateDisplay).toBe("12.80%");
+    expect(groups.find((g) => g.label === "National Savings Bank")?.repos).toHaveLength(1);
+    expect(groups.find((g) => g.label === "Commercial Bank")?.tbondFaceValue).toBe(1_840_000_000);
+    expect(
+      groups.find((g) => g.label === "National Savings Bank")?.repoRefs.get(1),
+    ).toBe("CusRepo-1-202500003375");
+  });
+});

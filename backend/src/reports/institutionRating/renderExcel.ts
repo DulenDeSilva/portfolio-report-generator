@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
-  PAGE_SETUP_A4_LANDSCAPE,
+  PAGE_SETUP,
   THIN,
   embedChart,
   moneyCell,
@@ -50,7 +50,7 @@ export async function renderInstitutionRatingExcel(
 
 function buildWorkbook(report: InstitutionRatingReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Institution Wise", { pageSetup: PAGE_SETUP_A4_LANDSCAPE });
+  const ws = wb.addWorksheet("Institution Wise", { pageSetup: PAGE_SETUP });
 
   ws.getColumn(COL.institution).width = 26;
   ws.getColumn(COL.currentRating).width = 16;

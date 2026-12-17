@@ -7,11 +7,10 @@ export function summaryAmountCell(amount: Money): string {
   return amount.isZero() ? "-" : formatMoney(amount);
 }
 
-export function buildSummaryPdfColumns(summary: ScheduleC3Summary, tableW: number) {
-  const monthW = 88;
-  const totalW = 90;
-  const typeCount = summary.types.length;
-  const typeW = typeCount > 0 ? Math.floor((tableW - monthW - totalW) / typeCount) : 0;
+export function buildSummaryPdfColumns(summary: ScheduleC3Summary, _tableW?: number) {
+  const monthW = 80;
+  const totalW = 82;
+  const typeW = 74;
   const cols = [
     { key: "month", label: "Maturing in", w: monthW, align: "left" as const },
     ...summary.types.map((t) => ({
@@ -20,7 +19,7 @@ export function buildSummaryPdfColumns(summary: ScheduleC3Summary, tableW: numbe
       w: typeW,
       align: "right" as const,
     })),
-    { key: "total", label: "Total Rs.", w: tableW - monthW - typeW * typeCount, align: "right" as const },
+    { key: "total", label: "Total Rs.", w: totalW, align: "right" as const },
   ];
   return cols;
 }

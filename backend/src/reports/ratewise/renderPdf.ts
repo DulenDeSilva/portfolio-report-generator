@@ -3,34 +3,37 @@ import { PLOT_BG_KEYS } from "../shared/charts.js";
 import { ratewiseBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
-  MARGIN,
+  MARGIN_LEFT,
   createA4PdfDocument,
+  fittedChartBox,
   drawBorderedDataRow,
   drawDoubleTableRule,
   drawPageNumber,
   drawReportHeader,
-  drawSingleRowTableHeaders,
   ensureBlockFits,
   tableStartYAfterHeader,
   type PdfColumn,
   type PdfDoc,
 } from "../shared/layout.js";
+import { ratewiseBandGroupKey } from "./build.js";
 import type { RatewiseReport } from "./types.js";
 
 const ROW_H = 16;
-const BAND_W = 300;
-const SIDE_X = MARGIN + BAND_W + 16;
 
-const BAND_COLS: PdfColumn[] = [
-  { key: "rate", label: "Interest Rate", w: 130, align: "center", headerAlign: "center" },
-  { key: "amount", label: "Total Investments - Rs.", w: 170, align: "right", headerAlign: "center" },
+const LEFT_COLS: PdfColumn[] = [
+  { key: "rate", label: "Interest Rate", w: 68, align: "center", headerAlign: "center" },
+  { key: "amount", label: "Total Investments - Rs.", w: 76, align: "right", headerAlign: "center" },
 ];
-
-const SIDE_COLS: PdfColumn[] = [
-  { key: "share", label: "", w: 46, align: "right", headerAlign: "center" },
-  { key: "label", label: "", w: 78, align: "center", headerAlign: "center" },
-  { key: "amount", label: "Rs.", w: 90, align: "right", headerAlign: "center" },
-];
+const INTERVAL_COL: PdfColumn = { key: "interval", label: "Rate Interval", w: 64, align: "center", headerAlign: "center" };
+const SHARE_COL: PdfColumn = { key: "share", label: "% of total", w: 50, align: "right", headerAlign: "center" };
+const TOTAL_COL: PdfColumn = { key: "intervalTotal", label: "Rs.", w: 76, align: "right", headerAlign: "center" };
+const BAND_COLS: PdfColumn[] = [...LEFT_COLS, INTERVAL_COL, SHARE_COL, TOTAL_COL];
+const LEFT_W = LEFT_COLS.reduce((sum, col) => sum + col.w, 0);
+const TABLE_W = BAND_COLS.reduce((sum, col) => sum + col.w, 0);
+const TABLE_X = MARGIN_LEFT + Math.max(0, (CONTENT_W - TABLE_W) / 2);
+const INTERVAL_X = TABLE_X + LEFT_W;
+const SHARE_X = INTERVAL_X + INTERVAL_COL.w;
+const TOTAL_X = SHARE_X + SHARE_COL.w;
 
 export async function renderRatewisePdfBuffer(report: RatewiseReport): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -59,40 +62,56 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
     titleUnderline: true,
   });
   let y = tableStartYAfterHeader(doc);
-  const headerY = y;
-  y = drawSingleRowTableHeaders(doc, y, BAND_COLS, BAND_W, { rowH: 22, fontSize: 8 });
-  const sideHeaderY = headerY;
-  drawSideHeaders(doc, sideHeaderY);
+  y = drawRatewiseHeaders(doc, y);
 
-  let sideY = sideHeaderY + 22;
-  for (const group of report.groups) {
-    sideY = drawShiftedRow(doc, sideY, SIDE_COLS, {
-      share: `${(group.share * 100).toFixed(2)}%`,
-      label: group.label,
-      amount: formatWholeNumber(group.amount),
-    });
-  }
+  const shareTop = y;
+  const shareRows: {
+    share: string;
+    interval: string;
+    total: string;
+    bold: boolean;
+    height: number;
+    groupKey: string;
+  }[] = [];
 
   for (const band of report.bands) {
     y = ensureBlockFits(doc, y, ROW_H);
-    y = drawBorderedDataRow(doc, y, BAND_COLS, {
+    const rowTop = y;
+    y = drawLeftRow(doc, y, {
       rate: band.label,
       amount: formatWholeNumber(band.amount),
-    }, ROW_H);
+    });
+    const groupKey = ratewiseBandGroupKey(band.floor);
+    shareRows.push({
+      share: intervalShare(report, groupKey),
+      interval: groupKey,
+      total: intervalTotal(report, groupKey),
+      bold: false,
+      height: y - rowTop,
+      groupKey,
+    });
   }
 
   y = ensureBlockFits(doc, y, ROW_H);
-  y = drawBorderedDataRow(
+  const totalTop = y;
+  y = drawLeftRow(
     doc,
     y,
-    BAND_COLS,
     { rate: "Grand Total", amount: formatWholeNumber(report.grandTotal) },
-    ROW_H,
     true,
   );
-  drawDoubleTableRule(doc, y, BAND_W);
-  doc.font("Helvetica-Bold").fontSize(8).fillColor("black");
-  doc.text("100.00%", MARGIN + BAND_W + 6, y - ROW_H + 4, { width: 52, align: "left", lineBreak: false });
+  shareRows.push({
+    share: "100.00%",
+    interval: "",
+    total: formatWholeNumber(report.grandTotal),
+    bold: true,
+    height: y - totalTop,
+    groupKey: "grand-total",
+  });
+  drawGroupedColumn(doc, INTERVAL_X, INTERVAL_COL.w, shareTop, y, shareRows, (row) => row.interval, "center");
+  drawGroupedColumn(doc, SHARE_X, SHARE_COL.w, shareTop, y, shareRows, (row) => row.share, "right");
+  drawGroupedColumn(doc, TOTAL_X, TOTAL_COL.w, shareTop, y, shareRows, (row) => row.total, "right");
+  drawDoubleTableRule(doc, y, LEFT_W, TABLE_X);
   y += 16;
 
   if (report.bands.length > 0) {
@@ -107,51 +126,87 @@ function drawReport(doc: PdfDoc, report: RatewiseReport): void {
       },
     );
     y = ensureBlockFits(doc, y, chart.height + 8);
-    const chartX = MARGIN + Math.max(0, (CONTENT_W - chart.width) / 2);
-    doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+    const box = fittedChartBox(chart.width, chart.height);
+    doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
   }
 
   if (report.pageNumber > 0) drawPageNumber(doc, report.pageNumber, CONTENT_W);
 }
 
-function drawSideHeaders(doc: PdfDoc, y: number): void {
-  const width = SIDE_COLS.reduce((sum, col) => sum + col.w, 0);
+const HEADER_H = 28;
+
+/** Same 8pt type. The long amount heading wraps so the column can stay close to the figures. */
+function drawRatewiseHeaders(doc: PdfDoc, y: number): number {
   doc.save();
   doc.lineWidth(0.5).strokeColor("black");
-  doc.rect(SIDE_X, y, width, 22).stroke();
+  doc.rect(TABLE_X, y, TABLE_W, HEADER_H).stroke();
   doc.font("Helvetica-Bold").fontSize(8).fillColor("black");
-  doc.text("Rs.", SIDE_X + SIDE_COLS[0].w + SIDE_COLS[1].w, y + 6, {
-    width: SIDE_COLS[2].w - 4,
-    align: "right",
-    lineBreak: false,
-  });
-  doc.restore();
-}
-
-function drawShiftedRow(
-  doc: PdfDoc,
-  y: number,
-  cols: PdfColumn[],
-  cells: Record<string, string>,
-): number {
-  const width = cols.reduce((sum, col) => sum + col.w, 0);
-  doc.save();
-  doc.lineWidth(0.5).strokeColor("black").rect(SIDE_X, y, width, ROW_H).stroke();
-  let x = SIDE_X;
-  doc.font("Helvetica").fontSize(8).fillColor("black");
-  for (let i = 0; i < cols.length; i++) {
-    const col = cols[i]!;
-    if (i < cols.length - 1) {
-      doc.moveTo(x + col.w, y).lineTo(x + col.w, y + ROW_H).stroke();
-    }
-    const value = cells[col.key] ?? "";
-    if (value) {
-      doc.text(value, x + 2, y + 4, { width: col.w - 4, align: col.align ?? "left", lineBreak: false });
-    }
+  let x = TABLE_X;
+  for (const col of BAND_COLS) {
+    if (x > TABLE_X) doc.moveTo(x, y).lineTo(x, y + HEADER_H).stroke();
+    const inner = col.w - 4;
+    const textH = doc.heightOfString(col.label, { width: inner, align: "center" });
+    doc.text(col.label, x + 2, y + Math.max(2, (HEADER_H - textH) / 2), {
+      width: inner,
+      align: "center",
+      lineBreak: true,
+    });
     x += col.w;
   }
   doc.restore();
-  return y + ROW_H;
+  return y + HEADER_H;
+}
+
+/** Row borders stop before the grouped columns. */
+function drawLeftRow(
+  doc: PdfDoc,
+  y: number,
+  cells: Record<string, string>,
+  bold = false,
+): number {
+  const next = drawBorderedDataRow(doc, y, LEFT_COLS, cells, ROW_H, bold, 8, TABLE_X);
+  return next;
+}
+
+type GroupedRow = { bold: boolean; height: number; groupKey: string };
+
+/** One value, centred in each rate-interval block. Empty values leave the block blank. */
+function drawGroupedColumn<T extends GroupedRow>(
+  doc: PdfDoc,
+  x: number,
+  width: number,
+  top: number,
+  bottom: number,
+  rows: T[],
+  valueOf: (row: T) => string,
+  align: "left" | "center" | "right",
+): void {
+  doc.save();
+  doc.lineWidth(0.5).strokeColor("black");
+  doc.rect(x, top, width, bottom - top).stroke();
+
+  let y = top;
+  let groupTop = top;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    y += row.height;
+    const next = rows[i + 1];
+    if (next && next.groupKey === row.groupKey) continue;
+    const value = valueOf(row);
+    if (value) {
+      const blockH = y - groupTop;
+      doc.font(row.bold ? "Helvetica-Bold" : "Helvetica").fontSize(8).fillColor("black");
+      const textH = doc.heightOfString(value, { width: width - 4, align });
+      doc.text(value, x + 2, groupTop + Math.max(2, (blockH - textH) / 2), {
+        width: width - 4,
+        align,
+        lineBreak: false,
+      });
+    }
+    if (next) doc.moveTo(x, y).lineTo(x + width, y).stroke();
+    groupTop = y;
+  }
+  doc.restore();
 }
 
 function chartColors(report: RatewiseReport): Record<string, string> {
@@ -163,6 +218,17 @@ function chartColors(report: RatewiseReport): Record<string, string> {
   };
   for (const band of report.bands) colors[band.chartLabel] = "#2F5597";
   return { ...colors, ...report.chartColors };
+}
+
+function intervalShare(report: RatewiseReport, groupKey: string): string {
+  const group = report.groups.find((item) => item.label === groupKey);
+  if (!group) return "0.00%";
+  return `${(group.share * 100).toFixed(2)}%`;
+}
+
+function intervalTotal(report: RatewiseReport, groupKey: string): string {
+  const group = report.groups.find((item) => item.label === groupKey);
+  return formatWholeNumber(group?.amount ?? 0);
 }
 
 function formatWholeNumber(value: number): string {

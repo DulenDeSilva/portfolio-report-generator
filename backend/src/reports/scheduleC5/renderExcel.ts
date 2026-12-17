@@ -43,7 +43,7 @@ function buildWorkbook(report: ScheduleC5Report): ExcelJS.Workbook {
   const lastCol = rating2Col;
 
   ws.getColumn(firstCol).width = 28;
-  ws.getColumn(amountCol).width = 18;
+  ws.getColumn(amountCol).width = 22;
   ws.getColumn(pctCol).width = 14;
   ws.getColumn(rating1Col).width = 20;
   ws.getColumn(rating2Col).width = 20;

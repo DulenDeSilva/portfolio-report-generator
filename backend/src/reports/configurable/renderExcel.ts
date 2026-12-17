@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import {
-  PAGE_SETUP_A4_LANDSCAPE,
+  PAGE_SETUP,
   THIN,
   moneyCell,
   rateCell,
@@ -97,11 +97,8 @@ function writeTotalRow(
 
 function buildWorkbook(report: ConfigurableReport): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
-  // Landscape A4, one page wide and as many pages tall as the rows need (the shared landscape
-// setup squeezes everything onto a single page, which is unreadable for a long list).
-const ws = wb.addWorksheet("Custom Report", {
-    pageSetup: { ...PAGE_SETUP_A4_LANDSCAPE, fitToHeight: 0 },
-  });
+  // Portrait A4, one page wide and as many pages tall as the rows need.
+  const ws = wb.addWorksheet("Custom Report", { pageSetup: PAGE_SETUP });
   const ids = report.columns;
   const lastCol = FIRST_COL + ids.length - 1;
   const amountCol = FIRST_COL + ids.indexOf("amount");

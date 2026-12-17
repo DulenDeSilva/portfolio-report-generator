@@ -3,8 +3,8 @@ import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
 import { formatDateDots } from "../shared/dates.js";
 import {
-  CONTENT_W,
   MARGIN,
+  centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawContinuationTwoRowTableHeaders,
@@ -29,16 +29,9 @@ const COLS: PdfColumn[] = [
   { key: "payment", label: "Type of", label2: "Payment", w: 49, align: "center", headerAlign: "center" },
 ];
 
-function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
-  const sum = cols.reduce((s, c) => s + c.w, 0);
-  const scaled = cols.map((c) => ({ ...c, w: Math.round((c.w / sum) * targetW) }));
-  const drift = targetW - scaled.reduce((s, c) => s + c.w, 0);
-  scaled[scaled.length - 1] = { ...scaled[scaled.length - 1], w: scaled[scaled.length - 1].w + drift };
-  return scaled;
-}
-
-const TABLE_COLS = scaleColumns(COLS, CONTENT_W);
-const TABLE_W = CONTENT_W;
+const TABLE_COLS = COLS;
+const TABLE_W = COLS.reduce((sum, col) => sum + col.w, 0);
+const TABLE_LEFT = centeredTableLeft(TABLE_W);
 
 function formatInterestRate(rate: number | undefined): string {
   if (rate === undefined) return "";
@@ -60,13 +53,13 @@ function rowToCells(row: InvestmentMaturityRow): Record<string, string> {
 
 function drawSectionTitle(doc: PdfDoc, title: string, y: number): number {
   doc.font("Helvetica-Bold").fontSize(11).fillColor("black");
-  doc.text(title, MARGIN, y, { width: TABLE_W, align: "center", underline: true, lineBreak: false });
+  doc.text(title, TABLE_LEFT, y, { width: TABLE_W, align: "center", underline: true, lineBreak: false });
   doc.font("Helvetica");
   return y + TITLE_GAP;
 }
 
 function redrawHeaders(doc: PdfDoc, y: number): number {
-  return drawTwoRowTableHeaders(doc, y, TABLE_COLS, TABLE_W);
+  return drawTwoRowTableHeaders(doc, y, TABLE_COLS, TABLE_W, TABLE_LEFT);
 }
 
 export async function renderInvestmentMaturitiesPdf(
@@ -118,13 +111,16 @@ async function renderInvestmentMaturitiesPdfToStream(
           TABLE_COLS,
           Object.fromEntries(COLS.map((c) => [c.key, ""])),
           ROW_H,
+          false,
+          7,
+          TABLE_LEFT,
         );
       } else {
         for (const row of rows) {
           y = ensureBlockFits(doc, y, ROW_H + 2, (d) =>
-            drawContinuationTwoRowTableHeaders(d, TABLE_COLS, TABLE_W),
+            drawContinuationTwoRowTableHeaders(d, TABLE_COLS, TABLE_W, TABLE_LEFT),
           );
-          y = drawBorderedDataRow(doc, y, TABLE_COLS, rowToCells(row), ROW_H);
+          y = drawBorderedDataRow(doc, y, TABLE_COLS, rowToCells(row), ROW_H, false, 7, TABLE_LEFT);
         }
       }
 

@@ -6,7 +6,8 @@ import { formatDate, monthOf } from "../shared/dates.js";
 import { formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
-  MARGIN,
+  centeredTableLeft,
+  fittedChartBox,
   createA4PdfDocument,
   drawBorderedSummaryRow,
   drawContinuationTableHeaders,
@@ -28,34 +29,25 @@ const HEADER_ROW_H = 24;
 const HEADER_FONT = 6.5;
 const CHART_GAP = 16;
 
-/** Eight columns spanning full A4 content width. */
 const COLS: PdfColumn[] = [
-  { key: "fileNo", label: "FILE NO", w: 32, align: "center", headerAlign: "center" },
-  { key: "institution", label: "NAME OF INSTITUTION", w: 88, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF INVESTMENT", w: 72, align: "left", headerAlign: "center" },
-  { key: "rate", label: "INTEREST RATE (%)", w: 56, align: "right", headerAlign: "center" },
+  { key: "fileNo", label: "FILE NO", w: 36, align: "center", headerAlign: "center" },
+  { key: "institution", label: "NAME OF INSTITUTION", w: 96, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF INVESTMENT", w: 68, align: "left", headerAlign: "center" },
+  { key: "rate", label: "INTEREST RATE (%)", w: 52, align: "right", headerAlign: "center" },
   { key: "period", label: "PERIOD", w: 40, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY DATE", w: 56, align: "center", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT (Rs.)", w: 80, align: "right", headerAlign: "center" },
-  { key: "total", label: "TOTAL AMOUNT (Rs.)", w: 115, align: "right", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY DATE", w: 58, align: "center", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right", headerAlign: "center" },
+  { key: "total", label: "TOTAL AMOUNT (Rs.)", w: 82, align: "right", headerAlign: "center" },
 ];
-const TABLE_W = CONTENT_W;
-
-function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
-  const sum = cols.reduce((s, c) => s + c.w, 0);
-  if (sum === targetW) return cols;
-  const scaled = cols.map((c) => ({ ...c, w: Math.round((c.w / sum) * targetW) }));
-  const drift = targetW - scaled.reduce((s, c) => s + c.w, 0);
-  scaled[scaled.length - 1] = { ...scaled[scaled.length - 1], w: scaled[scaled.length - 1].w + drift };
-  return scaled;
-}
-
-const TABLE_COLS = scaleColumns(COLS, TABLE_W);
+const TABLE_COLS = COLS;
+const TABLE_W = COLS.reduce((sum, col) => sum + col.w, 0);
+const TABLE_LEFT = centeredTableLeft(TABLE_W);
 
 function redrawTableHeaders(doc: PdfDoc): number {
   return drawContinuationTableHeaders(doc, TABLE_COLS, TABLE_W, {
     rowH: HEADER_ROW_H,
     fontSize: HEADER_FONT,
+    left: TABLE_LEFT,
   });
 }
 
@@ -120,12 +112,13 @@ async function renderScheduleC3PdfToStream(
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: TABLE_W,
+      width: CONTENT_W,
       titleUnderline: true,
     });
     let y = drawTableHeadersBelowReportHeader(doc, TABLE_COLS, TABLE_W, {
       rowH: HEADER_ROW_H,
       fontSize: HEADER_FONT,
+      left: TABLE_LEFT,
     });
 
     for (const group of groupRowsByMonth(report.rows)) {
@@ -137,6 +130,7 @@ async function renderScheduleC3PdfToStream(
         TABLE_COLS,
         group.map(rowToCells),
         ROW_H,
+        TABLE_LEFT,
       );
     }
 
@@ -150,6 +144,7 @@ async function renderScheduleC3PdfToStream(
       formatWhole(report.grandTotal),
       ROW_H,
       "left",
+      TABLE_LEFT,
     );
 
     y = drawScheduleC3Summary(doc, report, y);
@@ -166,11 +161,11 @@ async function renderScheduleC3PdfToStream(
       });
       y += CHART_GAP;
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (TABLE_W - chart.width) / 2;
-      doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
+      const box = fittedChartBox(chart.width, chart.height);
+      doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
     }
 
-    drawPageNumber(doc, report.pageNumber, TABLE_W);
+    drawPageNumber(doc, report.pageNumber, CONTENT_W);
     doc.end();
     stream.on("finish", resolve);
     stream.on("error", reject);

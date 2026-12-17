@@ -598,12 +598,12 @@ describe("totals when Amount is the first column", () => {
 });
 
 describe("Excel print setup", () => {
-  it("prints landscape A4, one page wide, any number of pages tall, repeating the headings", async () => {
+  it("prints portrait A4, one page wide, any number of pages tall, repeating the headings", async () => {
     const report = buildConfigurableReport(portfolio, parseConfigurableRequest({}), ctx);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await renderConfigurableExcelBuffer(report));
     const ws = wb.getWorksheet("Custom Report")!;
-    expect(ws.pageSetup).toMatchObject({ orientation: "landscape", paperSize: 9, fitToWidth: 1, fitToHeight: 0 });
+    expect(ws.pageSetup).toMatchObject({ orientation: "portrait", paperSize: 9, fitToWidth: 1, fitToHeight: 0 });
     expect(ws.pageSetup.printTitlesRow).toBe("4:4");
     expect(ws.views[0]).toMatchObject({ state: "frozen", ySplit: 4 });
   });

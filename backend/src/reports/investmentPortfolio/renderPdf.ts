@@ -2,8 +2,12 @@ import { Writable } from "node:stream";
 import { formatWhole, money, wholeRupees } from "../../core/money.js";
 import { calendarParts } from "../shared/dates.js";
 import {
-  CONTENT_W_LANDSCAPE,
+  CONTENT_W,
   MARGIN,
+  MARGIN_LEFT,
+  measureTableRowHeight,
+  centeredTableLeft,
+  fitColumnsToContent,
   createA4PdfDocument,
   FONT,
   drawBorderedDataRow,
@@ -20,24 +24,26 @@ const ROW_H = 14;
 const TOTAL_ROW_H = 26;
 const GRAND_ROW_H = 30;
 const TOTAL_GAP = 8;
-const TABLE_W = CONTENT_W_LANDSCAPE;
+const PAGE_W = CONTENT_W;
 const SECTION_FILL = "#E8F0FA";
 const SECTION_AMOUNT_FILL = "#C5D8F0";
 const GRAND_FILL = "#D6E3F0";
 const GRAND_AMOUNT_FILL = "#1F4E78";
 
-const COLS: PdfColumn[] = [
-  { key: "file", label: "FILE", label2: "NO.", w: 100, align: "left", headerAlign: "center" },
-  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 112, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 80, align: "left", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT", label2: "(Rs)", w: 82, align: "right", headerAlign: "center" },
-  { key: "total", label: "TOTAL", label2: "(Rs)", w: 82, align: "right", headerAlign: "center" },
-  { key: "rate", label: "INT.", label2: "RATE (%)", w: 58, align: "right", headerAlign: "center" },
-  { key: "period", label: "PERIOD", w: 54, align: "center", headerAlign: "center" },
-  { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 58, align: "right", headerAlign: "center" },
-  { key: "start", label: "START", label2: "DATE", w: 70, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY", label2: "DATE", w: 89.89, align: "center", headerAlign: "center" },
-];
+const COLS: PdfColumn[] = fitColumnsToContent([
+  { key: "file", label: "FILE", label2: "NO.", w: 46, align: "left", headerAlign: "center" },
+  { key: "institution", label: "NAME OF", label2: "INSTITUTION", w: 88, align: "left", headerAlign: "center" },
+  { key: "type", label: "TYPE OF", label2: "INVESTMENT", w: 57, align: "left", headerAlign: "center" },
+  { key: "amount", label: "AMOUNT", label2: "(Rs)", w: 59, align: "right", headerAlign: "center" },
+  { key: "total", label: "TOTAL", label2: "(Rs)", w: 74, align: "right", headerAlign: "center" },
+  { key: "rate", label: "INT.", label2: "RATE (%)", w: 43, align: "right", headerAlign: "center" },
+  { key: "period", label: "PERIOD", w: 40, align: "center", headerAlign: "center" },
+  { key: "coupon", label: "COUPON", label2: "RATE (%)", w: 42, align: "right", headerAlign: "center" },
+  { key: "start", label: "START", label2: "DATE", w: 42, align: "center", headerAlign: "center" },
+  { key: "maturity", label: "MATURITY", label2: "DATE", w: 47, align: "center", headerAlign: "center" },
+]);
+const TABLE_W = COLS.reduce((sum, col) => sum + col.w, 0);
+const TABLE_X = centeredTableLeft(TABLE_W, PAGE_W);
 
 export async function renderInvestmentPortfolioPdfBuffer(
   report: InvestmentPortfolioReport,
@@ -49,7 +55,7 @@ export async function renderInvestmentPortfolioPdfBuffer(
       cb();
     },
   });
-  const doc = createA4PdfDocument(true);
+  const doc = createA4PdfDocument();
   doc.pipe(collector);
   drawPortfolio(doc, report);
   doc.end();
@@ -64,9 +70,9 @@ export async function renderInvestmentPortfolioPdfBuffer(
 function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
   let y = MARGIN;
   doc.font("Helvetica-Bold").fontSize(12).fillColor("black");
-  doc.text(report.entity, MARGIN, y, { width: TABLE_W, align: "center" });
+  doc.text(report.entity, MARGIN_LEFT, y, { width: PAGE_W, align: "center" });
   y += 16;
-  doc.fontSize(11).text(report.title, MARGIN, y, { width: TABLE_W, align: "center" });
+  doc.fontSize(11).text(report.title, MARGIN_LEFT, y, { width: PAGE_W, align: "center" });
   y += 20;
   y = drawPortfolioHeaders(doc, y);
 
@@ -75,8 +81,11 @@ function drawPortfolio(doc: PdfDoc, report: InvestmentPortfolioReport): void {
     for (const group of section.groups) {
       let groupTotal = 0;
       for (const line of group.rows) {
-        y = nextRow(doc, y);
-        y = drawBorderedDataRow(doc, y, COLS, lineCells(line), ROW_H);
+        const cells = lineCells(line);
+        const measured = measureTableRowHeight(doc, COLS, cells, ROW_H, false, 7);
+        const rowH = measured > ROW_H + 4 ? measured : ROW_H;
+        y = nextRow(doc, y, rowH);
+        y = drawBorderedDataRow(doc, y, COLS, cells, rowH, false, 7, TABLE_X);
         const rupees = wholeRupees(line.amount);
         groupTotal += rupees;
         sectionTotal += rupees;
@@ -125,22 +134,22 @@ function drawTotalRow(
   const totalBox = columnBox("total");
   doc.save();
   if (kind !== "group") {
-    doc.rect(MARGIN, y, TABLE_W, rowH).fill(kind === "grand" ? GRAND_FILL : SECTION_FILL);
+    doc.rect(TABLE_X, y, TABLE_W, rowH).fill(kind === "grand" ? GRAND_FILL : SECTION_FILL);
   }
   doc.rect(totalBox.x, y, totalBox.w, rowH).fill(kind === "grand" ? GRAND_AMOUNT_FILL : SECTION_AMOUNT_FILL);
   doc.restore();
 
   doc.save();
   doc.lineWidth(kind === "grand" ? 1 : 0.6).strokeColor("black");
-  doc.rect(MARGIN, y, TABLE_W, rowH).stroke();
-  let x = MARGIN;
+  doc.rect(TABLE_X, y, TABLE_W, rowH).stroke();
+  let x = TABLE_X;
   for (let i = 0; i < COLS.length - 1; i++) {
     x += COLS[i].w;
     doc.moveTo(x, y).lineTo(x, y + rowH).stroke();
   }
   doc.restore();
 
-  drawTableDataCells(doc, y, COLS, cells, rowH, true, kind === "grand" ? 9 : FONT.tableData + 1);
+  drawTableDataCells(doc, y, COLS, cells, rowH, true, kind === "grand" ? 9 : FONT.tableData + 1, TABLE_X);
   if (kind === "grand" && cells.total) {
     doc.font("Helvetica-Bold").fontSize(9).fillColor("white");
     const textH = doc.heightOfString(cells.total, { width: totalBox.w - 6, align: "right", lineBreak: false });
@@ -154,8 +163,8 @@ function drawTotalRow(
   return y + rowH;
 }
 
-function nextRow(doc: PdfDoc, y: number): number {
-  return ensureBlockFits(doc, y, ROW_H, (page) => drawPortfolioHeaders(page, MARGIN));
+function nextRow(doc: PdfDoc, y: number, rowH = ROW_H): number {
+  return ensureBlockFits(doc, y, rowH, (page) => drawPortfolioHeaders(page, MARGIN));
 }
 
 /** Two header lines, each label centered in its cell, matching the board portfolio. */
@@ -167,17 +176,17 @@ function drawPortfolioHeaders(doc: PdfDoc, y: number): number {
 
   doc.save();
   doc.lineWidth(0.6).strokeColor("black");
-  doc.rect(MARGIN, y, TABLE_W, height).stroke();
-  let x = MARGIN;
+  doc.rect(TABLE_X, y, TABLE_W, height).stroke();
+  let x = TABLE_X;
   for (let i = 0; i < COLS.length - 1; i++) {
     x += COLS[i].w;
     doc.moveTo(x, y).lineTo(x, y + height).stroke();
   }
-  doc.moveTo(MARGIN, y + lineH).lineTo(MARGIN + TABLE_W, y + lineH).stroke();
+  doc.moveTo(TABLE_X, y + lineH).lineTo(TABLE_X + TABLE_W, y + lineH).stroke();
   doc.restore();
 
   doc.font("Helvetica-Bold").fontSize(fontSize).fillColor("black");
-  x = MARGIN;
+  x = TABLE_X;
   for (const col of COLS) {
     const textW = col.w - pad * 2;
     placeHeaderLine(doc, col.label, x + pad, y, textW, lineH);
@@ -215,12 +224,12 @@ function placeHeaderLine(doc: PdfDoc, text: string, x: number, y: number, width:
 }
 
 function columnBox(key: string): { x: number; w: number } {
-  let x = MARGIN;
+  let x = TABLE_X;
   for (const col of COLS) {
     if (col.key === key) return { x, w: col.w };
     x += col.w;
   }
-  return { x: MARGIN, w: 0 };
+  return { x: MARGIN_LEFT, w: 0 };
 }
 
 function lineCells(line: InvestmentPortfolioLine): Record<string, string> {

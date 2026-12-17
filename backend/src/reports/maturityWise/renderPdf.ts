@@ -6,7 +6,8 @@ import { FOOTER_LABELS, formatRate } from "../shared/formatting.js";
 import {
   CONTENT_W,
   FONT,
-  MARGIN,
+  centeredTableLeft,
+  fitColumnsToContent,
   TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
   createA4PdfDocument,
   drawBlueRule,
@@ -31,29 +32,25 @@ const HEADER_FONT = 6.5;
 const YEAR_COL_W = 32;
 const YEAR_TOTAL_W = 88;
 
-const DATA_COLS: PdfColumn[] = [
-  { key: "fileNo", label: "FILE NO", w: 28, align: "center", headerAlign: "center" },
-  { key: "institution", label: "NAME OF INSTITUTION", w: 76, align: "left", headerAlign: "center" },
-  { key: "type", label: "TYPE OF INVESTMENT", w: 56, align: "left", headerAlign: "center" },
-  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right", headerAlign: "center" },
-  { key: "rate", label: "INT. RATE (%)", w: 38, align: "right", headerAlign: "center" },
-  { key: "period", label: "PERIOD", w: 34, align: "center", headerAlign: "center" },
-  { key: "start", label: "START DATE", w: 44, align: "center", headerAlign: "center" },
-  { key: "maturity", label: "MATURITY DATE", w: 44, align: "center", headerAlign: "center" },
-];
+const FITTED_COLS = fitColumnsToContent([
+  { key: "fileNo", label: "FILE NO", w: 28, align: "center" as const, headerAlign: "center" as const },
+  { key: "institution", label: "NAME OF INSTITUTION", w: 76, align: "left" as const, headerAlign: "center" as const },
+  { key: "type", label: "TYPE OF INVESTMENT", w: 56, align: "left" as const, headerAlign: "center" as const },
+  { key: "amount", label: "AMOUNT (Rs.)", w: 78, align: "right" as const, headerAlign: "center" as const },
+  { key: "rate", label: "INT. RATE (%)", w: 38, align: "right" as const, headerAlign: "center" as const },
+  { key: "period", label: "PERIOD", w: 34, align: "center" as const, headerAlign: "center" as const },
+  { key: "start", label: "START DATE", w: 44, align: "center" as const, headerAlign: "center" as const },
+  { key: "maturity", label: "MATURITY DATE", w: 44, align: "center" as const, headerAlign: "center" as const },
+  { key: "year", label: "", w: YEAR_COL_W },
+  { key: "yearTotal", label: "", w: YEAR_TOTAL_W },
+]);
+const DATA_COLS: PdfColumn[] = FITTED_COLS.slice(0, 8);
+const YEAR_COL_W_FITTED = FITTED_COLS[8]!.w;
+const YEAR_TOTAL_W_FITTED = FITTED_COLS[9]!.w;
 
-function scaleColumns(cols: PdfColumn[], targetW: number): PdfColumn[] {
-  const annexW = YEAR_COL_W + YEAR_TOTAL_W;
-  const dataTarget = targetW - annexW;
-  const sum = cols.reduce((s, c) => s + c.w, 0);
-  const scaled = cols.map((c) => ({ ...c, w: Math.round((c.w / sum) * dataTarget) }));
-  const drift = dataTarget - scaled.reduce((s, c) => s + c.w, 0);
-  scaled[scaled.length - 1] = { ...scaled[scaled.length - 1], w: scaled[scaled.length - 1].w + drift };
-  return scaled;
-}
-
-const TABLE_COLS = scaleColumns(DATA_COLS, CONTENT_W);
-const TABLE_W = TABLE_COLS.reduce((s, c) => s + c.w, 0) + YEAR_COL_W + YEAR_TOTAL_W;
+const TABLE_COLS = DATA_COLS;
+const TABLE_W = DATA_COLS.reduce((sum, col) => sum + col.w, 0) + YEAR_COL_W_FITTED + YEAR_TOTAL_W_FITTED;
+const TABLE_LEFT = centeredTableLeft(TABLE_W);
 
 function rowToCells(row: MaturityWiseRow): Record<string, string> {
   return {
@@ -88,8 +85,8 @@ function groupRowsByYear(rows: MaturityWiseRow[]): MaturityWiseRow[][] {
 function headerColsWithAnnex(): PdfColumn[] {
   return [
     ...TABLE_COLS,
-    { key: "year", label: "", w: YEAR_COL_W, align: "center", headerAlign: "center" },
-    { key: "yearTotal", label: "", w: YEAR_TOTAL_W, align: "center", headerAlign: "center" },
+    { key: "year", label: "", w: YEAR_COL_W_FITTED, align: "center", headerAlign: "center" },
+    { key: "yearTotal", label: "", w: YEAR_TOTAL_W_FITTED, align: "center", headerAlign: "center" },
   ];
 }
 
@@ -97,6 +94,7 @@ function redrawHeaders(doc: PdfDoc): number {
   return drawContinuationTableHeaders(doc, headerColsWithAnnex(), TABLE_W, {
     rowH: HEADER_ROW_H,
     fontSize: HEADER_FONT,
+    left: TABLE_LEFT,
   });
 }
 
@@ -130,13 +128,14 @@ async function renderMaturityWisePdfToStream(
     drawReportHeader(doc, report.entity, report.title, {
       subtitle: report.subtitle,
       scheduleLabel: report.scheduleLabel,
-      width: TABLE_W,
+      width: CONTENT_W,
       titleUnderline: false,
     });
     let y = drawTableHeadersBelowReportHeader(doc, headerColsWithAnnex(), TABLE_W, {
       rowH: HEADER_ROW_H,
       fontSize: HEADER_FONT,
       gap: TABLE_GAP_AFTER_HEADER_WITH_SUBTITLE,
+      left: TABLE_LEFT,
     });
 
     const groups = groupRowsByYear(report.rows);
@@ -158,17 +157,18 @@ async function renderMaturityWisePdfToStream(
         ROW_H,
         year,
         formatMoney(subtotal),
-        YEAR_COL_W,
-        YEAR_TOTAL_W,
+        YEAR_COL_W_FITTED,
+        YEAR_TOTAL_W_FITTED,
+        TABLE_LEFT,
       );
       if (gi < groups.length - 1) {
-        drawBlueRule(doc, y + 2, TABLE_W);
+        drawBlueRule(doc, y + 2, TABLE_W, TABLE_LEFT);
         y += 5;
       }
     }
 
     y += 8;
-    drawDoubleTableRule(doc, y, TABLE_W);
+    drawDoubleTableRule(doc, y, TABLE_W, TABLE_LEFT);
     y += 6;
     y = drawFooterRows(doc, report, y);
 
@@ -177,7 +177,7 @@ async function renderMaturityWisePdfToStream(
       doc.fontSize(FONT.footer).font("Helvetica").fillColor("black");
       for (const line of report.couponNoteLines) {
         y = ensureSpace(doc, y, 12, redrawHeaders);
-        doc.text(line, MARGIN, y, { width: TABLE_W });
+        doc.text(line, TABLE_LEFT, y, { width: TABLE_W });
         y += 10;
       }
     }
@@ -188,11 +188,11 @@ async function renderMaturityWisePdfToStream(
       y,
       report.portfolioBreakdown,
       report.asAtLabel,
-      TABLE_W,
+      CONTENT_W,
       report.chartColors,
     );
 
-    drawPageNumber(doc, report.pageNumber, TABLE_W);
+    drawPageNumber(doc, report.pageNumber, CONTENT_W);
     doc.end();
     stream.on("finish", resolve);
     stream.on("error", reject);
@@ -225,12 +225,13 @@ function drawFooterRows(doc: PdfDoc, report: MaturityWiseReport, y: number): num
       doc,
       y,
       TABLE_COLS,
-      YEAR_COL_W,
-      YEAR_TOTAL_W,
+      YEAR_COL_W_FITTED,
+      YEAR_TOTAL_W_FITTED,
       row.label,
       row.value,
       ROW_H,
       row.bold,
+      TABLE_LEFT,
     );
   }
   return y;
