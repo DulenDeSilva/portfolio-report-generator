@@ -469,6 +469,13 @@ export function drawTableDataCells(
       const textW = col.w - pad * 2;
       // Right-aligned amounts must not wrap — wrapping caused overlapping ".00" digits.
       const allowWrap = (col.align ?? "left") !== "right";
+      if (!allowWrap && textW > 0) {
+        const natural = doc.widthOfString(v);
+        if (natural > textW) {
+          // fontSize() applies the report size scale, so pass a designed size.
+          doc.fontSize(Math.max(6, fontSize * (textW / natural)));
+        }
+      }
       const textH = doc.heightOfString(v, {
         width: textW,
         align: col.align ?? "left",
@@ -480,6 +487,7 @@ export function drawTableDataCells(
         align: col.align ?? "left",
         lineBreak: allowWrap,
       });
+      if (!allowWrap) doc.fontSize(fontSize);
     }
     x += col.w;
   }

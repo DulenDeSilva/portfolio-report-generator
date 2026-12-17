@@ -29,7 +29,8 @@ function buildColumns(report: ScheduleC5Report) {
   const rating1 = headingWithAgency(report.ratingPeriod1Label || "Rating (1)", report.ratingAgency);
   const rating2 = headingWithAgency(report.ratingPeriod2Label || "Rating (2)", report.ratingAgency);
   const instW = 148;
-  const amountW = 96;
+  // Wide enough for a bold total such as 16,672,725,467.73 without wrapping.
+  const amountW = 122;
   const pctW = 68;
   const ratingW = 78;
   return [
