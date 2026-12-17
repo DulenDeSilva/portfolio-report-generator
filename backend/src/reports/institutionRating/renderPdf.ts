@@ -3,8 +3,9 @@ import { Writable } from "node:stream";
 import { formatWhole, type Money } from "../../core/money.js";
 import { pieChartPng } from "../shared/chartImage.js";
 import {
-  CONTENT_W_LANDSCAPE,
+  CONTENT_W,
   MARGIN,
+  measureTableRowHeight,
   centeredTableLeft,
   createA4PdfDocument,
   drawBorderedDataRow,
@@ -21,6 +22,7 @@ import type { InstitutionRatingReport } from "./types.js";
 
 const ROW_H = 12;
 const HEADER_H = 44;
+const DATA_FONT = 6;
 const CHART_GAP = 12;
 
 function moneyCell(value: Money): string {
@@ -28,11 +30,11 @@ function moneyCell(value: Money): string {
 }
 
 function buildColumns(ratingAgency?: string) {
-  const instW = 120;
-  const currentW = 58;
-  const agreedW = 52;
-  const pctW = 56;
-  const amountW = 70;
+  const instW = 70;
+  const currentW = 40;
+  const agreedW = 38;
+  const pctW = 34;
+  const amountW = 51;
   return [
     { key: "institution", label: "Institution", w: instW, align: "left" as const },
     { key: "currentRating", label: headingWithAgency("Current Rating", ratingAgency), w: currentW, align: "center" as const, headerAlign: "center" as const },
@@ -131,16 +133,16 @@ async function renderInstitutionRatingPdfToStream(
   stream: NodeJS.WritableStream,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = createA4PdfDocument(true);
+    const doc = createA4PdfDocument();
     doc.pipe(stream);
 
     const cols = buildColumns(report.ratingAgency);
     const tableW = cols.reduce((sum, col) => sum + col.w, 0);
-    const left = centeredTableLeft(tableW, CONTENT_W_LANDSCAPE);
+    const left = centeredTableLeft(tableW, CONTENT_W);
 
     drawReportHeader(doc, report.entity, report.title, {
       scheduleLabel: report.scheduleLabel,
-      width: CONTENT_W_LANDSCAPE,
+      width: CONTENT_W,
       titleUnderline: true,
     });
 
@@ -151,7 +153,10 @@ async function renderInstitutionRatingPdfToStream(
     });
 
     for (const row of report.rows) {
-      y = drawBorderedDataRow(doc, y, cols, rowCells(row), ROW_H, false, 7, left);
+      const cells = rowCells(row);
+      const measured = measureTableRowHeight(doc, cols, cells, ROW_H, false, DATA_FONT);
+      const rowH = measured > ROW_H + 4 ? measured : ROW_H;
+      y = drawBorderedDataRow(doc, y, cols, cells, rowH, false, DATA_FONT, left);
     }
 
     y = drawBorderedDataRow(
@@ -173,7 +178,7 @@ async function renderInstitutionRatingPdfToStream(
       },
       ROW_H,
       true,
-      7,
+      DATA_FONT,
       left,
     );
     drawDoubleTableRule(doc, y, tableW, left);
@@ -193,19 +198,19 @@ async function renderInstitutionRatingPdfToStream(
       const chart = pieChartPng(
         report.rows.map((r) => ({ label: r.institution, value: r.total.toNumber() })),
         {
-          width: 520,
+          width: 500,
           height: 240,
           title: `Investment Portfolio by Institution — ${report.asAtLabel}`,
           colors: report.chartColors,
         },
       );
       y = ensureBlockFits(doc, y, chart.height);
-      const chartX = MARGIN + (CONTENT_W_LANDSCAPE - chart.width) / 2;
+      const chartX = MARGIN + (CONTENT_W - chart.width) / 2;
       doc.image(chart.buffer, chartX, y, { width: chart.width, height: chart.height });
     }
 
     if (report.pageNumber > 0) {
-      drawPageNumber(doc, report.pageNumber, CONTENT_W_LANDSCAPE);
+      drawPageNumber(doc, report.pageNumber, CONTENT_W);
     }
 
     doc.end();

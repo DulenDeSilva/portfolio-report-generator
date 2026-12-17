@@ -431,9 +431,10 @@ export function measureTableRowHeight(
   cells: Record<string, string>,
   minRowH: number,
   bold = false,
+  fontSize: number = FONT.tableData,
 ): number {
   const pad = 3;
-  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(FONT.tableData);
+  doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(fontSize);
   let maxH = layoutPx(minRowH);
   for (const col of cols) {
     const v = cells[col.key] ?? "";

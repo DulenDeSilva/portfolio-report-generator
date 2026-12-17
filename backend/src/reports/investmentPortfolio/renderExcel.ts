@@ -28,7 +28,7 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   const ws = wb.addWorksheet(report.sheetName, {
     pageSetup: {
       paperSize: 9,
-      orientation: "landscape",
+      orientation: "portrait",
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,

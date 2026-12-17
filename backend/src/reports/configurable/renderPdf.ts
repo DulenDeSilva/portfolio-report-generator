@@ -2,10 +2,11 @@ import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
 import { formatMoney } from "../../core/money.js";
 import {
-  CONTENT_W_LANDSCAPE,
+  CONTENT_W,
   FONT,
   MARGIN,
   centeredTableLeft,
+  measureTableRowHeight,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawContinuationTableHeaders,
@@ -24,19 +25,19 @@ const HEADER_H = 24;
 const HEADER_FONT = 7;
 const SUMMARY_FONT = 8;
 
-/** Relative widths; scaled to fill the landscape page whatever columns are chosen. */
+/** Point widths on a portrait page. A full column set still fits; fewer columns stay this wide and are centered. */
 const COLUMN_WEIGHT: Record<ConfigurableColumnId, number> = {
-  fileNo: 36,
-  institution: 120,
-  type: 72,
-  portfolio: 96,
-  amount: 92,
-  rate: 44,
-  couponRate: 48,
-  period: 56,
-  start: 58,
-  maturity: 58,
-  rating: 50,
+  fileNo: 46,
+  institution: 68,
+  type: 56,
+  portfolio: 52,
+  amount: 70,
+  rate: 40,
+  couponRate: 40,
+  period: 40,
+  start: 44,
+  maturity: 44,
+  rating: 36,
 };
 
 export function buildPdfColumns(ids: ConfigurableColumnId[], tableW: number): PdfColumn[] {
@@ -119,21 +120,21 @@ async function renderConfigurablePdfToStream(
   stream: NodeJS.WritableStream,
 ): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const doc = createA4PdfDocument(true);
+    const doc = createA4PdfDocument();
     doc.pipe(stream);
 
     const tableW = report.columns.reduce((sum, id) => sum + COLUMN_WEIGHT[id], 0);
     const cols = buildPdfColumns(report.columns, tableW);
-    const left = centeredTableLeft(tableW, CONTENT_W_LANDSCAPE);
+    const left = centeredTableLeft(tableW, CONTENT_W);
     const amountIndex = report.columns.indexOf("amount");
     const redraw = (d: PdfDoc) =>
       drawContinuationTableHeaders(d, cols, tableW, { rowH: HEADER_H, fontSize: HEADER_FONT, left });
 
-    drawReportHeader(doc, report.entity, report.title, { width: CONTENT_W_LANDSCAPE, titleUnderline: true });
+    drawReportHeader(doc, report.entity, report.title, { width: CONTENT_W, titleUnderline: true });
 
     doc.font("Helvetica").fontSize(SUMMARY_FONT).fillColor("black");
     doc.moveDown(0.4);
-    doc.text(report.filterSummary.join("   |   "), MARGIN, doc.y, { width: CONTENT_W_LANDSCAPE, align: "center" });
+    doc.text(report.filterSummary.join("   |   "), MARGIN, doc.y, { width: CONTENT_W, align: "center" });
 
     let y = drawTableHeadersBelowReportHeader(doc, cols, tableW, {
       rowH: HEADER_H,
@@ -156,9 +157,11 @@ async function renderConfigurablePdfToStream(
         y = drawGroupHeading(doc, y, tableW, group.label, left);
       }
       for (const row of group.rows) {
-        y = ensureSpace(doc, y, ROW_H, redraw);
         const cells = Object.fromEntries(report.columns.map((id) => [id, cellText(row, id)]));
-        y = drawBorderedDataRow(doc, y, cols, cells, ROW_H, false, 7, left);
+        const measured = measureTableRowHeight(doc, cols, cells, ROW_H, false, 7);
+        const rowH = measured > ROW_H + 4 ? measured : ROW_H;
+        y = ensureSpace(doc, y, rowH, redraw);
+        y = drawBorderedDataRow(doc, y, cols, cells, rowH, false, 7, left);
       }
       if (grouped && report.showSubtotals) {
         y = ensureSpace(doc, y, ROW_H, redraw);
