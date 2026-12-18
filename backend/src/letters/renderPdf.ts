@@ -1,6 +1,19 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import PDFDocument from "pdfkit";
 import type { AuditLetterModel, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
+
+/** Installed Old English Text MT — the letterhead face. Not bundled; it is a system font. */
+function oldEnglishFontPath(): string | undefined {
+  const windir = process.env.WINDIR ?? "C:\\Windows";
+  const candidates = [
+    path.join(windir, "Fonts", "OLDENGL.TTF"),
+    "/Library/Fonts/OLDENGL.TTF",
+    "/usr/share/fonts/truetype/msttcorefonts/OLDENGL.TTF",
+  ];
+  return candidates.find((file) => existsSync(file));
+}
 
 function collect(
   doc: PDFKit.PDFDocument,
@@ -54,22 +67,25 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   const chunks: Buffer[] = [];
   const done = collect(doc, chunks);
 
-  const rightX = 320;
-  doc.font("Times-Bold").fontSize(12).text(MSPS_LETTERHEAD.title, 50, 50, { width: 250 });
-  doc.font("Times-Roman").fontSize(9).text(MSPS_LETTERHEAD.trustees, 50, doc.y + 2, { width: 250 });
-  let y = 50;
+  const oldEnglish = oldEnglishFontPath();
+  if (oldEnglish) doc.registerFont("OldEnglish", oldEnglish);
+  doc.font(oldEnglish ? "OldEnglish" : "Times-Bold").fontSize(22);
+  doc.text(MSPS_LETTERHEAD.title, 50, 46, { width: 495, align: "center" });
+  doc.font("Times-Roman").fontSize(10).text(MSPS_LETTERHEAD.trustees, 50, doc.y + 2, { width: 495, align: "center" });
+  let y = doc.y + 8;
   doc.font("Times-Roman").fontSize(9);
   for (const line of [
     ...MSPS_LETTERHEAD.addressLines,
     ...MSPS_LETTERHEAD.phones,
     MSPS_LETTERHEAD.website,
   ]) {
-    doc.text(line, rightX, y, { width: 220, align: "right" });
+    doc.text(line, 300, y, { width: 245, align: "right" });
     y += 12;
   }
 
-  doc.moveDown(2);
   doc.x = 50;
+  doc.y = y + 10;
+  doc.moveDown(0.4);
   doc.fontSize(10);
   doc.text(model.letterDateLabel);
   doc.text("Private & Confidential");
