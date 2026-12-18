@@ -89,9 +89,9 @@ export function renderAuditLetterHtml(model: AuditLetterModel): string {
 <meta charset="utf-8"/>
 <style>
   body { font-family: "Times New Roman", Times, serif; color: #111; margin: 0; padding: 24px; max-width: 800px; }
-  .letterhead { display: flex; justify-content: space-between; gap: 24px; border-bottom: 1px solid #ccc; padding-bottom: 12px; margin-bottom: 16px; }
-  .letterhead h1 { font-size: 16px; margin: 0 0 4px; }
-  .letterhead .sub { font-size: 12px; margin: 0 0 8px; }
+  .letterhead { border-bottom: 1px solid #ccc; padding-bottom: 12px; margin-bottom: 16px; text-align: center; }
+  .letterhead h1 { font-family: "Old English Text MT", serif; font-weight: normal; font-size: 28px; margin: 0 0 4px; }
+  .letterhead .sub { font-size: 13px; margin: 0 0 8px; }
   .addr-right { text-align: right; font-size: 12px; line-height: 1.35; white-space: pre-line; }
   .meta { margin: 12px 0; font-size: 13px; }
   .urgent { font-weight: 700; letter-spacing: 0.04em; }

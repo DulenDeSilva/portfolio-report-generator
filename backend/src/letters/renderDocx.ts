@@ -14,7 +14,15 @@ import {
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
-function p(text: string, opts?: { bold?: boolean; size?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] }): Paragraph {
+function p(
+  text: string,
+  opts?: {
+    bold?: boolean;
+    size?: number;
+    align?: (typeof AlignmentType)[keyof typeof AlignmentType];
+    font?: string;
+  },
+): Paragraph {
   return new Paragraph({
     alignment: opts?.align,
     children: [
@@ -22,7 +30,7 @@ function p(text: string, opts?: { bold?: boolean; size?: number; align?: (typeof
         text,
         bold: opts?.bold,
         size: opts?.size ?? 20,
-        font: "Times New Roman",
+        font: opts?.font ?? "Times New Roman",
       }),
     ],
   });
@@ -114,8 +122,12 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
   const auditorBlock = [model.auditor.name, ...model.auditor.addressLines].filter(Boolean);
 
   const children: Array<Paragraph | Table> = [
-    p(MSPS_LETTERHEAD.title, { bold: true, size: 24 }),
-    p(MSPS_LETTERHEAD.trustees, { size: 18 }),
+    p(MSPS_LETTERHEAD.title, {
+      size: 44,
+      align: AlignmentType.CENTER,
+      font: "Old English Text MT",
+    }),
+    p(MSPS_LETTERHEAD.trustees, { size: 20, align: AlignmentType.CENTER }),
     ...MSPS_LETTERHEAD.addressLines.map((l) => p(l, { size: 18, align: AlignmentType.RIGHT })),
     ...MSPS_LETTERHEAD.phones.map((l) => p(l, { size: 18, align: AlignmentType.RIGHT })),
     p(MSPS_LETTERHEAD.website, { size: 18, align: AlignmentType.RIGHT }),
