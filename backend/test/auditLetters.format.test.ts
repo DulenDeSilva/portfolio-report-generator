@@ -113,6 +113,42 @@ describe("audit letter formatting", () => {
     expect(html).toContain("1,274,357,833.52");
   });
 
+  it("shows the debenture quantity as a rupee amount", () => {
+    const html = renderAuditLetterHtml({
+      letterDateLabel: "13th January 2026",
+      asAtLabel: "31st December 2025",
+      ourRef: "MSPS/2026/23",
+      addressee: {
+        contactName: "Manager",
+        contactTitle: "",
+        organization: "Hatton National Bank",
+        addressLines: ["Colombo"],
+        salutation: "Sir",
+      },
+      auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+      mspsEmail: "msps@sltnet.lk",
+      product: "debenture",
+      sections: [
+        {
+          product: "debenture",
+          title: "Debentures",
+          lines: [],
+          issues: [
+            {
+              id: "hnb-2019",
+              title: "Hatton National Bank – Debenture Issue 2019",
+              quantityDisplay: "2,543,000",
+              rateDisplay: "12.80%",
+              trustee: "Bank of Ceylon",
+            },
+          ],
+        },
+      ],
+    });
+    expect(html).toContain("Rs.2,543,000 (Rs. 100/- per debenture)");
+    expect(html).not.toContain("2,543,000 debentures");
+  });
+
   it("uses the chosen letter body font and size", () => {
     expect(letterBodyFontFromBody({ fontStyle: "arial", fontSize: "12" })).toEqual({
       style: "arial",

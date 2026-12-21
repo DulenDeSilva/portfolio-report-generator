@@ -21,7 +21,7 @@ function debentureBlocks(section: LetterProductSection): string {
       (issue) => `
       <p>
         <strong>${esc(issue.title)}</strong><br/>
-        ${esc(issue.quantityDisplay)} debentures (Rs. 100/- per debenture)<br/>
+        Rs.${esc(issue.quantityDisplay)} (Rs. 100/- per debenture)<br/>
         Interest Rate Applicable – ${esc(issue.rateDisplay)} p.a.<br/>
         Trustee to the Issue – ${esc(issue.trustee || "________________")}
       </p>`,

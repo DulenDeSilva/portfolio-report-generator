@@ -74,7 +74,7 @@ function debentureParagraphs(section: LetterProductSection, body: LetterFontFace
     blocks.push(
       ...blank(1),
       p(issue.title, { bold: true }, body),
-      p(`${issue.quantityDisplay} debentures (Rs. 100/- per debenture)`, undefined, body),
+      p(`Rs.${issue.quantityDisplay} (Rs. 100/- per debenture)`, undefined, body),
       p(`Interest Rate Applicable – ${issue.rateDisplay} p.a.`, undefined, body),
       p(`Trustee to the Issue – ${issue.trustee || "________________"}`, undefined, body),
     );

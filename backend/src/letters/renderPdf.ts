@@ -138,7 +138,7 @@ function writeInvestmentTable(
     for (const issue of section.issues ?? []) {
       doc.moveDown(0.3);
       doc.font(fonts.bold).fontSize(bodySize).text(issue.title);
-      doc.font(fonts.regular).text(`${issue.quantityDisplay} debentures (Rs. 100/- per debenture)`);
+      doc.font(fonts.regular).text(`Rs.${issue.quantityDisplay} (Rs. 100/- per debenture)`);
       doc.text(`Interest Rate Applicable – ${issue.rateDisplay} p.a.`);
       doc.text(`Trustee to the Issue – ${issue.trustee || "________________"}`);
     }
