@@ -96,8 +96,8 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   doc.moveDown(0.8);
   doc.text(`Dear ${model.addressee.salutation || "Sir / Madam"},`);
   doc.moveDown(0.5);
-  doc.font("Times-Bold").text("Audit Confirmation of Balance due to Mercantile Service Provident Society");
-  doc.text(`as at ${model.asAtLabel}`);
+  doc.font("Times-Bold").text("Audit Confirmation of Balance due to Mercantile Service Provident Society", { underline: true });
+  doc.text(`as at ${model.asAtLabel}`, { underline: true });
   doc.moveDown(0.5);
   doc.font("Times-Roman").fontSize(10);
   doc.text(
@@ -136,8 +136,8 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   doc.moveDown(0.5);
   doc.text("Dear Sir,");
   doc.moveDown(0.3);
-  doc.font("Times-Bold").text("Audit Confirmation of Balance due to Mercantile Service Provident Society");
-  doc.text(`as at ${model.asAtLabel}`);
+  doc.font("Times-Bold").text("Audit Confirmation of Balance due to Mercantile Service Provident Society", { underline: true });
+  doc.text(`as at ${model.asAtLabel}`, { underline: true });
   if (model.sections.some((section) => section.product === "debenture")) {
     doc.font("Times-Roman").text(DEBENTURE_HOLDER.slipAccount);
   }

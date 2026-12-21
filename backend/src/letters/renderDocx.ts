@@ -9,6 +9,7 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  UnderlineType,
   WidthType,
 } from "docx";
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
@@ -21,6 +22,7 @@ function p(
     size?: number;
     align?: (typeof AlignmentType)[keyof typeof AlignmentType];
     font?: string;
+    underline?: boolean;
   },
 ): Paragraph {
   return new Paragraph({
@@ -31,6 +33,7 @@ function p(
         bold: opts?.bold,
         size: opts?.size ?? 20,
         font: opts?.font ?? "Times New Roman",
+        underline: opts?.underline ? { type: UnderlineType.SINGLE } : undefined,
       }),
     ],
   });
@@ -141,8 +144,8 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
     ...blank(1),
     p(`Dear ${model.addressee.salutation || "Sir / Madam"},`),
     ...blank(1),
-    p("Audit Confirmation of Balance due to Mercantile Service Provident Society", { bold: true }),
-    p(`as at ${model.asAtLabel}`, { bold: true }),
+    p("Audit Confirmation of Balance due to Mercantile Service Provident Society", { bold: true, underline: true }),
+    p(`as at ${model.asAtLabel}`, { bold: true, underline: true }),
     ...blank(1),
     p(
       `Please return the attached slip directly to our Auditors M/s ${model.auditor.name} with a copy to us indicating whether or not you agree with the balance shown below. In the event of disagreement, please record the balance shown in your records and provide the Auditors with details of the difference.`,
@@ -176,8 +179,8 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
     ...blank(1),
     p("Dear Sir,"),
     ...blank(1),
-    p("Audit Confirmation of Balance due to Mercantile Service Provident Society", { bold: true }),
-    p(`as at ${model.asAtLabel}`, { bold: true }),
+    p("Audit Confirmation of Balance due to Mercantile Service Provident Society", { bold: true, underline: true }),
+    p(`as at ${model.asAtLabel}`, { bold: true, underline: true }),
     ...(model.sections.some((section) => section.product === "debenture")
       ? [p(DEBENTURE_HOLDER.slipAccount)]
       : []),

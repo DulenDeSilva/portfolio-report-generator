@@ -95,7 +95,7 @@ export function renderAuditLetterHtml(model: AuditLetterModel): string {
   .addr-right { text-align: right; font-size: 12px; line-height: 1.35; white-space: pre-line; }
   .meta { margin: 12px 0; font-size: 13px; }
   .urgent { font-weight: 700; letter-spacing: 0.04em; }
-  .subject { font-weight: 700; margin: 16px 0 8px; }
+  .subject { font-weight: 700; margin: 16px 0 8px; text-decoration: underline; }
   .body p { font-size: 13px; line-height: 1.45; margin: 8px 0; }
   table.inv { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0 16px; }
   table.inv th, table.inv td { border: 1px solid #333; padding: 4px 6px; text-align: left; }
