@@ -1,3 +1,4 @@
+import { formatAddresseeLines } from "./format.js";
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
@@ -10,14 +11,7 @@ function esc(value: string): string {
 }
 
 function addresseeBlock(model: AuditLetterModel): string {
-  const a = model.addressee;
-  const lines = [
-    a.contactName,
-    a.contactTitle,
-    a.organization,
-    ...a.addressLines.filter(Boolean),
-  ].filter(Boolean);
-  return lines.map((l) => esc(l)).join("<br/>");
+  return formatAddresseeLines(model.addressee).map((line) => esc(line)).join("<br/>");
 }
 
 function debentureBlocks(section: LetterProductSection): string {
@@ -94,7 +88,8 @@ export function renderAuditLetterHtml(model: AuditLetterModel): string {
   .letterhead .sub { font-size: 13px; margin: 0 0 8px; }
   .addr-right { text-align: right; font-size: 12px; line-height: 1.35; white-space: pre-line; }
   .meta { margin: 12px 0; font-size: 13px; }
-  .urgent { font-weight: 700; letter-spacing: 0.04em; }
+  .letter-meta .blank { height: 1.15em; }
+  .urgent { font-weight: 700; letter-spacing: 0.04em; text-align: center; }
   .subject { font-weight: 700; margin: 16px 0 8px; text-decoration: underline; }
   .body p { font-size: 13px; line-height: 1.45; margin: 8px 0; }
   table.inv { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0 16px; }
@@ -116,10 +111,14 @@ ${MSPS_LETTERHEAD.phones.map(esc).join("<br/>")}<br/>
 ${esc(MSPS_LETTERHEAD.website)}</div>
   </div>
 
-  <div class="meta">
+  <div class="meta letter-meta">
     <div>${esc(model.letterDateLabel)}</div>
+    <div class="blank"></div>
     <div>Private &amp; Confidential</div>
+    <div class="blank"></div>
     <div class="urgent">URGENT</div>
+    <div class="blank"></div>
+    <div class="blank"></div>
     <div>Our Ref. ${esc(model.ourRef)}</div>
   </div>
 

@@ -12,6 +12,7 @@ import {
   UnderlineType,
   WidthType,
 } from "docx";
+import { formatAddresseeLines } from "./format.js";
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
@@ -44,10 +45,7 @@ function blank(n = 1): Paragraph[] {
 }
 
 function addresseeParagraphs(model: AuditLetterModel): Paragraph[] {
-  const a = model.addressee;
-  return [a.contactName, a.contactTitle, a.organization, ...a.addressLines]
-    .filter((line) => line?.trim())
-    .map((line) => p(line.trim()));
+  return formatAddresseeLines(model.addressee).map((line) => p(line));
 }
 
 function cell(text: string, width: number, bold = false): TableCell {
@@ -136,8 +134,11 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
     p(MSPS_LETTERHEAD.website, { size: 18, align: AlignmentType.RIGHT }),
     ...blank(1),
     p(model.letterDateLabel),
+    ...blank(1),
     p("Private & Confidential"),
-    p("URGENT", { bold: true }),
+    ...blank(1),
+    p("URGENT", { bold: true, align: AlignmentType.CENTER }),
+    ...blank(2),
     p(`Our Ref. ${model.ourRef}`),
     ...blank(1),
     ...addresseeParagraphs(model),

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
+import { formatAddresseeLines } from "./format.js";
 import type { AuditLetterModel, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
@@ -27,9 +28,8 @@ function collect(
 }
 
 function writeAddressee(doc: PDFKit.PDFDocument, model: AuditLetterModel): void {
-  const a = model.addressee;
-  for (const line of [a.contactName, a.contactTitle, a.organization, ...a.addressLines]) {
-    if (line?.trim()) doc.text(line.trim());
+  for (const line of formatAddresseeLines(model.addressee)) {
+    doc.text(line);
   }
 }
 
@@ -88,9 +88,13 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   doc.moveDown(0.4);
   doc.fontSize(10);
   doc.text(model.letterDateLabel);
+  doc.moveDown(1);
   doc.text("Private & Confidential");
-  doc.font("Times-Bold").text("URGENT");
-  doc.font("Times-Roman").text(`Our Ref. ${model.ourRef}`);
+  doc.moveDown(1);
+  doc.font("Times-Bold").text("URGENT", 50, doc.y, { width: 495, align: "center" });
+  doc.moveDown(1);
+  doc.moveDown(1);
+  doc.font("Times-Roman").text(`Our Ref. ${model.ourRef}`, 50, doc.y);
   doc.moveDown(0.8);
   writeAddressee(doc, model);
   doc.moveDown(0.8);

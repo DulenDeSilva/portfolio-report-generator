@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildMasterFromItmsHoldings } from "../src/integrations/itmsToMaster.js";
 import { buildOurRef } from "../src/letters/buildLetter.js";
 import {
+  formatAddresseeLines,
   formatLetterAmount,
   formatLetterDateLabel,
   formatLetterRate,
@@ -17,6 +18,32 @@ describe("audit letter formatting", () => {
   it("formats amounts like the sample letters", () => {
     expect(formatLetterAmount(601_251_781)).toBe("601,251,781/-");
     expect(formatLetterAmount(1_027_097_867.34)).toBe("1,027,097,867/34");
+  });
+
+  it("formats the recipient address like the sample letter", () => {
+    expect(
+      formatAddresseeLines({
+        contactName: "Ms. Brenda Makeetharan",
+        contactTitle: "Manager",
+        organization: "Bank of Ceylon",
+        addressLines: ["Supra Grade Branch", "Union Place", "Colombo 02"],
+      }),
+    ).toEqual([
+      "Ms. Brenda Makeetharan",
+      "Manager,",
+      "Bank of Ceylon,",
+      "Supra Grade Branch,",
+      "Union Place,",
+      "Colombo 02.",
+    ]);
+    expect(
+      formatAddresseeLines({
+        contactName: "Ravin",
+        contactTitle: "Manager,",
+        organization: "Bank of Ceylon,",
+        addressLines: ["Colombo 02."],
+      }),
+    ).toEqual(["Ravin", "Manager,", "Bank of Ceylon,", "Colombo 02."]);
   });
 
   it("formats rates and our ref", () => {
