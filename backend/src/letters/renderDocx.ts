@@ -13,6 +13,7 @@ import {
   WidthType,
 } from "docx";
 import { formatAddresseeLines } from "./format.js";
+import { LETTER_LEFT_MARGIN_TWIPS } from "./layout.js";
 import { resolveLetterBodyFont, type LetterFontFaces } from "./letterFont.js";
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
@@ -255,7 +256,13 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
   const document = new Document({
     sections: [
       {
-        properties: {},
+        properties: {
+          page: {
+            margin: {
+              left: LETTER_LEFT_MARGIN_TWIPS,
+            },
+          },
+        },
         headers: {
           default: new Header({
             children: [],

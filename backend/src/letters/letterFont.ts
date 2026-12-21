@@ -8,7 +8,7 @@ export const LETTER_FONT_SIZES = [9, 10, 11, 12, 13, 14] as const;
 export type LetterFontSize = (typeof LETTER_FONT_SIZES)[number];
 
 export const DEFAULT_LETTER_FONT: LetterFontStyle = "times";
-export const DEFAULT_LETTER_FONT_SIZE: LetterFontSize = 10;
+export const DEFAULT_LETTER_FONT_SIZE: LetterFontSize = 12;
 
 export interface LetterBodyFont {
   style: LetterFontStyle;
@@ -144,7 +144,7 @@ export function resolveLetterBodyFont(font?: Partial<LetterBodyFont> | null): Le
   return {
     style,
     sizePt,
-    tableSizePt: Math.max(8, sizePt - 2),
+    tableSizePt: sizePt,
     css: faces.css,
     docx: faces.docx,
     pdf: {

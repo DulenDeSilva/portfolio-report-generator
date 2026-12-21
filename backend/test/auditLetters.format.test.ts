@@ -4,6 +4,7 @@ import { accountLetterLines, buildOurRef, emptyDfccGroup } from "../src/letters/
 import { renderAuditLetterHtml } from "../src/letters/renderHtml.js";
 import { buildAuditLetterModel } from "../src/letters/buildLetter.js";
 import { letterBodyFontFromBody } from "../src/letters/letterFont.js";
+import { LETTER_LEFT_MARGIN_CM, LETTER_LEFT_MARGIN_TWIPS } from "../src/letters/layout.js";
 import {
   formatAccountAmount,
   formatAddresseeLines,
@@ -121,7 +122,7 @@ describe("audit letter formatting", () => {
       style: "cambria",
       sizePt: 11,
     });
-    expect(letterBodyFontFromBody({})).toEqual({ style: "times", sizePt: 10 });
+    expect(letterBodyFontFromBody({})).toEqual({ style: "times", sizePt: 12 });
 
     const model = buildAuditLetterModel(
       {
@@ -153,8 +154,42 @@ describe("audit letter formatting", () => {
     const html = renderAuditLetterHtml(model!);
     expect(html).toContain('font-family: Georgia, \'Times New Roman\', serif');
     expect(html).toContain("font-size: 12pt");
-    expect(html).toContain("font-size: 10pt");
+    expect(html).toContain(".letter-content { font-family: Georgia, 'Times New Roman', serif; font-size: 12pt; }");
     expect(html).toContain("Old English Text MT");
+  });
+
+  it("sets a 2 cm left margin on the letter", () => {
+    expect(LETTER_LEFT_MARGIN_CM).toBe(2);
+    expect(LETTER_LEFT_MARGIN_TWIPS).toBe(1134);
+    const model = buildAuditLetterModel(
+      {
+        asAtDate: "2025-12-31",
+        letterDate: "2026-01-13",
+        ourRefSeq: "23",
+        addressee: {
+          contactName: "Mr. Sanjeewa Subasinghe",
+          contactTitle: "Branch Manager",
+          organization: "DFCC Bank PLC",
+          addressLines: ["Colombo 02"],
+          salutation: "Sir",
+        },
+        auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+        group: emptyDfccGroup(),
+        savingsAccounts: [
+          {
+            accountType: "DFCC Savings",
+            accountNumber: "",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        currentOrdinaryBalance: 23_488_074.34,
+      },
+      "account",
+    );
+    const html = renderAuditLetterHtml(model!);
+    expect(html).toContain("padding: 24px 24px 24px 2cm");
+    expect(html).toContain("margin: 1.5cm 1.5cm 1.5cm 2cm");
   });
 
   it("formats rates and our ref", () => {
