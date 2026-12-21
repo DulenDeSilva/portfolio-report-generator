@@ -23,7 +23,7 @@ import type {
   LetterProduct,
   LetterProductSection,
 } from "./types.js";
-import { DFCC_BANK_LABEL, DFCC_CURRENT_ORDINARY, MSPS_EMAIL } from "./types.js";
+import { DFCC_BANK_LABEL, DFCC_CURRENT_ORDINARY, DFCC_SAVINGS_ACCOUNT, MSPS_EMAIL } from "./types.js";
 
 export interface BuildLetterContext {
   asAtDate: string;
@@ -58,25 +58,33 @@ export function isDfccGroup(group: CounterpartyHoldings): boolean {
   return group.label === DFCC_BANK_LABEL || group.id === normalizePartyKey(DFCC_BANK_LABEL);
 }
 
+export function savingsBalanceForLetter(savingsAccounts: ItmsSavingsAccountBalance[]): number {
+  const matched = savingsAccounts.find(
+    (account) =>
+      account.accountNumber === DFCC_SAVINGS_ACCOUNT.accountNumber ||
+      account.accountType.toLowerCase() === DFCC_SAVINGS_ACCOUNT.accountType.toLowerCase(),
+  );
+  if (matched) return matched.balance;
+  return savingsAccounts
+    .filter((account) => account.accountNumber !== DFCC_CURRENT_ORDINARY.accountNumber)
+    .reduce((total, account) => total + account.balance, 0);
+}
+
 export function accountLetterLines(
   savingsAccounts: ItmsSavingsAccountBalance[],
   currentOrdinaryBalance: number,
 ): LetterProductSection["accounts"] {
-  const currentNumber = DFCC_CURRENT_ORDINARY.accountNumber;
-  const savings = savingsAccounts
-    .filter((account) => account.accountNumber !== currentNumber)
-    .map((account) => ({
-      accountType: account.accountType,
-      accountNumber: account.accountNumber,
-      amountDisplay: formatAccountAmount(account.balance),
-    }));
   return [
     {
       accountType: DFCC_CURRENT_ORDINARY.accountType,
-      accountNumber: currentNumber,
+      accountNumber: DFCC_CURRENT_ORDINARY.accountNumber,
       amountDisplay: formatAccountAmount(currentOrdinaryBalance),
     },
-    ...savings,
+    {
+      accountType: DFCC_SAVINGS_ACCOUNT.accountType,
+      accountNumber: DFCC_SAVINGS_ACCOUNT.accountNumber,
+      amountDisplay: formatAccountAmount(savingsBalanceForLetter(savingsAccounts)),
+    },
   ];
 }
 

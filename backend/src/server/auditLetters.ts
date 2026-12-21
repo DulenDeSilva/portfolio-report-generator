@@ -1,9 +1,5 @@
 import type { Express, Request, Response } from "express";
-import {
-  fetchSavingsAccountBalances,
-  ItmsClientError,
-  type ItmsSavingsAccountBalance,
-} from "../integrations/itmsClient.js";
+import { fetchSavingsAccountBalances, ItmsClientError } from "../integrations/itmsClient.js";
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { loadItmsReportSource } from "./itmsPortfolio.js";
 import {
@@ -13,6 +9,7 @@ import {
   isDfccGroup,
   listInstitutionsForLetters,
   resolveInstitutionGroup,
+  savingsBalanceForLetter,
 } from "../letters/buildLetter.js";
 import { yearFromIso } from "../letters/format.js";
 import { renderAuditLetterDocx } from "../letters/renderDocx.js";
@@ -22,6 +19,7 @@ import {
   DEFAULT_AUDITOR,
   DFCC_BANK_LABEL,
   DFCC_CURRENT_ORDINARY,
+  DFCC_SAVINGS_ACCOUNT,
   type LetterAddressee,
   type LetterAuditor,
   type LetterCounterpartySummary,
@@ -180,11 +178,13 @@ export function registerAuditLetterRoutes(app: Express): void {
       res.json({
         asAtDate,
         counterparties,
-        dfccAccounts: savingsAccounts.map((account: ItmsSavingsAccountBalance) => ({
-          accountType: account.accountType,
-          accountNumber: account.accountNumber,
-          amountDisplay: formatAccountAmount(account.balance),
-        })),
+        dfccAccounts: [
+          {
+            accountType: DFCC_SAVINGS_ACCOUNT.accountType,
+            accountNumber: DFCC_SAVINGS_ACCOUNT.accountNumber,
+            amountDisplay: formatAccountAmount(savingsBalanceForLetter(savingsAccounts)),
+          },
+        ],
         currentOrdinary: DFCC_CURRENT_ORDINARY,
         defaults: {
           auditor: DEFAULT_AUDITOR,

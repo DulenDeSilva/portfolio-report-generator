@@ -55,8 +55,8 @@ describe("audit letter formatting", () => {
       accountLetterLines(
         [
           {
-            accountType: "Vardhana Xtreme Saver",
-            accountNumber: "102081096535",
+            accountType: "DFCC Savings",
+            accountNumber: "",
             bankName: "DFCC Bank",
             balance: 1_274_357_833.52,
           },
@@ -92,8 +92,8 @@ describe("audit letter formatting", () => {
         group: emptyDfccGroup(),
         savingsAccounts: [
           {
-            accountType: "Vardhana Xtreme Saver",
-            accountNumber: "102081096535",
+            accountType: "DFCC Savings",
+            accountNumber: "",
             bankName: "DFCC Bank",
             balance: 1_274_357_833.52,
           },
@@ -107,6 +107,7 @@ describe("audit letter formatting", () => {
     expect(html).toContain("101045423272");
     expect(html).toContain("23,488,074.34");
     expect(html).toContain("Vardhana Xtreme Saver");
+    expect(html).toContain("102081096535");
     expect(html).toContain("1,274,357,833.52");
   });
 

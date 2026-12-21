@@ -75,6 +75,12 @@ export const DFCC_CURRENT_ORDINARY = {
   accountNumber: "101045423272",
 };
 
+/** DFCC savings account on the account letter. The balance comes from ITMS. */
+export const DFCC_SAVINGS_ACCOUNT = {
+  accountType: "Vardhana Xtreme Saver",
+  accountNumber: "102081096535",
+};
+
 export const DFCC_BANK_LABEL = "DFCC Bank";
 
 /** Fixed lines on the HNB-style debenture letter. */
