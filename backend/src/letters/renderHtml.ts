@@ -1,4 +1,5 @@
 import { formatAddresseeLines } from "./format.js";
+import { resolveLetterBodyFont } from "./letterFont.js";
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
 
@@ -95,6 +96,7 @@ function investmentTable(section: LetterProductSection): string {
 export function renderAuditLetterHtml(model: AuditLetterModel): string {
   const auditorLines = [model.auditor.name, ...model.auditor.addressLines].filter(Boolean);
   const tables = model.sections.map(investmentTable).join("");
+  const bodyFont = resolveLetterBodyFont(model.bodyFont);
   const hasDebentures = model.sections.some((section) => section.product === "debenture");
   const holderBlock = hasDebentures
     ? `<p><strong>Debenture Holder’s Name :-</strong> ${esc(DEBENTURE_HOLDER.name)}<br/>${esc(DEBENTURE_HOLDER.careOf)}<br/>
@@ -108,21 +110,23 @@ export function renderAuditLetterHtml(model: AuditLetterModel): string {
 <meta charset="utf-8"/>
 <style>
   body { font-family: "Times New Roman", Times, serif; color: #111; margin: 0; padding: 24px; max-width: 800px; }
-  .letterhead { border-bottom: 1px solid #ccc; padding-bottom: 12px; margin-bottom: 16px; text-align: center; }
+  .letterhead { border-bottom: 1px solid #ccc; padding-bottom: 12px; margin-bottom: 16px; text-align: center; font-family: "Times New Roman", Times, serif; }
   .letterhead h1 { font-family: "Old English Text MT", serif; font-weight: normal; font-size: 28px; margin: 0 0 4px; }
   .letterhead .sub { font-size: 13px; margin: 0 0 8px; }
   .addr-right { text-align: right; font-size: 12px; line-height: 1.35; white-space: pre-line; }
-  .meta { margin: 12px 0; font-size: 13px; }
+  .letter-content { font-family: ${bodyFont.css}; font-size: ${bodyFont.sizePt}pt; }
+  .letter-content p { margin: 8px 0; line-height: 1.45; }
+  .meta { margin: 12px 0; }
   .letter-meta .blank { height: 1.15em; }
   .urgent { font-weight: 700; letter-spacing: 0.04em; text-align: center; }
   .subject { font-weight: 700; margin: 16px 0 8px; text-decoration: underline; }
-  .body p { font-size: 13px; line-height: 1.45; margin: 8px 0; }
-  table.inv { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0 16px; }
+  .body p { line-height: 1.45; margin: 8px 0; }
+  table.inv { width: 100%; border-collapse: collapse; font-size: ${bodyFont.tableSizePt}pt; margin: 8px 0 16px; }
   table.inv th, table.inv td { border: 1px solid #333; padding: 4px 6px; text-align: left; }
   table.inv .num { text-align: right; }
   .slip { margin-top: 28px; padding-top: 16px; border-top: 1px dashed #666; }
   .sig { margin-top: 28px; }
-  h4 { margin: 12px 0 6px; font-size: 13px; }
+  h4 { margin: 12px 0 6px; }
 </style>
 </head>
 <body>
@@ -136,6 +140,7 @@ ${MSPS_LETTERHEAD.phones.map(esc).join("<br/>")}<br/>
 ${esc(MSPS_LETTERHEAD.website)}</div>
   </div>
 
+  <div class="letter-content">
   <div class="meta letter-meta">
     <div>${esc(model.letterDateLabel)}</div>
     <div class="blank"></div>
@@ -199,6 +204,7 @@ ${esc(MSPS_LETTERHEAD.website)}</div>
       <p>Position :</p>
       <p>Date :</p>
     </div>
+  </div>
   </div>
 </body>
 </html>`;

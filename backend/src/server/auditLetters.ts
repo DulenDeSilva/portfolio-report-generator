@@ -12,6 +12,7 @@ import {
   savingsBalanceForLetter,
 } from "../letters/buildLetter.js";
 import { yearFromIso } from "../letters/format.js";
+import { letterBodyFontFromBody } from "../letters/letterFont.js";
 import { renderAuditLetterDocx } from "../letters/renderDocx.js";
 import { renderAuditLetterHtml } from "../letters/renderHtml.js";
 import { renderAuditLetterPdf } from "../letters/renderPdf.js";
@@ -217,6 +218,7 @@ export function registerAuditLetterRoutes(app: Express): void {
       const auditor = parseAuditor(body.auditor);
       const products = parseProducts(body.products);
       const trustees = parseTrustees(body.trustees);
+      const bodyFont = letterBodyFontFromBody(body);
       const currentOrdinaryBalance = products.includes("account")
         ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
         : undefined;
@@ -242,6 +244,7 @@ export function registerAuditLetterRoutes(app: Express): void {
             trustees,
             savingsAccounts,
             currentOrdinaryBalance,
+            bodyFont,
           },
           product,
         );
@@ -295,6 +298,7 @@ export function registerAuditLetterRoutes(app: Express): void {
       const products = parseProducts(body.products);
       const formats = parseFormats(body.formats);
       const trustees = parseTrustees(body.trustees);
+      const bodyFont = letterBodyFontFromBody(body);
       const currentOrdinaryBalance = products.includes("account")
         ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
         : undefined;
@@ -322,6 +326,7 @@ export function registerAuditLetterRoutes(app: Express): void {
             trustees,
             savingsAccounts,
             currentOrdinaryBalance,
+            bodyFont,
           },
           product,
         );

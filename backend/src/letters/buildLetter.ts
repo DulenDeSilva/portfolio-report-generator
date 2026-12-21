@@ -36,6 +36,7 @@ export interface BuildLetterContext {
   trustees?: Record<string, string>;
   savingsAccounts?: ItmsSavingsAccountBalance[];
   currentOrdinaryBalance?: number;
+  bodyFont?: AuditLetterModel["bodyFont"];
 }
 
 type SectionProduct = "fd" | "repo" | "debenture" | "tbond" | "account";
@@ -179,6 +180,7 @@ export function buildAuditLetterModel(
     mspsEmail: MSPS_EMAIL,
     sections,
     product,
+    bodyFont: ctx.bodyFont,
   };
 }
 

@@ -56,6 +56,10 @@ export interface AuditLetterModel {
   sections: LetterProductSection[];
   /** Product this file represents (combined stacks multiple sections). */
   product: LetterProduct;
+  bodyFont?: {
+    style: "times" | "arial" | "calibri" | "cambria" | "georgia" | "courier";
+    sizePt: 9 | 10 | 11 | 12 | 13 | 14;
+  };
 }
 
 export interface LetterCounterpartySummary {

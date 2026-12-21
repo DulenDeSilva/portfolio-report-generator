@@ -3,6 +3,7 @@ import { buildMasterFromItmsHoldings } from "../src/integrations/itmsToMaster.js
 import { accountLetterLines, buildOurRef, emptyDfccGroup } from "../src/letters/buildLetter.js";
 import { renderAuditLetterHtml } from "../src/letters/renderHtml.js";
 import { buildAuditLetterModel } from "../src/letters/buildLetter.js";
+import { letterBodyFontFromBody } from "../src/letters/letterFont.js";
 import {
   formatAccountAmount,
   formatAddresseeLines,
@@ -109,6 +110,51 @@ describe("audit letter formatting", () => {
     expect(html).toContain("Vardhana Xtreme Saver");
     expect(html).toContain("102081096535");
     expect(html).toContain("1,274,357,833.52");
+  });
+
+  it("uses the chosen letter body font and size", () => {
+    expect(letterBodyFontFromBody({ fontStyle: "arial", fontSize: "12" })).toEqual({
+      style: "arial",
+      sizePt: 12,
+    });
+    expect(letterBodyFontFromBody({ fontStyle: "Cambria", fontSize: "11" })).toEqual({
+      style: "cambria",
+      sizePt: 11,
+    });
+    expect(letterBodyFontFromBody({})).toEqual({ style: "times", sizePt: 10 });
+
+    const model = buildAuditLetterModel(
+      {
+        asAtDate: "2025-12-31",
+        letterDate: "2026-01-13",
+        ourRefSeq: "23",
+        addressee: {
+          contactName: "Mr. Sanjeewa Subasinghe",
+          contactTitle: "Branch Manager",
+          organization: "DFCC Bank PLC",
+          addressLines: ["Colombo 02"],
+          salutation: "Sir",
+        },
+        auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+        group: emptyDfccGroup(),
+        savingsAccounts: [
+          {
+            accountType: "DFCC Savings",
+            accountNumber: "",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        currentOrdinaryBalance: 23_488_074.34,
+        bodyFont: { style: "georgia", sizePt: 12 },
+      },
+      "account",
+    );
+    const html = renderAuditLetterHtml(model!);
+    expect(html).toContain('font-family: Georgia, \'Times New Roman\', serif');
+    expect(html).toContain("font-size: 12pt");
+    expect(html).toContain("font-size: 10pt");
+    expect(html).toContain("Old English Text MT");
   });
 
   it("formats rates and our ref", () => {
