@@ -114,10 +114,19 @@ export interface ItmsPortfolioHoldings {
 export interface ItmsSavingsAccountRow {
   id: number;
   account_name?: string | null;
+  bank_name?: string | null;
+  account_number?: string | null;
   currency?: string | null;
   opening_balance?: number | string | null;
   current_balance?: number | string | null;
   created_at?: string | Date | null;
+}
+
+export interface ItmsSavingsAccountBalance {
+  accountType: string;
+  accountNumber: string;
+  bankName: string;
+  balance: number;
 }
 
 export interface ItmsSavingsEntryRow {
@@ -674,6 +683,40 @@ export async function fetchSavingsBalance(
     }),
   );
   return balances.reduce((total, b) => total + b, 0);
+}
+
+/** LKR savings accounts with the balance on the as-at date, for the DFCC account letter. */
+export async function fetchSavingsAccountBalances(
+  asAtDate: string,
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<ItmsSavingsAccountBalance[]> {
+  requireAsAt(asAtDate);
+  const token = await resolveItmsToken(accessToken, config);
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const accounts = unwrapDataArray<ItmsSavingsAccountRow>(
+    await readJson<unknown>(await fetch(`${config.baseUrl}/savings-accounts`, { headers })),
+  );
+
+  const included = accounts.filter((account) => {
+    const currency = String(account.currency ?? REPORT_CURRENCY).trim().toUpperCase();
+    return currency === REPORT_CURRENCY;
+  });
+
+  return Promise.all(
+    included.map(async (account) => {
+      const body = await readJson<{ entries?: ItmsSavingsEntryRow[] }>(
+        await fetch(`${config.baseUrl}/savings-accounts/${account.id}/entries`, { headers }),
+      );
+      return {
+        accountType: String(account.account_name ?? "").trim() || "Savings",
+        accountNumber: String(account.account_number ?? "").trim(),
+        bankName: String(account.bank_name ?? "").trim(),
+        balance: savingsBalanceAsAt(account, Array.isArray(body.entries) ? body.entries : [], asAtDate),
+      };
+    }),
+  );
 }
 
 /** Loans to members outstanding on the as-at date, from the ITMS member loan register. */

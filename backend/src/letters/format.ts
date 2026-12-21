@@ -45,6 +45,12 @@ export function formatLetterAmount(value: number): string {
   return `${sign}${wholeFmt}/${String(cents).padStart(2, "0")}`;
 }
 
+/** Account-letter amount, e.g. 23,488,074.34. */
+export function formatAccountAmount(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 /** Whole-number count, e.g. 2,543,000. */
 export function formatLetterQuantity(value: number): string {
   if (!Number.isFinite(value)) return "";
@@ -67,4 +73,35 @@ export function normalizePartyKey(label: string): string {
 export function yearFromIso(iso: string): string {
   const m = /^(\d{4})/.exec(iso.trim());
   return m?.[1] ?? String(new Date().getFullYear());
+}
+
+function stripTrailingPunctuation(line: string): string {
+  return line.trim().replace(/[.,]+$/, "").trim();
+}
+
+/**
+ * Recipient block in the sample-letter form:
+ * name, then each following line ending in a comma, and the last line ending in a period.
+ */
+export function formatAddresseeLines(addressee: {
+  contactName: string;
+  contactTitle: string;
+  organization: string;
+  addressLines: string[];
+}): string[] {
+  const lines = [
+    addressee.contactName,
+    addressee.contactTitle,
+    addressee.organization,
+    ...addressee.addressLines,
+  ]
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return lines.map((line, index) => {
+    if (index === 0) return stripTrailingPunctuation(line) || line;
+    const bare = stripTrailingPunctuation(line);
+    if (!bare) return line;
+    return index === lines.length - 1 ? `${bare}.` : `${bare},`;
+  });
 }

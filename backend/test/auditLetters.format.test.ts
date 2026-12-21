@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildMasterFromItmsHoldings } from "../src/integrations/itmsToMaster.js";
-import { buildOurRef } from "../src/letters/buildLetter.js";
+import { accountLetterLines, buildOurRef, emptyDfccGroup } from "../src/letters/buildLetter.js";
+import { renderAuditLetterHtml } from "../src/letters/renderHtml.js";
+import { buildAuditLetterModel } from "../src/letters/buildLetter.js";
+import { letterBodyFontFromBody } from "../src/letters/letterFont.js";
 import {
+  formatAccountAmount,
+  formatAddresseeLines,
   formatLetterAmount,
   formatLetterDateLabel,
   formatLetterRate,
@@ -17,6 +22,139 @@ describe("audit letter formatting", () => {
   it("formats amounts like the sample letters", () => {
     expect(formatLetterAmount(601_251_781)).toBe("601,251,781/-");
     expect(formatLetterAmount(1_027_097_867.34)).toBe("1,027,097,867/34");
+  });
+
+  it("formats the recipient address like the sample letter", () => {
+    expect(
+      formatAddresseeLines({
+        contactName: "Ms. Brenda Makeetharan",
+        contactTitle: "Manager",
+        organization: "Bank of Ceylon",
+        addressLines: ["Supra Grade Branch", "Union Place", "Colombo 02"],
+      }),
+    ).toEqual([
+      "Ms. Brenda Makeetharan",
+      "Manager,",
+      "Bank of Ceylon,",
+      "Supra Grade Branch,",
+      "Union Place,",
+      "Colombo 02.",
+    ]);
+    expect(
+      formatAddresseeLines({
+        contactName: "Ravin",
+        contactTitle: "Manager,",
+        organization: "Bank of Ceylon,",
+        addressLines: ["Colombo 02."],
+      }),
+    ).toEqual(["Ravin", "Manager,", "Bank of Ceylon,", "Colombo 02."]);
+  });
+
+  it("puts Current - Ordinary and the ITMS savings accounts on the DFCC account letter", () => {
+    expect(formatAccountAmount(23_488_074.34)).toBe("23,488,074.34");
+    expect(
+      accountLetterLines(
+        [
+          {
+            accountType: "DFCC Savings",
+            accountNumber: "",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        23_488_074.34,
+      ),
+    ).toEqual([
+      {
+        accountType: "Current - Ordinary",
+        accountNumber: "101045423272",
+        amountDisplay: "23,488,074.34",
+      },
+      {
+        accountType: "Vardhana Xtreme Saver",
+        accountNumber: "102081096535",
+        amountDisplay: "1,274,357,833.52",
+      },
+    ]);
+
+    const model = buildAuditLetterModel(
+      {
+        asAtDate: "2025-12-31",
+        letterDate: "2026-01-13",
+        ourRefSeq: "23",
+        addressee: {
+          contactName: "Mr. Sanjeewa Subasinghe",
+          contactTitle: "Branch Manager",
+          organization: "DFCC Bank PLC",
+          addressLines: ["Colombo 02"],
+          salutation: "Sir",
+        },
+        auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+        group: emptyDfccGroup(),
+        savingsAccounts: [
+          {
+            accountType: "DFCC Savings",
+            accountNumber: "",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        currentOrdinaryBalance: 23_488_074.34,
+      },
+      "account",
+    );
+    const html = renderAuditLetterHtml(model!);
+    expect(html).toContain("Current - Ordinary");
+    expect(html).toContain("101045423272");
+    expect(html).toContain("23,488,074.34");
+    expect(html).toContain("Vardhana Xtreme Saver");
+    expect(html).toContain("102081096535");
+    expect(html).toContain("1,274,357,833.52");
+  });
+
+  it("uses the chosen letter body font and size", () => {
+    expect(letterBodyFontFromBody({ fontStyle: "arial", fontSize: "12" })).toEqual({
+      style: "arial",
+      sizePt: 12,
+    });
+    expect(letterBodyFontFromBody({ fontStyle: "Cambria", fontSize: "11" })).toEqual({
+      style: "cambria",
+      sizePt: 11,
+    });
+    expect(letterBodyFontFromBody({})).toEqual({ style: "times", sizePt: 10 });
+
+    const model = buildAuditLetterModel(
+      {
+        asAtDate: "2025-12-31",
+        letterDate: "2026-01-13",
+        ourRefSeq: "23",
+        addressee: {
+          contactName: "Mr. Sanjeewa Subasinghe",
+          contactTitle: "Branch Manager",
+          organization: "DFCC Bank PLC",
+          addressLines: ["Colombo 02"],
+          salutation: "Sir",
+        },
+        auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+        group: emptyDfccGroup(),
+        savingsAccounts: [
+          {
+            accountType: "DFCC Savings",
+            accountNumber: "",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        currentOrdinaryBalance: 23_488_074.34,
+        bodyFont: { style: "georgia", sizePt: 12 },
+      },
+      "account",
+    );
+    const html = renderAuditLetterHtml(model!);
+    expect(html).toContain('font-family: Georgia, \'Times New Roman\', serif');
+    expect(html).toContain("font-size: 12pt");
+    expect(html).toContain("font-size: 10pt");
+    expect(html).toContain("Old English Text MT");
   });
 
   it("formats rates and our ref", () => {

@@ -1,4 +1,4 @@
-export type LetterProduct = "fd" | "repo" | "debenture" | "tbond" | "combined";
+export type LetterProduct = "fd" | "repo" | "debenture" | "tbond" | "account" | "combined";
 
 export interface LetterAddressee {
   contactName: string;
@@ -31,12 +31,19 @@ export interface DebentureIssueBlock {
   trustee: string;
 }
 
+export interface LetterAccountLine {
+  accountType: string;
+  accountNumber: string;
+  amountDisplay: string;
+}
+
 export interface LetterProductSection {
-  product: "fd" | "repo" | "debenture" | "tbond";
+  product: "fd" | "repo" | "debenture" | "tbond" | "account";
   title: string;
   lines: LetterInvestmentLine[];
   issues?: DebentureIssueBlock[];
   faceValueDisplay?: string;
+  accounts?: LetterAccountLine[];
 }
 
 export interface AuditLetterModel {
@@ -49,6 +56,10 @@ export interface AuditLetterModel {
   sections: LetterProductSection[];
   /** Product this file represents (combined stacks multiple sections). */
   product: LetterProduct;
+  bodyFont?: {
+    style: "times" | "arial" | "calibri" | "cambria" | "georgia" | "courier";
+    sizePt: 9 | 10 | 11 | 12 | 13 | 14;
+  };
 }
 
 export interface LetterCounterpartySummary {
@@ -58,8 +69,23 @@ export interface LetterCounterpartySummary {
   repoCount: number;
   debentureCount: number;
   tbondCount: number;
+  hasAccounts: boolean;
   debentureIssues: Array<Pick<DebentureIssueBlock, "id" | "title" | "quantityDisplay" | "rateDisplay">>;
 }
+
+/** DFCC current account confirmed on the account letter. Balance is entered when the letter is generated. */
+export const DFCC_CURRENT_ORDINARY = {
+  accountType: "Current - Ordinary",
+  accountNumber: "101045423272",
+};
+
+/** DFCC savings account on the account letter. The balance comes from ITMS. */
+export const DFCC_SAVINGS_ACCOUNT = {
+  accountType: "Vardhana Xtreme Saver",
+  accountNumber: "102081096535",
+};
+
+export const DFCC_BANK_LABEL = "DFCC Bank";
 
 /** Fixed lines on the HNB-style debenture letter. */
 export const DEBENTURE_HOLDER = {
