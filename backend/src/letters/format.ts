@@ -45,6 +45,12 @@ export function formatLetterAmount(value: number): string {
   return `${sign}${wholeFmt}/${String(cents).padStart(2, "0")}`;
 }
 
+/** Account-letter amount, e.g. 23,488,074.34. */
+export function formatAccountAmount(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 /** Whole-number count, e.g. 2,543,000. */
 export function formatLetterQuantity(value: number): string {
   if (!Number.isFinite(value)) return "";

@@ -35,6 +35,14 @@ function writeAddressee(doc: PDFKit.PDFDocument, model: AuditLetterModel): void 
 
 function writeInvestmentTable(doc: PDFKit.PDFDocument, section: LetterProductSection): void {
   doc.moveDown(0.4);
+  if (section.product === "account") {
+    doc.font("Times-Bold").fontSize(9).text("Account Type          Account Number          Amount (Rs.)");
+    doc.font("Times-Roman").fontSize(9);
+    for (const account of section.accounts ?? []) {
+      doc.text(`${account.accountType}          ${account.accountNumber}          ${account.amountDisplay}`);
+    }
+    return;
+  }
   if (section.product === "debenture") {
     doc.font("Times-Bold").fontSize(10).text(section.title);
     for (const issue of section.issues ?? []) {

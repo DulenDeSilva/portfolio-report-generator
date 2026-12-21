@@ -1,4 +1,4 @@
-export type LetterProduct = "fd" | "repo" | "debenture" | "tbond" | "combined";
+export type LetterProduct = "fd" | "repo" | "debenture" | "tbond" | "account" | "combined";
 
 export interface LetterAddressee {
   contactName: string;
@@ -31,12 +31,19 @@ export interface DebentureIssueBlock {
   trustee: string;
 }
 
+export interface LetterAccountLine {
+  accountType: string;
+  accountNumber: string;
+  amountDisplay: string;
+}
+
 export interface LetterProductSection {
-  product: "fd" | "repo" | "debenture" | "tbond";
+  product: "fd" | "repo" | "debenture" | "tbond" | "account";
   title: string;
   lines: LetterInvestmentLine[];
   issues?: DebentureIssueBlock[];
   faceValueDisplay?: string;
+  accounts?: LetterAccountLine[];
 }
 
 export interface AuditLetterModel {
@@ -58,8 +65,17 @@ export interface LetterCounterpartySummary {
   repoCount: number;
   debentureCount: number;
   tbondCount: number;
+  hasAccounts: boolean;
   debentureIssues: Array<Pick<DebentureIssueBlock, "id" | "title" | "quantityDisplay" | "rateDisplay">>;
 }
+
+/** DFCC current account confirmed on the account letter. Balance is entered when the letter is generated. */
+export const DFCC_CURRENT_ORDINARY = {
+  accountType: "Current - Ordinary",
+  accountNumber: "101045423272",
+};
+
+export const DFCC_BANK_LABEL = "DFCC Bank";
 
 /** Fixed lines on the HNB-style debenture letter. */
 export const DEBENTURE_HOLDER = {

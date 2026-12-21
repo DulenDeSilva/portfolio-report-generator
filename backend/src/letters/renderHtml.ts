@@ -33,7 +33,32 @@ function treasuryBondLine(section: LetterProductSection): string {
   return `<p><strong>Treasury Bonds (Face Value)</strong> = Rs. ${esc(section.faceValueDisplay ?? "")}</p>`;
 }
 
+function accountTable(section: LetterProductSection): string {
+  const rows = (section.accounts ?? [])
+    .map(
+      (account) => `
+      <tr>
+        <td>${esc(account.accountType)}</td>
+        <td>${esc(account.accountNumber)}</td>
+        <td class="num">${esc(account.amountDisplay)}</td>
+      </tr>`,
+    )
+    .join("");
+  return `
+    <table class="inv">
+      <thead>
+        <tr>
+          <th>Account Type</th>
+          <th>Account Number</th>
+          <th>Amount (Rs.)</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
 function investmentTable(section: LetterProductSection): string {
+  if (section.product === "account") return accountTable(section);
   if (section.product === "debenture") return debentureBlocks(section);
   if (section.product === "tbond") return treasuryBondLine(section);
   const refHeader = section.product === "repo" ? "Ref No." : "Account No.";

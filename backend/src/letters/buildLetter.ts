@@ -1,6 +1,12 @@
 import type { MasterPortfolio } from "../core/types.js";
-import type { ItmsPortfolioHoldings } from "../integrations/itmsClient.js";
-import { formatLetterAmount, formatLetterDateLabel, yearFromIso } from "./format.js";
+import type { ItmsPortfolioHoldings, ItmsSavingsAccountBalance } from "../integrations/itmsClient.js";
+import {
+  formatAccountAmount,
+  formatLetterAmount,
+  formatLetterDateLabel,
+  normalizePartyKey,
+  yearFromIso,
+} from "./format.js";
 import {
   findInstitutionGroup,
   groupLetterInstitutions,
@@ -17,7 +23,7 @@ import type {
   LetterProduct,
   LetterProductSection,
 } from "./types.js";
-import { MSPS_EMAIL } from "./types.js";
+import { DFCC_BANK_LABEL, DFCC_CURRENT_ORDINARY, MSPS_EMAIL } from "./types.js";
 
 export interface BuildLetterContext {
   asAtDate: string;
@@ -28,9 +34,51 @@ export interface BuildLetterContext {
   auditor: LetterAuditor;
   group: CounterpartyHoldings;
   trustees?: Record<string, string>;
+  savingsAccounts?: ItmsSavingsAccountBalance[];
+  currentOrdinaryBalance?: number;
 }
 
-type SectionProduct = "fd" | "repo" | "debenture" | "tbond";
+type SectionProduct = "fd" | "repo" | "debenture" | "tbond" | "account";
+
+export function emptyDfccGroup(): CounterpartyHoldings {
+  return {
+    id: normalizePartyKey(DFCC_BANK_LABEL),
+    label: DFCC_BANK_LABEL,
+    fds: [],
+    repos: [],
+    debentures: [],
+    tbonds: [],
+    repoRefs: new Map(),
+    debentureIssues: [],
+    tbondFaceValue: 0,
+  };
+}
+
+export function isDfccGroup(group: CounterpartyHoldings): boolean {
+  return group.label === DFCC_BANK_LABEL || group.id === normalizePartyKey(DFCC_BANK_LABEL);
+}
+
+export function accountLetterLines(
+  savingsAccounts: ItmsSavingsAccountBalance[],
+  currentOrdinaryBalance: number,
+): LetterProductSection["accounts"] {
+  const currentNumber = DFCC_CURRENT_ORDINARY.accountNumber;
+  const savings = savingsAccounts
+    .filter((account) => account.accountNumber !== currentNumber)
+    .map((account) => ({
+      accountType: account.accountType,
+      accountNumber: account.accountNumber,
+      amountDisplay: formatAccountAmount(account.balance),
+    }));
+  return [
+    {
+      accountType: DFCC_CURRENT_ORDINARY.accountType,
+      accountNumber: currentNumber,
+      amountDisplay: formatAccountAmount(currentOrdinaryBalance),
+    },
+    ...savings,
+  ];
+}
 
 function buildSections(
   group: CounterpartyHoldings,
@@ -86,17 +134,31 @@ export function buildAuditLetterModel(
   ctx: BuildLetterContext,
   product: LetterProduct,
 ): AuditLetterModel | null {
-  const wanted: SectionProduct[] =
-    product === "combined"
-      ? ["fd", "repo", "debenture", "tbond"]
-      : product === "fd"
-        ? ["fd"]
-        : product === "repo"
-          ? ["repo"]
-          : product === "debenture"
-            ? ["debenture"]
-            : ["tbond"];
-  const sections = buildSections(ctx.group, wanted, ctx.trustees ?? {});
+  const sections =
+    product === "account"
+      ? isDfccGroup(ctx.group) && ctx.currentOrdinaryBalance != null
+        ? [
+            {
+              product: "account" as const,
+              title: "",
+              lines: [],
+              accounts: accountLetterLines(ctx.savingsAccounts ?? [], ctx.currentOrdinaryBalance),
+            },
+          ]
+        : []
+      : buildSections(
+          ctx.group,
+          product === "combined"
+            ? ["fd", "repo", "debenture", "tbond"]
+            : product === "fd"
+              ? ["fd"]
+              : product === "repo"
+                ? ["repo"]
+                : product === "debenture"
+                  ? ["debenture"]
+                  : ["tbond"],
+          ctx.trustees ?? {},
+        );
   if (sections.length === 0) return null;
 
   const year = ctx.ourRefYear?.trim() || yearFromIso(ctx.letterDate);

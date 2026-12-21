@@ -79,7 +79,36 @@ function debentureParagraphs(section: LetterProductSection): Array<Paragraph | T
   return blocks;
 }
 
+function accountTable(section: LetterProductSection): Array<Paragraph | Table> {
+  const widths = [3600, 2800, 2800];
+  const header = new TableRow({
+    children: [
+      cell("Account Type", widths[0]!, true),
+      cell("Account Number", widths[1]!, true),
+      cell("Amount (Rs.)", widths[2]!, true),
+    ],
+  });
+  const rows = (section.accounts ?? []).map(
+    (account) =>
+      new TableRow({
+        children: [
+          cell(account.accountType, widths[0]!),
+          cell(account.accountNumber, widths[1]!),
+          cell(account.amountDisplay, widths[2]!),
+        ],
+      }),
+  );
+  return [
+    new Table({
+      width: { size: 9200, type: WidthType.DXA },
+      rows: [header, ...rows],
+    }),
+    ...blank(1),
+  ];
+}
+
 function investmentTable(section: LetterProductSection): Array<Paragraph | Table> {
+  if (section.product === "account") return accountTable(section);
   if (section.product === "debenture") return debentureParagraphs(section);
   if (section.product === "tbond") {
     return [p(`Treasury Bonds (Face Value) = Rs. ${section.faceValueDisplay ?? ""}`, { bold: true })];

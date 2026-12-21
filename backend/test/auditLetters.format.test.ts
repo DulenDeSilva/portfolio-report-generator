@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildMasterFromItmsHoldings } from "../src/integrations/itmsToMaster.js";
-import { buildOurRef } from "../src/letters/buildLetter.js";
+import { accountLetterLines, buildOurRef, emptyDfccGroup } from "../src/letters/buildLetter.js";
+import { renderAuditLetterHtml } from "../src/letters/renderHtml.js";
+import { buildAuditLetterModel } from "../src/letters/buildLetter.js";
 import {
+  formatAccountAmount,
   formatAddresseeLines,
   formatLetterAmount,
   formatLetterDateLabel,
@@ -44,6 +47,67 @@ describe("audit letter formatting", () => {
         addressLines: ["Colombo 02."],
       }),
     ).toEqual(["Ravin", "Manager,", "Bank of Ceylon,", "Colombo 02."]);
+  });
+
+  it("puts Current - Ordinary and the ITMS savings accounts on the DFCC account letter", () => {
+    expect(formatAccountAmount(23_488_074.34)).toBe("23,488,074.34");
+    expect(
+      accountLetterLines(
+        [
+          {
+            accountType: "Vardhana Xtreme Saver",
+            accountNumber: "102081096535",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        23_488_074.34,
+      ),
+    ).toEqual([
+      {
+        accountType: "Current - Ordinary",
+        accountNumber: "101045423272",
+        amountDisplay: "23,488,074.34",
+      },
+      {
+        accountType: "Vardhana Xtreme Saver",
+        accountNumber: "102081096535",
+        amountDisplay: "1,274,357,833.52",
+      },
+    ]);
+
+    const model = buildAuditLetterModel(
+      {
+        asAtDate: "2025-12-31",
+        letterDate: "2026-01-13",
+        ourRefSeq: "23",
+        addressee: {
+          contactName: "Mr. Sanjeewa Subasinghe",
+          contactTitle: "Branch Manager",
+          organization: "DFCC Bank PLC",
+          addressLines: ["Colombo 02"],
+          salutation: "Sir",
+        },
+        auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+        group: emptyDfccGroup(),
+        savingsAccounts: [
+          {
+            accountType: "Vardhana Xtreme Saver",
+            accountNumber: "102081096535",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        currentOrdinaryBalance: 23_488_074.34,
+      },
+      "account",
+    );
+    const html = renderAuditLetterHtml(model!);
+    expect(html).toContain("Current - Ordinary");
+    expect(html).toContain("101045423272");
+    expect(html).toContain("23,488,074.34");
+    expect(html).toContain("Vardhana Xtreme Saver");
+    expect(html).toContain("1,274,357,833.52");
   });
 
   it("formats rates and our ref", () => {

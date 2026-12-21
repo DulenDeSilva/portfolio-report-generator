@@ -159,6 +159,7 @@ export function summarizeInstitutions(groups: CounterpartyHoldings[]): LetterCou
       repoCount: g.repos.length,
       debentureCount: g.debentures.length,
       tbondCount: g.tbonds.length,
+      hasAccounts: g.label === "DFCC Bank",
       debentureIssues: g.debentureIssues.map(({ id, title, quantityDisplay, rateDisplay }) => ({
         id,
         title,

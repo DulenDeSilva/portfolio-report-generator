@@ -1,9 +1,16 @@
 import type { Express, Request, Response } from "express";
-import { ItmsClientError } from "../integrations/itmsClient.js";
+import {
+  fetchSavingsAccountBalances,
+  ItmsClientError,
+  type ItmsSavingsAccountBalance,
+} from "../integrations/itmsClient.js";
+import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { loadItmsReportSource } from "./itmsPortfolio.js";
 import {
   availableProductsForGroup,
   buildAuditLetterModel,
+  emptyDfccGroup,
+  isDfccGroup,
   listInstitutionsForLetters,
   resolveInstitutionGroup,
 } from "../letters/buildLetter.js";
@@ -13,10 +20,14 @@ import { renderAuditLetterHtml } from "../letters/renderHtml.js";
 import { renderAuditLetterPdf } from "../letters/renderPdf.js";
 import {
   DEFAULT_AUDITOR,
+  DFCC_BANK_LABEL,
+  DFCC_CURRENT_ORDINARY,
   type LetterAddressee,
   type LetterAuditor,
+  type LetterCounterpartySummary,
   type LetterProduct,
 } from "../letters/types.js";
+import { formatAccountAmount, normalizePartyKey } from "../letters/format.js";
 
 function errorMessage(err: unknown): string {
   if (err instanceof ItmsClientError) return err.message;
@@ -77,10 +88,12 @@ function parseAuditor(raw: unknown): LetterAuditor {
 
 function parseProducts(raw: unknown): LetterProduct[] {
   const list = Array.isArray(raw) ? raw.map((p) => String(p)) : [];
-  const allowed = new Set(["fd", "repo", "debenture", "tbond", "combined"]);
+  const allowed = new Set(["fd", "repo", "debenture", "tbond", "account", "combined"]);
   const products = list.filter((p): p is LetterProduct => allowed.has(p));
   if (products.length === 0) {
-    throw new ItmsClientError('Select at least one product: "fd", "repo", "debenture", "tbond", and/or "combined".');
+    throw new ItmsClientError(
+      'Select at least one product: "fd", "repo", "debenture", "tbond", "account", and/or "combined".',
+    );
   }
   return products;
 }
@@ -107,18 +120,72 @@ function safeFilePart(value: string): string {
 async function loadLetterSource(req: Request) {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const asAtDate = parseAsAtDate(body);
-  const { holdings, master } = await loadItmsReportSource(asAtDate, extractItmsToken(req));
-  return { asAtDate, holdings, master };
+  const token = extractItmsToken(req);
+  const [{ holdings, master }, savingsAccounts] = await Promise.all([
+    loadItmsReportSource(asAtDate, token),
+    fetchSavingsAccountBalances(asAtDate, loadItmsConfig(), token),
+  ]);
+  return { asAtDate, holdings, master, savingsAccounts };
+}
+
+function withDfccAccounts(counterparties: LetterCounterpartySummary[]): LetterCounterpartySummary[] {
+  if (counterparties.some((row) => row.label === DFCC_BANK_LABEL)) {
+    return counterparties.map((row) =>
+      row.label === DFCC_BANK_LABEL ? { ...row, hasAccounts: true } : row,
+    );
+  }
+  return [
+    ...counterparties,
+    {
+      id: normalizePartyKey(DFCC_BANK_LABEL),
+      label: DFCC_BANK_LABEL,
+      fdCount: 0,
+      repoCount: 0,
+      debentureCount: 0,
+      tbondCount: 0,
+      hasAccounts: true,
+      debentureIssues: [],
+    },
+  ].sort((a, b) => a.label.localeCompare(b.label, "en"));
+}
+
+function parseCurrentOrdinaryBalance(raw: unknown): number {
+  const text = String(raw ?? "").trim().replace(/,/g, "");
+  if (!text) {
+    throw new ItmsClientError("Enter the Current - Ordinary account balance.");
+  }
+  const balance = Number(text);
+  if (!Number.isFinite(balance) || balance < 0) {
+    throw new ItmsClientError("Current - Ordinary balance must be a number.");
+  }
+  return balance;
+}
+
+function letterGroup(
+  master: Parameters<typeof resolveInstitutionGroup>[0],
+  holdings: Parameters<typeof resolveInstitutionGroup>[1],
+  counterpartyId: string,
+) {
+  const group = resolveInstitutionGroup(master, holdings, counterpartyId);
+  if (group) return group;
+  if (normalizePartyKey(counterpartyId) === normalizePartyKey(DFCC_BANK_LABEL)) return emptyDfccGroup();
+  return undefined;
 }
 
 export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/counterparties", async (req: Request, res: Response) => {
     try {
-      const { asAtDate, holdings, master } = await loadLetterSource(req);
-      const counterparties = listInstitutionsForLetters(master, holdings);
+      const { asAtDate, holdings, master, savingsAccounts } = await loadLetterSource(req);
+      const counterparties = withDfccAccounts(listInstitutionsForLetters(master, holdings));
       res.json({
         asAtDate,
         counterparties,
+        dfccAccounts: savingsAccounts.map((account: ItmsSavingsAccountBalance) => ({
+          accountType: account.accountType,
+          accountNumber: account.accountNumber,
+          amountDisplay: formatAccountAmount(account.balance),
+        })),
+        currentOrdinary: DFCC_CURRENT_ORDINARY,
         defaults: {
           auditor: DEFAULT_AUDITOR,
           letterDate: asAtDate,
@@ -134,11 +201,11 @@ export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/preview", async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const { asAtDate, holdings, master } = await loadLetterSource(req);
+      const { asAtDate, holdings, master, savingsAccounts } = await loadLetterSource(req);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
       if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
 
-      const group = resolveInstitutionGroup(master, holdings, counterpartyId);
+      const group = letterGroup(master, holdings, counterpartyId);
       if (!group) throw new ItmsClientError("No holdings found for the selected institution.");
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;
@@ -150,10 +217,16 @@ export function registerAuditLetterRoutes(app: Express): void {
       const auditor = parseAuditor(body.auditor);
       const products = parseProducts(body.products);
       const trustees = parseTrustees(body.trustees);
+      const currentOrdinaryBalance = products.includes("account")
+        ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
+        : undefined;
+      if (products.includes("account") && !isDfccGroup(group)) {
+        throw new ItmsClientError("The account letter is generated for DFCC Bank.");
+      }
 
       const previews = [];
       for (const product of products) {
-        if (product !== "combined") {
+        if (product !== "combined" && product !== "account") {
           const available = availableProductsForGroup(group);
           if (!available.includes(product)) continue;
         }
@@ -167,6 +240,8 @@ export function registerAuditLetterRoutes(app: Express): void {
             auditor,
             group,
             trustees,
+            savingsAccounts,
+            currentOrdinaryBalance,
           },
           product,
         );
@@ -188,7 +263,10 @@ export function registerAuditLetterRoutes(app: Express): void {
         asAtDate,
         letterDate,
         counterparty: { id: group.id, label: group.label },
-        availableProducts: availableProductsForGroup(group),
+        availableProducts: [
+          ...availableProductsForGroup(group),
+          ...(isDfccGroup(group) ? (["account"] as const) : []),
+        ],
         previews,
       });
     } catch (err) {
@@ -200,11 +278,11 @@ export function registerAuditLetterRoutes(app: Express): void {
   app.post("/api/letters/audit/itms/generate", async (req: Request, res: Response) => {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
-      const { asAtDate, holdings, master } = await loadLetterSource(req);
+      const { asAtDate, holdings, master, savingsAccounts } = await loadLetterSource(req);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
       if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
 
-      const group = resolveInstitutionGroup(master, holdings, counterpartyId);
+      const group = letterGroup(master, holdings, counterpartyId);
       if (!group) throw new ItmsClientError("No holdings found for the selected institution.");
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;
@@ -217,12 +295,18 @@ export function registerAuditLetterRoutes(app: Express): void {
       const products = parseProducts(body.products);
       const formats = parseFormats(body.formats);
       const trustees = parseTrustees(body.trustees);
+      const currentOrdinaryBalance = products.includes("account")
+        ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
+        : undefined;
+      if (products.includes("account") && !isDfccGroup(group)) {
+        throw new ItmsClientError("The account letter is generated for DFCC Bank.");
+      }
 
       const files: { product: LetterProduct; format: "docx" | "pdf"; filename: string; contentBase64: string }[] =
         [];
 
       for (const product of products) {
-        if (product !== "combined") {
+        if (product !== "combined" && product !== "account") {
           const available = availableProductsForGroup(group);
           if (!available.includes(product)) continue;
         }
@@ -236,6 +320,8 @@ export function registerAuditLetterRoutes(app: Express): void {
             auditor,
             group,
             trustees,
+            savingsAccounts,
+            currentOrdinaryBalance,
           },
           product,
         );
