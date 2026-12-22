@@ -5,8 +5,10 @@ import { loadItmsReportSource } from "./itmsPortfolio.js";
 import {
   availableProductsForGroup,
   buildAuditLetterModel,
+  buildCdsLetterModel,
   emptyDfccGroup,
   isDfccGroup,
+  listCdsDebentureRows,
   listInstitutionsForLetters,
   resolveInstitutionGroup,
   savingsBalanceForLetter,
@@ -87,11 +89,11 @@ function parseAuditor(raw: unknown): LetterAuditor {
 
 function parseProducts(raw: unknown): LetterProduct[] {
   const list = Array.isArray(raw) ? raw.map((p) => String(p)) : [];
-  const allowed = new Set(["fd", "repo", "debenture", "tbond", "account", "combined"]);
+  const allowed = new Set(["fd", "repo", "debenture", "tbond", "account", "combined", "cds"]);
   const products = list.filter((p): p is LetterProduct => allowed.has(p));
   if (products.length === 0) {
     throw new ItmsClientError(
-      'Select at least one product: "fd", "repo", "debenture", "tbond", "account", and/or "combined".',
+      'Select at least one product: "fd", "repo", "debenture", "tbond", "account", "combined", and/or "cds".',
     );
   }
   return products;
@@ -203,57 +205,82 @@ export function registerAuditLetterRoutes(app: Express): void {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const { asAtDate, holdings, master, savingsAccounts } = await loadLetterSource(req);
+      const products = parseProducts(body.products);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
-      if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
+      const institutionProducts = products.filter((product) => product !== "cds");
+      if (institutionProducts.length > 0 && !counterpartyId) {
+        throw new ItmsClientError("counterpartyId is required.");
+      }
 
-      const group = letterGroup(master, holdings, counterpartyId);
-      if (!group) throw new ItmsClientError("No holdings found for the selected institution.");
+      const group = counterpartyId ? letterGroup(master, holdings, counterpartyId) : undefined;
+      if (institutionProducts.length > 0 && !group) {
+        throw new ItmsClientError("No holdings found for the selected institution.");
+      }
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;
       const ourRefSeq = String(body.ourRefSeq ?? "").trim();
       if (!ourRefSeq) throw new ItmsClientError("ourRefSeq is required.");
 
       const addressee = parseAddressee(body.addressee);
-      if (!addressee.organization) addressee.organization = group.label;
+      if (group && !addressee.organization) addressee.organization = group.label;
       const auditor = parseAuditor(body.auditor);
-      const products = parseProducts(body.products);
       const trustees = parseTrustees(body.trustees);
       const bodyFont = letterBodyFontFromBody(body);
       const currentOrdinaryBalance = products.includes("account")
         ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
         : undefined;
-      if (products.includes("account") && !isDfccGroup(group)) {
+      if (products.includes("account") && (!group || !isDfccGroup(group))) {
         throw new ItmsClientError("The account letter is generated for DFCC Bank.");
       }
 
       const previews = [];
-      for (const product of products) {
-        if (product !== "combined" && product !== "account") {
-          const available = availableProductsForGroup(group);
-          if (!available.includes(product)) continue;
-        }
-        const model = buildAuditLetterModel(
-          {
-            asAtDate,
-            letterDate,
-            ourRefYear: String(body.ourRefYear ?? yearFromIso(letterDate)),
-            ourRefSeq,
-            addressee,
-            auditor,
-            group,
-            trustees,
-            savingsAccounts,
-            currentOrdinaryBalance,
-            bodyFont,
-          },
-          product,
-        );
-        if (!model) continue;
-        previews.push({
-          product,
-          ourRef: model.ourRef,
-          html: renderAuditLetterHtml(model),
+      if (products.includes("cds")) {
+        const model = buildCdsLetterModel({
+          asAtDate,
+          letterDate,
+          ourRefYear: String(body.ourRefYear ?? yearFromIso(letterDate)),
+          ourRefSeq,
+          auditor,
+          bodyFont,
+          cdsRows: listCdsDebentureRows(master, holdings),
         });
+        if (model) {
+          previews.push({
+            product: "cds" as const,
+            ourRef: model.ourRef,
+            html: renderAuditLetterHtml(model),
+          });
+        }
+      }
+      if (group) {
+        for (const product of institutionProducts) {
+          if (product !== "combined" && product !== "account") {
+            const available = availableProductsForGroup(group);
+            if (!available.includes(product)) continue;
+          }
+          const model = buildAuditLetterModel(
+            {
+              asAtDate,
+              letterDate,
+              ourRefYear: String(body.ourRefYear ?? yearFromIso(letterDate)),
+              ourRefSeq,
+              addressee,
+              auditor,
+              group,
+              trustees,
+              savingsAccounts,
+              currentOrdinaryBalance,
+              bodyFont,
+            },
+            product,
+          );
+          if (!model) continue;
+          previews.push({
+            product,
+            ourRef: model.ourRef,
+            html: renderAuditLetterHtml(model),
+          });
+        }
       }
 
       if (previews.length === 0) {
@@ -265,10 +292,12 @@ export function registerAuditLetterRoutes(app: Express): void {
       res.json({
         asAtDate,
         letterDate,
-        counterparty: { id: group.id, label: group.label },
+        counterparty: group
+          ? { id: group.id, label: group.label }
+          : { id: "cds", label: "Central Depository Systems (Pvt) Ltd" },
         availableProducts: [
-          ...availableProductsForGroup(group),
-          ...(isDfccGroup(group) ? (["account"] as const) : []),
+          ...(group ? availableProductsForGroup(group) : []),
+          ...(group && isDfccGroup(group) ? (["account"] as const) : []),
         ],
         previews,
       });
@@ -282,62 +311,85 @@ export function registerAuditLetterRoutes(app: Express): void {
     try {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const { asAtDate, holdings, master, savingsAccounts } = await loadLetterSource(req);
+      const products = parseProducts(body.products);
       const counterpartyId = String(body.counterpartyId ?? "").trim();
-      if (!counterpartyId) throw new ItmsClientError("counterpartyId is required.");
+      const institutionProducts = products.filter((product) => product !== "cds");
+      if (institutionProducts.length > 0 && !counterpartyId) {
+        throw new ItmsClientError("counterpartyId is required.");
+      }
 
-      const group = letterGroup(master, holdings, counterpartyId);
-      if (!group) throw new ItmsClientError("No holdings found for the selected institution.");
+      const group = counterpartyId ? letterGroup(master, holdings, counterpartyId) : undefined;
+      if (institutionProducts.length > 0 && !group) {
+        throw new ItmsClientError("No holdings found for the selected institution.");
+      }
 
       const letterDate = String(body.letterDate ?? asAtDate).trim() || asAtDate;
       const ourRefSeq = String(body.ourRefSeq ?? "").trim();
       if (!ourRefSeq) throw new ItmsClientError("ourRefSeq is required.");
 
       const addressee = parseAddressee(body.addressee);
-      if (!addressee.organization) addressee.organization = group.label;
+      if (group && !addressee.organization) addressee.organization = group.label;
       const auditor = parseAuditor(body.auditor);
-      const products = parseProducts(body.products);
       const formats = parseFormats(body.formats);
       const trustees = parseTrustees(body.trustees);
       const bodyFont = letterBodyFontFromBody(body);
       const currentOrdinaryBalance = products.includes("account")
         ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
         : undefined;
-      if (products.includes("account") && !isDfccGroup(group)) {
+      if (products.includes("account") && (!group || !isDfccGroup(group))) {
         throw new ItmsClientError("The account letter is generated for DFCC Bank.");
       }
 
       const files: { product: LetterProduct; format: "docx" | "pdf"; filename: string; contentBase64: string }[] =
         [];
 
-      for (const product of products) {
-        if (product !== "combined" && product !== "account") {
-          const available = availableProductsForGroup(group);
-          if (!available.includes(product)) continue;
+      const models = [];
+      if (products.includes("cds")) {
+        const cdsModel = buildCdsLetterModel({
+          asAtDate,
+          letterDate,
+          ourRefYear: String(body.ourRefYear ?? yearFromIso(letterDate)),
+          ourRefSeq,
+          auditor,
+          bodyFont,
+          cdsRows: listCdsDebentureRows(master, holdings),
+        });
+        if (cdsModel) models.push(cdsModel);
+      }
+      if (group) {
+        for (const product of institutionProducts) {
+          if (product !== "combined" && product !== "account") {
+            const available = availableProductsForGroup(group);
+            if (!available.includes(product)) continue;
+          }
+          const model = buildAuditLetterModel(
+            {
+              asAtDate,
+              letterDate,
+              ourRefYear: String(body.ourRefYear ?? yearFromIso(letterDate)),
+              ourRefSeq,
+              addressee,
+              auditor,
+              group,
+              trustees,
+              savingsAccounts,
+              currentOrdinaryBalance,
+              bodyFont,
+            },
+            product,
+          );
+          if (model) models.push(model);
         }
-        const model = buildAuditLetterModel(
-          {
-            asAtDate,
-            letterDate,
-            ourRefYear: String(body.ourRefYear ?? yearFromIso(letterDate)),
-            ourRefSeq,
-            addressee,
-            auditor,
-            group,
-            trustees,
-            savingsAccounts,
-            currentOrdinaryBalance,
-            bodyFont,
-          },
-          product,
-        );
-        if (!model) continue;
+      }
 
-        const base = `audit-${safeFilePart(group.label)}-${product}-${safeFilePart(model.ourRef)}`;
+      for (const model of models) {
+        const party = model.product === "cds" ? "CDS" : group?.label ?? "letter";
+        const base = `audit-${safeFilePart(party)}-${model.product}-${safeFilePart(model.ourRef)}`;
         for (const format of formats) {
           const buffer =
             format === "docx" ? await renderAuditLetterDocx(model) : await renderAuditLetterPdf(model);
           files.push({
-            product,
+            product: model.product,
             format,
             filename: `${base}.${format}`,
             contentBase64: buffer.toString("base64"),
@@ -354,7 +406,9 @@ export function registerAuditLetterRoutes(app: Express): void {
       res.json({
         asAtDate,
         letterDate,
-        counterparty: { id: group.id, label: group.label },
+        counterparty: group
+          ? { id: group.id, label: group.label }
+          : { id: "cds", label: "Central Depository Systems (Pvt) Ltd" },
         files,
       });
     } catch (err) {

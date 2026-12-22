@@ -8,6 +8,7 @@ import {
   yearFromIso,
 } from "./format.js";
 import {
+  cdsDebentureRows,
   findInstitutionGroup,
   groupLetterInstitutions,
   holdingToLetterLine,
@@ -17,13 +18,20 @@ import {
 } from "./groupHoldings.js";
 import type {
   AuditLetterModel,
+  CdsDebentureRow,
   LetterAddressee,
   LetterAuditor,
   LetterCounterpartySummary,
   LetterProduct,
   LetterProductSection,
 } from "./types.js";
-import { DFCC_BANK_LABEL, DFCC_CURRENT_ORDINARY, DFCC_SAVINGS_ACCOUNT, MSPS_EMAIL } from "./types.js";
+import {
+  CDS_ADDRESSEE,
+  DFCC_BANK_LABEL,
+  DFCC_CURRENT_ORDINARY,
+  DFCC_SAVINGS_ACCOUNT,
+  MSPS_EMAIL,
+} from "./types.js";
 
 export interface BuildLetterContext {
   asAtDate: string;
@@ -139,6 +147,38 @@ export function buildOurRef(year: string, seq: string): string {
   const cleanYear = year.trim() || yearFromIso(new Date().toISOString().slice(0, 10));
   const cleanSeq = seq.trim();
   return `MSPS/${cleanYear}/${cleanSeq}`;
+}
+
+export function buildCdsLetterModel(
+  ctx: Omit<BuildLetterContext, "group" | "addressee"> & { cdsRows: CdsDebentureRow[] },
+): AuditLetterModel | null {
+  if (ctx.cdsRows.length === 0) return null;
+  const year = ctx.ourRefYear?.trim() || yearFromIso(ctx.letterDate);
+  return {
+    letterDateLabel: formatLetterDateLabel(ctx.letterDate),
+    asAtLabel: formatLetterDateLabel(ctx.asAtDate),
+    ourRef: buildOurRef(year, ctx.ourRefSeq),
+    addressee: CDS_ADDRESSEE,
+    auditor: ctx.auditor,
+    mspsEmail: MSPS_EMAIL,
+    sections: [
+      {
+        product: "cds",
+        title: "",
+        lines: [],
+        cdsRows: ctx.cdsRows,
+      },
+    ],
+    product: "cds",
+    bodyFont: ctx.bodyFont,
+  };
+}
+
+export function listCdsDebentureRows(
+  master: MasterPortfolio,
+  itmsHoldings: ItmsPortfolioHoldings,
+): CdsDebentureRow[] {
+  return cdsDebentureRows(master, itmsHoldings);
 }
 
 export function buildAuditLetterModel(

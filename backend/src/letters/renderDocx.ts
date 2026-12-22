@@ -51,6 +51,44 @@ function addresseeParagraphs(model: AuditLetterModel, body: LetterFontFaces): Pa
   return formatAddresseeLines(model.addressee).map((line) => p(line, undefined, body));
 }
 
+/** C/O MSPS sits under the account holder name, not under the label. */
+function cdsHolderTable(body: LetterFontFaces): Table {
+  const none = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  const borders = { top: none, bottom: none, left: none, right: none };
+  const labelWidth = 3200;
+  const valueWidth = 6000;
+  const line = (text: string, bold = false) =>
+    new Paragraph({
+      children: [
+        new TextRun({
+          text,
+          bold,
+          size: body.sizePt * 2,
+          font: body.docx,
+        }),
+      ],
+    });
+  return new Table({
+    width: { size: labelWidth + valueWidth, type: WidthType.DXA },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            width: { size: labelWidth, type: WidthType.DXA },
+            borders,
+            children: [line("Account Holder’s Name :-", true)],
+          }),
+          new TableCell({
+            width: { size: valueWidth, type: WidthType.DXA },
+            borders,
+            children: [line(DEBENTURE_HOLDER.name), line(DEBENTURE_HOLDER.careOf)],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
 function cell(text: string, width: number, body: LetterFontFaces, bold = false): TableCell {
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
@@ -110,8 +148,41 @@ function accountTable(section: LetterProductSection, body: LetterFontFaces): Arr
   ];
 }
 
+function cdsTable(section: LetterProductSection, body: LetterFontFaces): Array<Paragraph | Table> {
+  const widths = [1400, 2800, 1400, 1800, 1800];
+  const header = new TableRow({
+    children: [
+      cell("Debenture Issue year", widths[0]!, body, true),
+      cell("Institute", widths[1]!, body, true),
+      cell("Coupon Rate", widths[2]!, body, true),
+      cell("Maturity Date", widths[3]!, body, true),
+      cell("Balance", widths[4]!, body, true),
+    ],
+  });
+  const rows = (section.cdsRows ?? []).map(
+    (row) =>
+      new TableRow({
+        children: [
+          cell(row.issueYear, widths[0]!, body),
+          cell(row.institute, widths[1]!, body),
+          cell(row.couponRate, widths[2]!, body),
+          cell(row.maturityDate, widths[3]!, body),
+          cell(row.balance, widths[4]!, body),
+        ],
+      }),
+  );
+  return [
+    new Table({
+      width: { size: 9200, type: WidthType.DXA },
+      rows: [header, ...rows],
+    }),
+    ...blank(1),
+  ];
+}
+
 function investmentTable(section: LetterProductSection, body: LetterFontFaces): Array<Paragraph | Table> {
   if (section.product === "account") return accountTable(section, body);
+  if (section.product === "cds") return cdsTable(section, body);
   if (section.product === "debenture") return debentureParagraphs(section, body);
   if (section.product === "tbond") {
     return [p(`Treasury Bonds (Face Value) = Rs. ${section.faceValueDisplay ?? ""}`, { bold: true }, body)];
@@ -195,12 +266,20 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
       `Please return the attached slip directly to our Auditors M/s ${model.auditor.name} with a copy to us indicating whether or not you agree with the balance shown below. In the event of disagreement, please record the balance shown in your records and provide the Auditors with details of the difference.`,
     ),
     ...blank(1),
+    ...(model.product === "cds"
+      ? [
+          cdsHolderTable(body),
+          ...blank(1),
+          bp(`CDS Account No. :- ${DEBENTURE_HOLDER.cdsAccountNo}`),
+          ...blank(1),
+        ]
+      : []),
     bp(`Postal address of ${model.auditor.name}:`, { bold: true }),
     ...auditorBlock.map((l) => bp(l)),
     ...blank(1),
     bp("Email address of MSPS:", { bold: true }),
     bp(model.mspsEmail),
-    ...(model.sections.some((section) => section.product === "debenture")
+    ...(model.product !== "cds" && model.sections.some((section) => section.product === "debenture")
       ? [
           ...blank(1),
           bp(`Debenture Holder’s Name :- ${DEBENTURE_HOLDER.name}`),

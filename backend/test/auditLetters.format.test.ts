@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildMasterFromItmsHoldings } from "../src/integrations/itmsToMaster.js";
-import { accountLetterLines, buildOurRef, emptyDfccGroup } from "../src/letters/buildLetter.js";
+import {
+  accountLetterLines,
+  buildCdsLetterModel,
+  buildOurRef,
+  emptyDfccGroup,
+  listCdsDebentureRows,
+} from "../src/letters/buildLetter.js";
 import { renderAuditLetterHtml } from "../src/letters/renderHtml.js";
 import { buildAuditLetterModel } from "../src/letters/buildLetter.js";
 import { letterBodyFontFromBody } from "../src/letters/letterFont.js";
@@ -370,5 +376,75 @@ describe("audit letter formatting", () => {
     expect(model?.sections[0]?.lines[0]?.accountOrRef).toBe("001234567890");
     expect(html).toContain("001234567890");
     expect(html).not.toContain(">202<");
+  });
+
+  it("builds the CDS letter with every debenture and the fixed holder details", () => {
+    const itmsHoldings = {
+      fixedDeposits: [],
+      repos: [],
+      debentures: [
+        {
+          issuer: "Hatton National Bank",
+          investmentDate: "2019-09-23",
+          maturityDate: "2026-09-23",
+          faceValue: 254_300_000,
+          couponRate: 12.8,
+          debentureType: "Debenture",
+          status: "Approved",
+        },
+        {
+          issuer: "DFCC Bank",
+          investmentDate: "2025-11-21",
+          maturityDate: "2030-11-21",
+          faceValue: 750_000_000,
+          couponRate: 10.5,
+          debentureType: "Debenture",
+          status: "Approved",
+        },
+      ],
+      gsecs: [],
+    };
+    const master = buildMasterFromItmsHoldings(itmsHoldings, {
+      asAtDate: "2025-12-31",
+      entityName: "MSPS",
+    });
+    const rows = listCdsDebentureRows(master, itmsHoldings);
+    expect(rows).toEqual([
+      {
+        issueYear: "2025",
+        institute: "DFCC Bank",
+        couponRate: "10.50%",
+        maturityDate: "21/11/2030",
+        balance: "7,500,000",
+      },
+      {
+        issueYear: "2019",
+        institute: "Hatton National Bank",
+        couponRate: "12.80%",
+        maturityDate: "23/09/2026",
+        balance: "2,543,000",
+      },
+    ]);
+
+    const model = buildCdsLetterModel({
+      asAtDate: "2025-12-31",
+      letterDate: "2026-01-22",
+      ourRefSeq: "25",
+      auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+      cdsRows: rows,
+    });
+    const html = renderAuditLetterHtml(model!);
+    expect(html).toContain("Central Depository Systems (Pvt) Ltd");
+    expect(html).toContain("Account Holder");
+    expect(html).toContain("The Ceylon Chamber of Commerce Account No. 02");
+    expect(html).toContain("C/O    MSPS");
+    expect(html).toContain('class="holder-value"');
+    expect(html).toMatch(/holder-value[^>]*>The Ceylon Chamber of Commerce Account No\. 02<br\/>C\/O {4}MSPS/);
+    expect(html).toContain("MSB-000002602-LC-00");
+    expect(html).toContain("Debenture Issue year");
+    expect(html).toContain("2,543,000");
+    expect(html).toContain("7,500,000");
+    expect(html).toContain("Hatton National Bank");
+    expect(html).toContain("DFCC Bank");
   });
 });

@@ -1,4 +1,4 @@
-export type LetterProduct = "fd" | "repo" | "debenture" | "tbond" | "account" | "combined";
+export type LetterProduct = "fd" | "repo" | "debenture" | "tbond" | "account" | "combined" | "cds";
 
 export interface LetterAddressee {
   contactName: string;
@@ -37,13 +37,23 @@ export interface LetterAccountLine {
   amountDisplay: string;
 }
 
+/** One debenture row on the CDS confirmation letter. */
+export interface CdsDebentureRow {
+  issueYear: string;
+  institute: string;
+  couponRate: string;
+  maturityDate: string;
+  balance: string;
+}
+
 export interface LetterProductSection {
-  product: "fd" | "repo" | "debenture" | "tbond" | "account";
+  product: "fd" | "repo" | "debenture" | "tbond" | "account" | "cds";
   title: string;
   lines: LetterInvestmentLine[];
   issues?: DebentureIssueBlock[];
   faceValueDisplay?: string;
   accounts?: LetterAccountLine[];
+  cdsRows?: CdsDebentureRow[];
 }
 
 export interface AuditLetterModel {
@@ -93,6 +103,15 @@ export const DEBENTURE_HOLDER = {
   careOf: "C/O    MSPS",
   cdsAccountNo: "MSB-000002602-LC-00",
   slipAccount: "The Ceylon Chamber of Commerce Account No 02 (MSB-2602-LC)",
+};
+
+/** Fixed recipient on the CDS confirmation letter. */
+export const CDS_ADDRESSEE: LetterAddressee = {
+  contactName: "",
+  contactTitle: "",
+  organization: "Central Depository Systems (Pvt) Ltd",
+  addressLines: ["Ground Floor, M&M Center", "341/5, Kotte Road", "Rajagiriya"],
+  salutation: "Sir / Madam",
 };
 
 export interface AuditLetterRequestInput {
