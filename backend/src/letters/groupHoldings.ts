@@ -51,7 +51,7 @@ function repoRefForHolding(holding: Holding, holdings: ItmsPortfolioHoldings): s
 function positiveNumber(...values: Array<number | string | null | undefined>): number {
   for (const value of values) {
     if (value == null || value === "") continue;
-    const n = Number(value);
+    const n = typeof value === "number" ? value : Number(String(value).replace(/,/g, "").trim());
     if (Number.isFinite(n) && n > 0) return n;
   }
   return 0;

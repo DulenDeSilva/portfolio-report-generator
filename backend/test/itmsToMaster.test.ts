@@ -4,6 +4,7 @@ import {
   filterLiveDebentures,
   filterLiveGsecs,
   filterLiveRepos,
+  normalizeGsecHoldingRow,
 } from "../src/integrations/itmsClient.js";
 import {
   buildMasterFromItmsFixedDeposits,
@@ -198,6 +199,43 @@ describe("ITMS multi-product master", () => {
     );
     expect(byTradeDate).toHaveLength(1);
     expect(byTradeDate[0]?.isin).toBe("LKB01237G019");
+
+    // ITMS GSec report rows use comma amounts and a `counterparty` label.
+    const reportRow = normalizeGsecHoldingRow({
+      isin: "LKK00427C155",
+      counterparty: "HNB SECURITIES",
+      face_value: "88,049,207.00",
+      available_balance: "88,049,207.0000",
+      value_date: "2026-03-15",
+      maturity_date: "2027-03-15",
+      transaction_type: "Buy",
+      deal_number: "20260303/GSEC/0001",
+      yield: "12.0000",
+      coupon_rate: "12.0000",
+    });
+    const reportHoldings = filterLiveGsecs(
+      [
+        reportRow,
+        {
+          isin: "SOLD",
+          face_value: "10,000,000.00",
+          value_date: "2026-03-15",
+          maturity_date: "2027-03-15",
+          transaction_type: "Sell",
+        },
+      ],
+      "2026-12-22",
+    );
+    expect(reportHoldings).toHaveLength(1);
+    expect(reportHoldings[0]?.holding_amount).toBe(88049207);
+    const reportMaster = buildMasterFromItmsHoldings(
+      { fixedDeposits: [], repos: [], debentures: [], gsecs: reportHoldings },
+      { asAtDate: "2026-12-22", entityName: "Test Entity" },
+    );
+    expect(reportMaster.holdings).toHaveLength(1);
+    expect(reportMaster.holdings[0]?.amount.toFixed(2)).toBe("88049207.00");
+    expect(reportMaster.holdings[0]?.institution).toBe("Hatton National Bank");
+    expect(reportMaster.sections.map((s) => s.kind)).toEqual(["TREASURY_BONDS"]);
 
     const master = buildMasterFromItmsHoldings(
       {

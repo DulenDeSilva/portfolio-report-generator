@@ -205,7 +205,16 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
     parseIsoDate(row.tradeDate ?? row.trade_date) ?? parseIsoDate(row.valueDate ?? row.value_date);
   const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
   const amount = money(
-    firstPositiveAmount(row.holdingAmount, row.holding_amount, row.faceValue, row.face_value),
+    firstPositiveAmount(
+      row.holdingAmount,
+      row.holding_amount,
+      row.availableBalance,
+      row.available_balance,
+      row.remainingFaceValue,
+      row.remaining_face_value,
+      row.faceValue,
+      row.face_value,
+    ),
   );
   // Deal rows hold "NULL" text for missing values; the ISIN master coupon is the fallback.
   const coupon = [row.couponRate, row.coupon_rate, row.isin_coupon_rate]
@@ -213,7 +222,10 @@ function gsecToHolding(row: ItmsGsecRow, index: number): Holding {
     .find((v) => v !== undefined);
   const yieldRate = toNumber(row.yield ?? row.yieldRate ?? row.yield_rate);
   const institution = institutionName(
-    row.counterpartyName?.trim() || row.counterparty_name?.trim() || "Unknown",
+    row.counterpartyName?.trim() ||
+      row.counterparty_name?.trim() ||
+      row.counterparty?.trim() ||
+      "Unknown",
   );
   const isin = [row.isin_number, row.isinNumber, row.isin]
     .map((v) => v?.trim())

@@ -124,6 +124,10 @@ export interface ItmsGsecRow {
   portfolio?: string | null;
   counterpartyName?: string | null;
   counterparty_name?: string | null;
+  /** GSec holdings report label for the counterparty short name. */
+  counterparty?: string | null;
+  transactionType?: string | null;
+  transaction_type?: string | null;
   valueDate?: string | Date | null;
   value_date?: string | Date | null;
   tradeDate?: string | Date | null;
@@ -134,6 +138,10 @@ export interface ItmsGsecRow {
   face_value?: number | string | null;
   holdingAmount?: number | string | null;
   holding_amount?: number | string | null;
+  remainingFaceValue?: number | string | null;
+  remaining_face_value?: number | string | null;
+  availableBalance?: number | string | null;
+  available_balance?: number | string | null;
   yield?: number | string | null;
   yieldRate?: number | string | null;
   yield_rate?: number | string | null;
@@ -305,16 +313,78 @@ function isCancelledStatus(value: string | null | undefined): boolean {
   return /(cancel|void|reject)/.test(s);
 }
 
+/** ITMS report screens format amounts with thousands separators. */
+function parseItmsNumber(value: number | string | null | undefined): number | undefined {
+  if (value == null || value === "") return undefined;
+  const n = typeof value === "number" ? value : Number(String(value).replace(/,/g, "").trim());
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /** First finite amount > 0 (0/null/empty do not block later fallbacks). */
 export function firstPositiveAmount(
   ...values: Array<number | string | null | undefined>
 ): number {
   for (const value of values) {
-    if (value == null || value === "") continue;
-    const n = Number(value);
-    if (Number.isFinite(n) && n > 0) return n;
+    const n = parseItmsNumber(value);
+    if (n !== undefined && n > 0) return n;
   }
   return 0;
+}
+
+function gsecDealNumber(row: ItmsGsecRow): string {
+  return String(row.deal_number ?? row.dealNumber ?? "").trim();
+}
+
+function gsecCounterparty(row: ItmsGsecRow): string | undefined {
+  return (
+    cleanText(row.counterpartyName) ??
+    cleanText(row.counterparty_name) ??
+    cleanText(row.counterparty)
+  );
+}
+
+/**
+ * GSec holdings report rows use display labels and comma amounts.
+ * Copy those onto the deal fields the live filter and master mapper read.
+ */
+export function normalizeGsecHoldingRow(row: ItmsGsecRow): ItmsGsecRow {
+  const remaining = firstPositiveAmount(
+    row.holdingAmount,
+    row.holding_amount,
+    row.availableBalance,
+    row.available_balance,
+    row.remainingFaceValue,
+    row.remaining_face_value,
+    row.faceValue,
+    row.face_value,
+  );
+  const counterparty = gsecCounterparty(row);
+  return {
+    ...row,
+    counterparty_name: counterparty ?? row.counterparty_name,
+    holding_amount: remaining > 0 ? remaining : row.holding_amount,
+    face_value: remaining > 0 ? remaining : row.face_value,
+  };
+}
+
+/** Copy blotter file numbers and trade dates onto holdings report rows, matched by deal number. */
+export function mergeGsecBlotterDetails(holdings: ItmsGsecRow[], blotter: ItmsGsecRow[]): ItmsGsecRow[] {
+  const byDeal = new Map<string, ItmsGsecRow>();
+  for (const row of blotter) {
+    const deal = gsecDealNumber(row);
+    if (deal) byDeal.set(deal, row);
+  }
+  return holdings.map((row) => {
+    const blotterRow = byDeal.get(gsecDealNumber(row));
+    if (!blotterRow) return row;
+    return {
+      ...row,
+      file_number: row.file_number ?? blotterRow.file_number ?? blotterRow.fileNumber,
+      fileNumber: row.fileNumber ?? blotterRow.fileNumber ?? blotterRow.file_number,
+      trade_date: row.trade_date ?? blotterRow.trade_date ?? blotterRow.tradeDate,
+      tradeDate: row.tradeDate ?? blotterRow.tradeDate ?? blotterRow.trade_date,
+    };
+  });
 }
 
 /** Approved, finally approved FDs still live on the as-at date. */
@@ -407,6 +477,11 @@ export function filterLiveGsecs(rows: ItmsGsecRow[], asAtDate: string): ItmsGsec
   return rows.filter((row) => {
     if (isCancelledStatus(row.status ?? row.approvalStatus)) return false;
 
+    const dealType = String(row.transaction_type ?? row.transactionType ?? "")
+      .trim()
+      .toLowerCase();
+    if (dealType && dealType !== "buy") return false;
+
     const startDate = gsecStartDate(row);
     const maturityDate = parseIsoDate(row.maturityDate ?? row.maturity_date);
     if (!isLiveOnAsAt(startDate, maturityDate, asAt)) return false;
@@ -414,6 +489,10 @@ export function filterLiveGsecs(rows: ItmsGsecRow[], asAtDate: string): ItmsGsec
     const amount = firstPositiveAmount(
       row.holdingAmount,
       row.holding_amount,
+      row.availableBalance,
+      row.available_balance,
+      row.remainingFaceValue,
+      row.remaining_face_value,
       row.faceValue,
       row.face_value,
     );
@@ -495,7 +574,23 @@ async function fetchDebentures(
   return unwrapDataArray<ItmsDebentureRow>(body);
 }
 
-async function fetchGsecs(
+/** Same holdings list as the ITMS GSec report screen, including remaining face. */
+async function fetchGsecReportHoldings(
+  config: ItmsConfig,
+  token: string,
+  asAtDate: string,
+): Promise<ItmsGsecRow[]> {
+  const url = new URL(`${config.baseUrl}/reports/gsec`);
+  url.searchParams.set("asAtDate", asAtDate);
+
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = await readJson<unknown>(res);
+  return unwrapDataArray<ItmsGsecRow>(body).map(normalizeGsecHoldingRow);
+}
+
+async function fetchRecentGsecs(
   config: ItmsConfig,
   token: string,
   asAtDate: string,
@@ -509,7 +604,27 @@ async function fetchGsecs(
     headers: { Authorization: `Bearer ${token}` },
   });
   const body = await readJson<unknown>(res);
-  return unwrapDataArray<ItmsGsecRow>(body);
+  return unwrapDataArray<ItmsGsecRow>(body).map(normalizeGsecHoldingRow);
+}
+
+async function fetchGsecs(
+  config: ItmsConfig,
+  token: string,
+  asAtDate: string,
+): Promise<ItmsGsecRow[]> {
+  try {
+    const holdings = await fetchGsecReportHoldings(config, token, asAtDate);
+    try {
+      const blotter = await fetchRecentGsecs(config, token, asAtDate);
+      return mergeGsecBlotterDetails(holdings, blotter);
+    } catch (err) {
+      console.warn(`[ITMS] GSec blotter details unavailable: ${errorText(err)}`);
+      return holdings;
+    }
+  } catch (err) {
+    console.warn(`[ITMS] GSec holdings report unavailable: ${errorText(err)}`);
+    return fetchRecentGsecs(config, token, asAtDate);
+  }
 }
 
 /** ITMS stores missing values on GSec deals as the literal string "NULL". */
