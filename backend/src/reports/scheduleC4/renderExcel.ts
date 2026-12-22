@@ -138,7 +138,7 @@ function writeLoansComparison(ws: ExcelJS.Worksheet, report: ScheduleC4Report, s
     const r = ws.getRow(rowIdx);
     r.getCell(labelCol).value = row.label;
     styleBody(r.getCell(labelCol), "left");
-    moneyCell(r.getCell(amountCol), row.amount);
+    comparisonAmountCell(r.getCell(amountCol), row.amount);
     r.getCell(amountCol).border = TABLE_BORDER;
     rowIdx++;
   }
@@ -147,10 +147,15 @@ function writeLoansComparison(ws: ExcelJS.Worksheet, report: ScheduleC4Report, s
   change.getCell(labelCol).value = cmp.direction;
   change.getCell(labelCol).font = { bold: true };
   styleBody(change.getCell(labelCol), "left");
-  moneyCell(change.getCell(amountCol), cmp.difference.toNumber(), true);
+  comparisonAmountCell(change.getCell(amountCol), cmp.difference.toNumber(), true);
   for (const col of [labelCol, amountCol]) {
     change.getCell(col).border = { ...TABLE_BORDER, ...DOUBLE_BOTTOM };
   }
+}
+
+function comparisonAmountCell(cell: ExcelJS.Cell, value: number, bold = false): void {
+  moneyCell(cell, Math.round(value), bold);
+  cell.numFmt = "#,##0";
 }
 
 function styleHeader(cell: ExcelJS.Cell): void {

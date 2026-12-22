@@ -9,6 +9,7 @@ import {
   issuerRatingsByInstitution,
   fetchItmsPortfolioHoldings,
   fetchLoansToMembers,
+  fetchMemberLoanEntries,
   issuerRatingForPeriod,
   parseIsoDate,
   resolveItmsToken,
@@ -34,6 +35,7 @@ import {
   renderInvestmentPortfolioExcelBuffer,
   renderInvestmentPortfolioPdfBuffer,
 } from "../reports/investmentPortfolio/index.js";
+import { committeeMeetingLoansComparison } from "../reports/scheduleC4/committeeLoans.js";
 import {
   buildScheduleC5,
   renderScheduleC5ExcelBuffer,
@@ -180,7 +182,7 @@ async function loadMasterFromItms(asAtDate: string, itmsToken?: string) {
 
 /**
  * Savings and loans always come from ITMS; any values in the request body are ignored.
- * Schedule B(4) loan comparison amounts are likewise taken from ITMS (only the dates are user input).
+ * Schedule B(4) loan comparison amounts are filled later from Committee Meeting Figures.
  */
 async function loadMasterFromRequest(req: Request) {
   const body = (req.body ?? {}) as Record<string, unknown>;
@@ -1146,6 +1148,17 @@ export function registerItmsPortfolioRoutes(app: Express): void {
   });
 
   registerPreviewAndGenerate("schedule-c4", {
+    prepare: async (req, token) => {
+      const asAtDate = parseAsAtDate((req.body ?? {}) as Record<string, unknown>);
+      const entries = await fetchMemberLoanEntries(loadItmsConfig(), token).catch((err) => {
+        throw new ItmsClientError(`Loans to members from ITMS: ${errorMessage(err)}`);
+      });
+      const comparison = committeeMeetingLoansComparison(entries, asAtDate);
+      req.body.loansAsAtDate = comparison.asAtDate;
+      req.body.loansAsAtAmount = String(comparison.asAtAmount);
+      req.body.loansCompareDate = comparison.compareDate;
+      req.body.loansCompareAmount = String(comparison.compareAmount);
+    },
     preview: (req, master) =>
       scheduleC4PreviewPayload(master, {
         pageNumber: Number(req.body.pageNumber ?? 23),
