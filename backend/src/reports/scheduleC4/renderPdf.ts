@@ -6,6 +6,7 @@ import {
   CONTENT_W,
   centeredTableLeft,
   fittedChartBox,
+  contentAreaBottom,
   createA4PdfDocument,
   drawBorderedDataRow,
   drawDoubleTableRule,
@@ -13,7 +14,6 @@ import {
   drawReportHeader,
   drawSingleRowTableHeaders,
   drawTableHeadersBelowReportHeader,
-  ensureBlockFits,
   type PdfDoc,
 } from "../shared/layout.js";
 import type { ScheduleC4Report } from "./types.js";
@@ -21,9 +21,18 @@ import type { ScheduleC4Report } from "./types.js";
 const ROW_H = 18;
 const HEADER_H = 26;
 const TABLE_FONT = 9;
-const CHART_GAP = 18;
+const CHART_GAP = 12;
+const CHART_W = 500;
+const CHART_H = 300;
+const MIN_CHART_H = 150;
 const YEAR_COL_W = 180;
 const AMOUNT_COL_W = 150;
+const COMPARISON_ROW_H = 16;
+const COMPARISON_GAP = 12;
+
+function loansComparisonHeight(): number {
+  return COMPARISON_GAP + COMPARISON_ROW_H * 4 + 8;
+}
 
 function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: number): number {
   const cmp = report.loansComparison;
@@ -41,9 +50,8 @@ function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: numb
   ];
   const width = cols.reduce((sum, col) => sum + col.w, 0);
   const left = centeredTableLeft(width);
-  const rowH = 16;
-  const blockH = rowH * 4 + 8;
-  let y = ensureBlockFits(doc, startY + 16, blockH);
+  const rowH = COMPARISON_ROW_H;
+  let y = startY + COMPARISON_GAP;
 
   y = drawSingleRowTableHeaders(doc, y, cols, width, { rowH, fontSize: 9, left });
   for (const row of [
@@ -177,14 +185,16 @@ async function renderScheduleC4PdfToStream(
     y += CHART_GAP;
 
     if (report.years.length > 0) {
+      const reserved = report.loansComparison ? loansComparisonHeight() : 0;
+      const available = contentAreaBottom(doc) - y - reserved;
+      const chartHeight = Math.max(MIN_CHART_H, Math.min(CHART_H, Math.floor(available)));
       const chart = periodWiseMaturityBarChartPng(
-        report.years.map((y) => ({ year: y.year, total: y.amount.toNumber() })),
-        { width: 500, height: 300, colors: report.chartColors },
+        report.years.map((year) => ({ year: year.year, total: year.amount.toNumber() })),
+        { width: CHART_W, height: chartHeight, colors: report.chartColors },
       );
       const box = fittedChartBox(chart.width, chart.height);
-      y = ensureBlockFits(doc, y, box.height);
       doc.image(chart.buffer, box.x, y, { width: box.width, height: box.height });
-      y += chart.height;
+      y += box.height;
     }
 
     y = drawLoansComparison(doc, report, y);

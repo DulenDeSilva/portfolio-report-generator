@@ -58,10 +58,39 @@ function accountTable(section: LetterProductSection): string {
     </table>`;
 }
 
+function cdsTable(section: LetterProductSection): string {
+  const rows = (section.cdsRows ?? [])
+    .map(
+      (row) => `
+      <tr>
+        <td>${esc(row.issueYear)}</td>
+        <td>${esc(row.institute)}</td>
+        <td class="num">${esc(row.couponRate)}</td>
+        <td>${esc(row.maturityDate)}</td>
+        <td class="num">${esc(row.balance)}</td>
+      </tr>`,
+    )
+    .join("");
+  return `
+    <table class="inv">
+      <thead>
+        <tr>
+          <th>Debenture Issue year</th>
+          <th>Institute</th>
+          <th>Coupon Rate</th>
+          <th>Maturity Date</th>
+          <th>Balance</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
 function investmentTable(section: LetterProductSection): string {
   if (section.product === "account") return accountTable(section);
   if (section.product === "debenture") return debentureBlocks(section);
   if (section.product === "tbond") return treasuryBondLine(section);
+  if (section.product === "cds") return cdsTable(section);
   const refHeader = section.product === "repo" ? "Ref No." : "Account No.";
   const rows = section.lines
     .map(
@@ -97,12 +126,20 @@ export function renderAuditLetterHtml(model: AuditLetterModel): string {
   const auditorLines = [model.auditor.name, ...model.auditor.addressLines].filter(Boolean);
   const tables = model.sections.map(investmentTable).join("");
   const bodyFont = resolveLetterBodyFont(model.bodyFont);
+  const isCds = model.product === "cds";
   const hasDebentures = model.sections.some((section) => section.product === "debenture");
-  const holderBlock = hasDebentures
-    ? `<p><strong>Debenture Holder’s Name :-</strong> ${esc(DEBENTURE_HOLDER.name)}<br/>${esc(DEBENTURE_HOLDER.careOf)}<br/>
+  const holderBlock = isCds
+    ? `<p class="holder"><span class="holder-label"><strong>Account Holder’s Name :-</strong></span><span class="holder-value">${esc(DEBENTURE_HOLDER.name)}<br/>${esc(DEBENTURE_HOLDER.careOf)}</span></p>
+<p><strong>CDS Account No. :-</strong> ${esc(DEBENTURE_HOLDER.cdsAccountNo)}</p>`
+    : hasDebentures
+      ? `<p><strong>Debenture Holder’s Name :-</strong> ${esc(DEBENTURE_HOLDER.name)}<br/>${esc(DEBENTURE_HOLDER.careOf)}<br/>
 <strong>CDS Account No. :-</strong> ${esc(DEBENTURE_HOLDER.cdsAccountNo)}</p>`
-    : "";
+      : "";
   const slipAccount = hasDebentures ? `<p>${esc(DEBENTURE_HOLDER.slipAccount)}</p>` : "";
+  const auditorBlockHtml = `<p><strong>Postal address of ${esc(model.auditor.name)}:</strong><br/>
+      ${auditorLines.map(esc).join("<br/>")}
+    </p>
+    <p><strong>Email address of MSPS:</strong><br/>${esc(model.mspsEmail)}</p>`;
 
   return `<!DOCTYPE html>
 <html>
@@ -128,6 +165,9 @@ export function renderAuditLetterHtml(model: AuditLetterModel): string {
   .slip { margin-top: 28px; padding-top: 16px; border-top: 1px dashed #666; }
   .sig { margin-top: 28px; }
   h4 { margin: 12px 0 6px; }
+  .holder { display: flex; gap: 0.45em; align-items: flex-start; }
+  .holder-label { white-space: nowrap; }
+  .holder-value { white-space: pre; }
 </style>
 </head>
 <body>
@@ -169,11 +209,7 @@ ${esc(MSPS_LETTERHEAD.website)}</div>
       In the event of disagreement, please record the balance shown in your records and provide
       the Auditors with details of the difference.
     </p>
-    <p><strong>Postal address of ${esc(model.auditor.name)}:</strong><br/>
-      ${auditorLines.map(esc).join("<br/>")}
-    </p>
-    <p><strong>Email address of MSPS:</strong><br/>${esc(model.mspsEmail)}</p>
-    ${holderBlock}
+    ${isCds ? `${holderBlock}${auditorBlockHtml}` : `${auditorBlockHtml}${holderBlock}`}
   </div>
 
   <div class="sig">

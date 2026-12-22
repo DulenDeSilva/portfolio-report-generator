@@ -2,7 +2,12 @@ import type { Holding, MasterPortfolio, SectionKind } from "../core/types.js";
 import type { ItmsPortfolioHoldings } from "../integrations/itmsClient.js";
 import { compareInvestmentHoldings } from "../reports/investmentPortfolio/build.js";
 import { formatLetterAmount, formatLetterQuantity, formatLetterRate, formatTableDate, normalizePartyKey } from "./format.js";
-import type { DebentureIssueBlock, LetterCounterpartySummary, LetterInvestmentLine } from "./types.js";
+import type {
+  CdsDebentureRow,
+  DebentureIssueBlock,
+  LetterCounterpartySummary,
+  LetterInvestmentLine,
+} from "./types.js";
 
 export interface CounterpartyHoldings {
   id: string;
@@ -179,4 +184,31 @@ export function findInstitutionGroup(
 
 export function sortHoldings(rows: Holding[]): Holding[] {
   return [...rows].sort(compareInvestmentHoldings);
+}
+
+/** Every live debenture, for the CDS letter. Balance is the debenture count at Rs. 100 par. */
+export function cdsDebentureRows(
+  master: MasterPortfolio,
+  holdings: ItmsPortfolioHoldings,
+): CdsDebentureRow[] {
+  const rows: CdsDebentureRow[] = [];
+  for (const group of groupLetterInstitutions(master, holdings)) {
+    for (const holding of group.debentures) {
+      const issue = debentureIssueFromHolding(holding, holdings);
+      rows.push({
+        issueYear: issueYear(holding),
+        institute: holding.institution,
+        couponRate: issue.rateDisplay,
+        maturityDate: formatTableDate(holding.maturityDate),
+        balance: issue.quantityDisplay,
+      });
+    }
+  }
+  return rows.sort((a, b) => {
+    const byInstitute = a.institute.localeCompare(b.institute, "en");
+    if (byInstitute !== 0) return byInstitute;
+    const byYear = a.issueYear.localeCompare(b.issueYear, "en");
+    if (byYear !== 0) return byYear;
+    return a.maturityDate.localeCompare(b.maturityDate, "en");
+  });
 }

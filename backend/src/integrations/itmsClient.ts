@@ -23,6 +23,45 @@ export interface ItmsFixedDepositRow {
   requested_amount?: number | string | null;
   status?: string | null;
   current_approval_level?: string | null;
+  /** FD account number entered on the fixed deposit request. Digits, kept as text. */
+  account_number?: string | null;
+  accountNumber?: string | null;
+}
+
+/** Account number stored on the FD request. Blank when the new column is empty. */
+export function fdAccountNumber(row: ItmsFixedDepositRow): string {
+  return String(row.account_number ?? row.accountNumber ?? "").trim();
+}
+
+/**
+ * Copy each FD account number from the request register onto the report row.
+ * Report rows are matched by request number, then by file number.
+ */
+export function attachFdAccountNumbers(
+  rows: ItmsFixedDepositRow[],
+  requests: ItmsFixedDepositRow[],
+): ItmsFixedDepositRow[] {
+  const byRequest = new Map<string, string>();
+  const byFile = new Map<string, string>();
+  for (const request of requests) {
+    const account = fdAccountNumber(request);
+    if (!account) continue;
+    const requestNo = String(request.request_no ?? "").trim();
+    const fileNo = String(request.file_number ?? "").trim();
+    if (requestNo) byRequest.set(requestNo, account);
+    if (fileNo) byFile.set(fileNo, account);
+  }
+  return rows.map((row) => {
+    const existing = fdAccountNumber(row);
+    if (existing) return { ...row, account_number: existing };
+    const requestNo = String(row.request_no ?? "").trim();
+    const fileNo = String(row.file_number ?? "").trim();
+    const account =
+      (requestNo ? byRequest.get(requestNo) : undefined) ??
+      (fileNo ? byFile.get(fileNo) : undefined) ??
+      "";
+    return { ...row, account_number: account };
+  });
 }
 
 export interface ItmsRepoRow {
@@ -127,6 +166,8 @@ export interface ItmsSavingsAccountBalance {
   accountNumber: string;
   bankName: string;
   balance: number;
+  /** False when ITMS has no entry on or before the as-at date and the opening balance is still zero. */
+  balanceRecorded: boolean;
 }
 
 export interface ItmsSavingsEntryRow {
@@ -547,6 +588,14 @@ export async function fetchApprovedFixedDeposits(
     rows = enrichFixedDepositCounterpartyNames(requestRows, buildCounterpartyLookup(catalog));
   }
 
+  // The FD report does not return account_number. Letters need the request column.
+  try {
+    const requests = await fetchApprovedRequests(config, token);
+    rows = attachFdAccountNumbers(rows, requests);
+  } catch (err) {
+    console.warn(`[ITMS] FD account numbers unavailable: ${errorText(err)}`);
+  }
+
   return filterLiveApprovedFixedDeposits(rows, asAtDate);
 }
 
@@ -630,11 +679,11 @@ const REPORT_CURRENCY = "LKR";
  * dated on or before it. With no such entry the opening balance applies (ITMS gives the
  * opening balance no date, so it counts for every as-at date).
  */
-export function savingsBalanceAsAt(
+export function savingsBalanceStatus(
   account: ItmsSavingsAccountRow,
   entries: ItmsSavingsEntryRow[],
   asAtDate: string,
-): number {
+): { balance: number; recorded: boolean } {
   const asAt = requireAsAt(asAtDate);
   let last: { date: Date; id: number; balance: number } | undefined;
   for (const entry of entries) {
@@ -645,10 +694,26 @@ export function savingsBalanceAsAt(
       last = { date, id: entry.id, balance };
     }
   }
-  if (last) return last.balance;
+  if (last) return { balance: last.balance, recorded: true };
 
   const opening = Number(account.opening_balance ?? 0);
-  return Number.isFinite(opening) ? opening : 0;
+  if (!Number.isFinite(opening) || opening === 0) return { balance: 0, recorded: false };
+  return { balance: opening, recorded: true };
+}
+
+export function savingsBalanceAsAt(
+  account: ItmsSavingsAccountRow,
+  entries: ItmsSavingsEntryRow[],
+  asAtDate: string,
+): number {
+  return savingsBalanceStatus(account, entries, asAtDate).balance;
+}
+
+/** Current accounts stored in the ITMS savings register are not part of the savings balance. */
+export function isCurrentBankAccount(account: Pick<ItmsSavingsAccountRow, "account_name" | "account_number">): boolean {
+  const number = String(account.account_number ?? "").replace(/\s/g, "");
+  const name = String(account.account_name ?? "");
+  return number === "101045423272" || /current/i.test(name);
 }
 
 /** Total savings balance across all LKR accounts on the as-at date, from the ITMS savings register. */
@@ -666,6 +731,7 @@ export async function fetchSavingsBalance(
   );
 
   const included = accounts.filter((a) => {
+    if (isCurrentBankAccount(a)) return false;
     const currency = String(a.currency ?? REPORT_CURRENCY).trim().toUpperCase();
     if (currency === REPORT_CURRENCY) return true;
     console.warn(
@@ -709,11 +775,17 @@ export async function fetchSavingsAccountBalances(
       const body = await readJson<{ entries?: ItmsSavingsEntryRow[] }>(
         await fetch(`${config.baseUrl}/savings-accounts/${account.id}/entries`, { headers }),
       );
+      const status = savingsBalanceStatus(
+        account,
+        Array.isArray(body.entries) ? body.entries : [],
+        asAtDate,
+      );
       return {
         accountType: String(account.account_name ?? "").trim() || "Savings",
         accountNumber: String(account.account_number ?? "").trim(),
         bankName: String(account.bank_name ?? "").trim(),
-        balance: savingsBalanceAsAt(account, Array.isArray(body.entries) ? body.entries : [], asAtDate),
+        balance: status.balance,
+        balanceRecorded: status.recorded,
       };
     }),
   );
@@ -875,7 +947,11 @@ export async function fetchLatestItmsBalances(
     readJson<unknown>(await fetch(`${config.baseUrl}/member-loans`, { headers })),
   ]);
   const savings = unwrapDataArray<ItmsSavingsAccountRow>(accounts)
-    .filter((a) => String(a.currency ?? REPORT_CURRENCY).trim().toUpperCase() === REPORT_CURRENCY)
+    .filter(
+      (a) =>
+        !isCurrentBankAccount(a) &&
+        String(a.currency ?? REPORT_CURRENCY).trim().toUpperCase() === REPORT_CURRENCY,
+    )
     .reduce((total, a) => total + (Number(a.current_balance) || 0), 0);
   const loansTotal = unwrapDataArray<{ loan_amount?: number | string | null }>(loans).reduce(
     (total, l) => total + (Number(l.loan_amount) || 0),

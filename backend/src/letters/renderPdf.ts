@@ -133,6 +133,29 @@ function writeInvestmentTable(
     );
     return;
   }
+  if (section.product === "cds") {
+    const widths = columnWidths([1.1, 2.2, 1.1, 1.3, 1.4]);
+    drawPdfTable(
+      doc,
+      fonts,
+      tableSize,
+      [
+        { header: "Debenture Issue year", width: widths[0]! },
+        { header: "Institute", width: widths[1]! },
+        { header: "Coupon Rate", width: widths[2]!, align: "right" },
+        { header: "Maturity Date", width: widths[3]! },
+        { header: "Balance", width: widths[4]!, align: "right" },
+      ],
+      (section.cdsRows ?? []).map((row) => [
+        row.issueYear,
+        row.institute,
+        row.couponRate,
+        row.maturityDate,
+        row.balance,
+      ]),
+    );
+    return;
+  }
   if (section.product === "debenture") {
     doc.font(fonts.bold).fontSize(bodySize).text(section.title);
     for (const issue of section.issues ?? []) {
@@ -240,13 +263,28 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
     { align: "justify" },
   );
   doc.moveDown(0.5);
+  if (model.product === "cds") {
+    const holderLabel = "Account Holder’s Name :- ";
+    doc.font(fonts.regular).fontSize(bodyFont.sizePt);
+    const nameX = LETTER_LEFT_MARGIN_PT + doc.widthOfString(holderLabel);
+    const holderY = doc.y;
+    doc.text(holderLabel, LETTER_LEFT_MARGIN_PT, holderY, { lineBreak: false });
+    doc.text(DEBENTURE_HOLDER.name, nameX, holderY, {
+      width: LETTER_PDF_CONTENT_WIDTH_PT - (nameX - LETTER_LEFT_MARGIN_PT),
+    });
+    doc.text(DEBENTURE_HOLDER.careOf, nameX, doc.y);
+    doc.x = LETTER_LEFT_MARGIN_PT;
+    doc.moveDown(0.3);
+    doc.text(`CDS Account No. :- ${DEBENTURE_HOLDER.cdsAccountNo}`);
+    doc.moveDown(0.4);
+  }
   doc.text(`Postal address of ${model.auditor.name}:`);
   doc.text(model.auditor.name);
   for (const line of model.auditor.addressLines) doc.text(line);
   doc.moveDown(0.3);
   doc.text("Email address of MSPS:");
   doc.text(model.mspsEmail);
-  if (model.sections.some((section) => section.product === "debenture")) {
+  if (model.product !== "cds" && model.sections.some((section) => section.product === "debenture")) {
     doc.moveDown(0.4);
     doc.text(`Debenture Holder’s Name :- ${DEBENTURE_HOLDER.name}`);
     doc.text(DEBENTURE_HOLDER.careOf);

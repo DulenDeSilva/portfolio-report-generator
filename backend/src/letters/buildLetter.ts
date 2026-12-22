@@ -8,6 +8,7 @@ import {
   yearFromIso,
 } from "./format.js";
 import {
+  cdsDebentureRows,
   findInstitutionGroup,
   groupLetterInstitutions,
   holdingToLetterLine,
@@ -17,13 +18,20 @@ import {
 } from "./groupHoldings.js";
 import type {
   AuditLetterModel,
+  CdsDebentureRow,
   LetterAddressee,
   LetterAuditor,
   LetterCounterpartySummary,
   LetterProduct,
   LetterProductSection,
 } from "./types.js";
-import { DFCC_BANK_LABEL, DFCC_CURRENT_ORDINARY, DFCC_SAVINGS_ACCOUNT, MSPS_EMAIL } from "./types.js";
+import {
+  CDS_ADDRESSEE,
+  DFCC_BANK_LABEL,
+  DFCC_CURRENT_ORDINARY,
+  DFCC_SAVINGS_ACCOUNT,
+  MSPS_EMAIL,
+} from "./types.js";
 
 export interface BuildLetterContext {
   asAtDate: string;
@@ -35,7 +43,6 @@ export interface BuildLetterContext {
   group: CounterpartyHoldings;
   trustees?: Record<string, string>;
   savingsAccounts?: ItmsSavingsAccountBalance[];
-  currentOrdinaryBalance?: number;
   bodyFont?: AuditLetterModel["bodyFont"];
 }
 
@@ -59,34 +66,48 @@ export function isDfccGroup(group: CounterpartyHoldings): boolean {
   return group.label === DFCC_BANK_LABEL || group.id === normalizePartyKey(DFCC_BANK_LABEL);
 }
 
-export function savingsBalanceForLetter(savingsAccounts: ItmsSavingsAccountBalance[]): number {
-  const matched = savingsAccounts.find(
-    (account) =>
-      account.accountNumber === DFCC_SAVINGS_ACCOUNT.accountNumber ||
-      account.accountType.toLowerCase() === DFCC_SAVINGS_ACCOUNT.accountType.toLowerCase(),
-  );
-  if (matched) return matched.balance;
-  return savingsAccounts
-    .filter((account) => account.accountNumber !== DFCC_CURRENT_ORDINARY.accountNumber)
-    .reduce((total, account) => total + account.balance, 0);
+function accountNumberKey(value: string): string {
+  return value.replace(/\s/g, "");
 }
 
+function isCurrentAccount(account: ItmsSavingsAccountBalance): boolean {
+  return (
+    accountNumberKey(account.accountNumber) === DFCC_CURRENT_ORDINARY.accountNumber ||
+    /current/i.test(account.accountType)
+  );
+}
+
+function isSavingsAccount(account: ItmsSavingsAccountBalance): boolean {
+  if (isCurrentAccount(account)) return false;
+  const number = accountNumberKey(account.accountNumber);
+  return (
+    number === DFCC_SAVINGS_ACCOUNT.accountNumber ||
+    /sav|vardhana|xtreme/i.test(account.accountType)
+  );
+}
+
+function accountLine(
+  account: ItmsSavingsAccountBalance | undefined,
+  fallback: { accountType: string; accountNumber: string },
+): NonNullable<LetterProductSection["accounts"]>[number] {
+  if (!account) {
+    return { accountType: fallback.accountType, accountNumber: fallback.accountNumber, amountDisplay: "" };
+  }
+  return {
+    accountType: account.accountType || fallback.accountType,
+    accountNumber: account.accountNumber || fallback.accountNumber,
+    amountDisplay: account.balanceRecorded ? formatAccountAmount(account.balance) : "",
+  };
+}
+
+/** Current and savings rows for the DFCC account letter, taken from the ITMS account register. */
 export function accountLetterLines(
   savingsAccounts: ItmsSavingsAccountBalance[],
-  currentOrdinaryBalance: number,
 ): LetterProductSection["accounts"] {
-  return [
-    {
-      accountType: DFCC_CURRENT_ORDINARY.accountType,
-      accountNumber: DFCC_CURRENT_ORDINARY.accountNumber,
-      amountDisplay: formatAccountAmount(currentOrdinaryBalance),
-    },
-    {
-      accountType: DFCC_SAVINGS_ACCOUNT.accountType,
-      accountNumber: DFCC_SAVINGS_ACCOUNT.accountNumber,
-      amountDisplay: formatAccountAmount(savingsBalanceForLetter(savingsAccounts)),
-    },
-  ];
+  const current = savingsAccounts.find(isCurrentAccount);
+  const savings =
+    savingsAccounts.find(isSavingsAccount) ?? savingsAccounts.find((account) => !isCurrentAccount(account));
+  return [accountLine(current, DFCC_CURRENT_ORDINARY), accountLine(savings, DFCC_SAVINGS_ACCOUNT)];
 }
 
 function buildSections(
@@ -99,7 +120,9 @@ function buildSections(
     sections.push({
       product: "fd",
       title: "Fixed Deposits",
-      lines: sortHoldings(group.fds).map((h) => holdingToLetterLine(h, "FD", h.fileNo)),
+      lines: sortHoldings(group.fds).map((h) =>
+        holdingToLetterLine(h, "FD", h.accountOrIsin?.trim() ?? ""),
+      ),
     });
   }
   if (products.includes("repo") && group.repos.length > 0) {
@@ -139,19 +162,51 @@ export function buildOurRef(year: string, seq: string): string {
   return `MSPS/${cleanYear}/${cleanSeq}`;
 }
 
+export function buildCdsLetterModel(
+  ctx: Omit<BuildLetterContext, "group" | "addressee"> & { cdsRows: CdsDebentureRow[] },
+): AuditLetterModel | null {
+  if (ctx.cdsRows.length === 0) return null;
+  const year = ctx.ourRefYear?.trim() || yearFromIso(ctx.letterDate);
+  return {
+    letterDateLabel: formatLetterDateLabel(ctx.letterDate),
+    asAtLabel: formatLetterDateLabel(ctx.asAtDate),
+    ourRef: buildOurRef(year, ctx.ourRefSeq),
+    addressee: CDS_ADDRESSEE,
+    auditor: ctx.auditor,
+    mspsEmail: MSPS_EMAIL,
+    sections: [
+      {
+        product: "cds",
+        title: "",
+        lines: [],
+        cdsRows: ctx.cdsRows,
+      },
+    ],
+    product: "cds",
+    bodyFont: ctx.bodyFont,
+  };
+}
+
+export function listCdsDebentureRows(
+  master: MasterPortfolio,
+  itmsHoldings: ItmsPortfolioHoldings,
+): CdsDebentureRow[] {
+  return cdsDebentureRows(master, itmsHoldings);
+}
+
 export function buildAuditLetterModel(
   ctx: BuildLetterContext,
   product: LetterProduct,
 ): AuditLetterModel | null {
   const sections =
     product === "account"
-      ? isDfccGroup(ctx.group) && ctx.currentOrdinaryBalance != null
+      ? isDfccGroup(ctx.group)
         ? [
             {
               product: "account" as const,
               title: "",
               lines: [],
-              accounts: accountLetterLines(ctx.savingsAccounts ?? [], ctx.currentOrdinaryBalance),
+              accounts: accountLetterLines(ctx.savingsAccounts ?? []),
             },
           ]
         : []

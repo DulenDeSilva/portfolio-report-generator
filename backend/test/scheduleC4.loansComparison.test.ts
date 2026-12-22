@@ -95,4 +95,31 @@ describe("Schedule C4 loans to members comparison", () => {
     expect(parsed.text).toContain("107,513,194");
     expect(parsed.text).not.toContain("6,508,701,637.00");
   });
+
+  it("keeps the period-wise report on one page with the loans comparison", async () => {
+    const holdings = Array.from({ length: 13 }, (_, i) => ({
+      fileNo: "",
+      institution: "Bank of Ceylon",
+      type: "FD",
+      amount: money("100"),
+      section: "FIXED_DEPOSITS" as const,
+      sourceRow: i + 1,
+      maturityDate: new Date(Date.UTC(2026 + i, 5, 30)),
+    }));
+    const report = buildScheduleC4(
+      { ...master(), holdings, asAtLabel: "15th September 2026" },
+      {
+        loansAsAtDate: "2026-09-15",
+        loansAsAtAmount: "6508701637",
+        loansCompareDate: "2026-06-15",
+        loansCompareAmount: "6401188443",
+      },
+    );
+    const pdf = await renderScheduleC4PdfBuffer(report);
+    const { PDFParse } = await import("pdf-parse");
+    const parsed = await new PDFParse({ data: pdf }).getText();
+    expect(parsed.text).toContain("-- 1 of 1 --");
+    expect(parsed.text).toContain("Increase");
+    expect(parsed.text).not.toContain("-- 2 of 2 --");
+  });
 });
