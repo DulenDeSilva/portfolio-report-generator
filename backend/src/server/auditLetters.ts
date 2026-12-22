@@ -3,6 +3,7 @@ import { fetchSavingsAccountBalances, ItmsClientError } from "../integrations/it
 import { loadItmsConfig } from "../integrations/itmsConfig.js";
 import { loadItmsReportSource } from "./itmsPortfolio.js";
 import {
+  accountLetterLines,
   availableProductsForGroup,
   buildAuditLetterModel,
   buildCdsLetterModel,
@@ -11,9 +12,8 @@ import {
   listCdsDebentureRows,
   listInstitutionsForLetters,
   resolveInstitutionGroup,
-  savingsBalanceForLetter,
 } from "../letters/buildLetter.js";
-import { yearFromIso } from "../letters/format.js";
+import { normalizePartyKey, yearFromIso } from "../letters/format.js";
 import { letterBodyFontFromBody } from "../letters/letterFont.js";
 import { renderAuditLetterDocx } from "../letters/renderDocx.js";
 import { renderAuditLetterHtml } from "../letters/renderHtml.js";
@@ -21,14 +21,11 @@ import { renderAuditLetterPdf } from "../letters/renderPdf.js";
 import {
   DEFAULT_AUDITOR,
   DFCC_BANK_LABEL,
-  DFCC_CURRENT_ORDINARY,
-  DFCC_SAVINGS_ACCOUNT,
   type LetterAddressee,
   type LetterAuditor,
   type LetterCounterpartySummary,
   type LetterProduct,
 } from "../letters/types.js";
-import { formatAccountAmount, normalizePartyKey } from "../letters/format.js";
 
 function errorMessage(err: unknown): string {
   if (err instanceof ItmsClientError) return err.message;
@@ -150,18 +147,6 @@ function withDfccAccounts(counterparties: LetterCounterpartySummary[]): LetterCo
   ].sort((a, b) => a.label.localeCompare(b.label, "en"));
 }
 
-function parseCurrentOrdinaryBalance(raw: unknown): number {
-  const text = String(raw ?? "").trim().replace(/,/g, "");
-  if (!text) {
-    throw new ItmsClientError("Enter the Current - Ordinary account balance.");
-  }
-  const balance = Number(text);
-  if (!Number.isFinite(balance) || balance < 0) {
-    throw new ItmsClientError("Current - Ordinary balance must be a number.");
-  }
-  return balance;
-}
-
 function letterGroup(
   master: Parameters<typeof resolveInstitutionGroup>[0],
   holdings: Parameters<typeof resolveInstitutionGroup>[1],
@@ -181,14 +166,7 @@ export function registerAuditLetterRoutes(app: Express): void {
       res.json({
         asAtDate,
         counterparties,
-        dfccAccounts: [
-          {
-            accountType: DFCC_SAVINGS_ACCOUNT.accountType,
-            accountNumber: DFCC_SAVINGS_ACCOUNT.accountNumber,
-            amountDisplay: formatAccountAmount(savingsBalanceForLetter(savingsAccounts)),
-          },
-        ],
-        currentOrdinary: DFCC_CURRENT_ORDINARY,
+        dfccAccounts: accountLetterLines(savingsAccounts),
         defaults: {
           auditor: DEFAULT_AUDITOR,
           letterDate: asAtDate,
@@ -226,9 +204,6 @@ export function registerAuditLetterRoutes(app: Express): void {
       const auditor = parseAuditor(body.auditor);
       const trustees = parseTrustees(body.trustees);
       const bodyFont = letterBodyFontFromBody(body);
-      const currentOrdinaryBalance = products.includes("account")
-        ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
-        : undefined;
       if (products.includes("account") && (!group || !isDfccGroup(group))) {
         throw new ItmsClientError("The account letter is generated for DFCC Bank.");
       }
@@ -269,7 +244,6 @@ export function registerAuditLetterRoutes(app: Express): void {
               group,
               trustees,
               savingsAccounts,
-              currentOrdinaryBalance,
               bodyFont,
             },
             product,
@@ -333,9 +307,6 @@ export function registerAuditLetterRoutes(app: Express): void {
       const formats = parseFormats(body.formats);
       const trustees = parseTrustees(body.trustees);
       const bodyFont = letterBodyFontFromBody(body);
-      const currentOrdinaryBalance = products.includes("account")
-        ? parseCurrentOrdinaryBalance(body.currentOrdinaryBalance)
-        : undefined;
       if (products.includes("account") && (!group || !isDfccGroup(group))) {
         throw new ItmsClientError("The account letter is generated for DFCC Bank.");
       }
@@ -373,7 +344,6 @@ export function registerAuditLetterRoutes(app: Express): void {
               group,
               trustees,
               savingsAccounts,
-              currentOrdinaryBalance,
               bodyFont,
             },
             product,

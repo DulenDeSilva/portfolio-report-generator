@@ -57,25 +57,29 @@ describe("audit letter formatting", () => {
     ).toEqual(["Ravin", "Manager,", "Bank of Ceylon,", "Colombo 02."]);
   });
 
-  it("puts Current - Ordinary and the ITMS savings accounts on the DFCC account letter", () => {
+  it("puts the ITMS current and savings accounts on the DFCC account letter", () => {
     expect(formatAccountAmount(23_488_074.34)).toBe("23,488,074.34");
-    expect(
-      accountLetterLines(
-        [
-          {
-            accountType: "DFCC Savings",
-            accountNumber: "",
-            bankName: "DFCC Bank",
-            balance: 1_274_357_833.52,
-          },
-        ],
-        23_488_074.34,
-      ),
-    ).toEqual([
+    const accounts = [
       {
         accountType: "Current - Ordinary",
         accountNumber: "101045423272",
-        amountDisplay: "23,488,074.34",
+        bankName: "DFCC Bank",
+        balance: 0,
+        balanceRecorded: false,
+      },
+      {
+        accountType: "Vardhana Xtreme Saver",
+        accountNumber: "102081096535",
+        bankName: "DFCC Bank",
+        balance: 1_274_357_833.52,
+        balanceRecorded: true,
+      },
+    ];
+    expect(accountLetterLines(accounts)).toEqual([
+      {
+        accountType: "Current - Ordinary",
+        accountNumber: "101045423272",
+        amountDisplay: "",
       },
       {
         accountType: "Vardhana Xtreme Saver",
@@ -98,22 +102,14 @@ describe("audit letter formatting", () => {
         },
         auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
         group: emptyDfccGroup(),
-        savingsAccounts: [
-          {
-            accountType: "DFCC Savings",
-            accountNumber: "",
-            bankName: "DFCC Bank",
-            balance: 1_274_357_833.52,
-          },
-        ],
-        currentOrdinaryBalance: 23_488_074.34,
+        savingsAccounts: accounts,
       },
       "account",
     );
     const html = renderAuditLetterHtml(model!);
     expect(html).toContain("Current - Ordinary");
     expect(html).toContain("101045423272");
-    expect(html).toContain("23,488,074.34");
+    expect(html).not.toContain("23,488,074.34");
     expect(html).toContain("Vardhana Xtreme Saver");
     expect(html).toContain("102081096535");
     expect(html).toContain("1,274,357,833.52");
@@ -182,13 +178,13 @@ describe("audit letter formatting", () => {
         group: emptyDfccGroup(),
         savingsAccounts: [
           {
-            accountType: "DFCC Savings",
-            accountNumber: "",
+            accountType: "Vardhana Xtreme Saver",
+            accountNumber: "102081096535",
             bankName: "DFCC Bank",
             balance: 1_274_357_833.52,
+            balanceRecorded: true,
           },
         ],
-        currentOrdinaryBalance: 23_488_074.34,
         bodyFont: { style: "georgia", sizePt: 12 },
       },
       "account",
@@ -219,13 +215,13 @@ describe("audit letter formatting", () => {
         group: emptyDfccGroup(),
         savingsAccounts: [
           {
-            accountType: "DFCC Savings",
-            accountNumber: "",
+            accountType: "Vardhana Xtreme Saver",
+            accountNumber: "102081096535",
             bankName: "DFCC Bank",
             balance: 1_274_357_833.52,
+            balanceRecorded: true,
           },
         ],
-        currentOrdinaryBalance: 23_488_074.34,
       },
       "account",
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { savingsBalanceAsAt } from "../src/integrations/itmsClient.js";
+import { isCurrentBankAccount, savingsBalanceAsAt, savingsBalanceStatus } from "../src/integrations/itmsClient.js";
 
 const account = { id: 1, opening_balance: "1000.00", created_at: "2026-01-01T00:00:00.000Z" };
 
@@ -26,6 +26,18 @@ describe("savingsBalanceAsAt", () => {
 
   it("counts the opening balance even for dates before the account was created", () => {
     expect(savingsBalanceAsAt(account, [], "2025-12-31")).toBe(1000);
+  });
+
+  it("treats a zero opening balance with no entries as not yet recorded", () => {
+    expect(savingsBalanceStatus({ id: 2, opening_balance: "0.00" }, [], "2025-12-31")).toEqual({
+      balance: 0,
+      recorded: false,
+    });
+  });
+
+  it("recognises the DFCC current account in the savings register", () => {
+    expect(isCurrentBankAccount({ account_name: "Current - Ordinary", account_number: "101045423272" })).toBe(true);
+    expect(isCurrentBankAccount({ account_name: "Vardhana Xtreme Saver", account_number: "102081096535" })).toBe(false);
   });
 });
 

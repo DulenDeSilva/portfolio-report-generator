@@ -83,13 +83,13 @@ export interface LetterCounterpartySummary {
   debentureIssues: Array<Pick<DebentureIssueBlock, "id" | "title" | "quantityDisplay" | "rateDisplay">>;
 }
 
-/** DFCC current account confirmed on the account letter. Balance is entered when the letter is generated. */
+/** Fallback labels when the ITMS current-account record is missing. Details otherwise come from ITMS. */
 export const DFCC_CURRENT_ORDINARY = {
   accountType: "Current - Ordinary",
   accountNumber: "101045423272",
 };
 
-/** DFCC savings account on the account letter. The balance comes from ITMS. */
+/** Fallback labels when the ITMS savings-account record is missing. Details otherwise come from ITMS. */
 export const DFCC_SAVINGS_ACCOUNT = {
   accountType: "Vardhana Xtreme Saver",
   accountNumber: "102081096535",
