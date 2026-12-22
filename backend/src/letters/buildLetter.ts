@@ -99,7 +99,9 @@ function buildSections(
     sections.push({
       product: "fd",
       title: "Fixed Deposits",
-      lines: sortHoldings(group.fds).map((h) => holdingToLetterLine(h, "FD", h.fileNo)),
+      lines: sortHoldings(group.fds).map((h) =>
+        holdingToLetterLine(h, "FD", h.accountOrIsin?.trim() ?? ""),
+      ),
     });
   }
   if (products.includes("repo") && group.repos.length > 0) {

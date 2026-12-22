@@ -9,7 +9,7 @@ import type {
   ItmsPortfolioHoldings,
   ItmsRepoRow,
 } from "./itmsClient.js";
-import { firstPositiveAmount, parseIsoDate } from "./itmsClient.js";
+import { fdAccountNumber, firstPositiveAmount, parseIsoDate } from "./itmsClient.js";
 
 function formatAsAtLabel(asAtDate: string): string {
   const d = parseIsoDate(asAtDate);
@@ -104,6 +104,7 @@ function fdToHolding(row: ItmsFixedDepositRow, index: number): Holding {
     fileNo: String(row.file_number ?? row.request_no ?? "").trim(),
     institution: rowInstitution(row),
     type: "FD",
+    accountOrIsin: fdAccountNumber(row) || undefined,
     amount,
     interestRate: rate,
     period: formatPeriod(row.period_days, startDate, maturityDate),

@@ -23,6 +23,45 @@ export interface ItmsFixedDepositRow {
   requested_amount?: number | string | null;
   status?: string | null;
   current_approval_level?: string | null;
+  /** FD account number entered on the fixed deposit request. Digits, kept as text. */
+  account_number?: string | null;
+  accountNumber?: string | null;
+}
+
+/** Account number stored on the FD request. Blank when the new column is empty. */
+export function fdAccountNumber(row: ItmsFixedDepositRow): string {
+  return String(row.account_number ?? row.accountNumber ?? "").trim();
+}
+
+/**
+ * Copy each FD account number from the request register onto the report row.
+ * Report rows are matched by request number, then by file number.
+ */
+export function attachFdAccountNumbers(
+  rows: ItmsFixedDepositRow[],
+  requests: ItmsFixedDepositRow[],
+): ItmsFixedDepositRow[] {
+  const byRequest = new Map<string, string>();
+  const byFile = new Map<string, string>();
+  for (const request of requests) {
+    const account = fdAccountNumber(request);
+    if (!account) continue;
+    const requestNo = String(request.request_no ?? "").trim();
+    const fileNo = String(request.file_number ?? "").trim();
+    if (requestNo) byRequest.set(requestNo, account);
+    if (fileNo) byFile.set(fileNo, account);
+  }
+  return rows.map((row) => {
+    const existing = fdAccountNumber(row);
+    if (existing) return { ...row, account_number: existing };
+    const requestNo = String(row.request_no ?? "").trim();
+    const fileNo = String(row.file_number ?? "").trim();
+    const account =
+      (requestNo ? byRequest.get(requestNo) : undefined) ??
+      (fileNo ? byFile.get(fileNo) : undefined) ??
+      "";
+    return { ...row, account_number: account };
+  });
 }
 
 export interface ItmsRepoRow {
@@ -545,6 +584,14 @@ export async function fetchApprovedFixedDeposits(
       fetchCounterpartyCatalog(config, token),
     ]);
     rows = enrichFixedDepositCounterpartyNames(requestRows, buildCounterpartyLookup(catalog));
+  }
+
+  // The FD report does not return account_number. Letters need the request column.
+  try {
+    const requests = await fetchApprovedRequests(config, token);
+    rows = attachFdAccountNumbers(rows, requests);
+  } catch (err) {
+    console.warn(`[ITMS] FD account numbers unavailable: ${errorText(err)}`);
   }
 
   return filterLiveApprovedFixedDeposits(rows, asAtDate);

@@ -29,7 +29,21 @@ describe("savingsBalanceAsAt", () => {
   });
 });
 
-import { issuerRatingForPeriod, issuerRatingsByInstitution } from "../src/integrations/itmsClient.js";
+import {
+  attachFdAccountNumbers,
+  issuerRatingForPeriod,
+  issuerRatingsByInstitution,
+} from "../src/integrations/itmsClient.js";
+
+describe("attachFdAccountNumbers", () => {
+  it("copies the request account number onto the FD report row", () => {
+    const rows = attachFdAccountNumbers(
+      [{ file_number: "202", request_no: "FD-202" }],
+      [{ file_number: "202", request_no: "FD-202", account_number: "001234567890" }],
+    );
+    expect(rows[0]?.account_number).toBe("001234567890");
+  });
+});
 
 describe("issuerRatingsByInstitution", () => {
   const rows = [

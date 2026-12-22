@@ -323,4 +323,52 @@ describe("audit letter formatting", () => {
       groups.find((g) => g.label === "National Savings Bank")?.repoRefs.get(1),
     ).toBe("CusRepo-1-202500003375");
   });
+
+  it("prints the FD account number on the letter, not the file number", () => {
+    const itmsHoldings = {
+      fixedDeposits: [
+        {
+          portfolio: "Hatton National Bank FD",
+          file_number: "202",
+          request_no: "FD-202",
+          account_number: "001234567890",
+          value_date: "2024-01-01",
+          maturity_date: "2026-01-01",
+          requested_amount: 50,
+          target_yield: 9,
+          status: "Approved",
+          current_approval_level: "final_approved",
+        },
+      ],
+      repos: [],
+      debentures: [],
+      gsecs: [],
+    };
+    const master = buildMasterFromItmsHoldings(itmsHoldings, {
+      asAtDate: "2025-12-31",
+      entityName: "MSPS",
+    });
+    const group = groupLetterInstitutions(master, itmsHoldings)[0]!;
+    const model = buildAuditLetterModel(
+      {
+        asAtDate: "2025-12-31",
+        letterDate: "2026-01-13",
+        ourRefSeq: "23",
+        addressee: {
+          contactName: "",
+          contactTitle: "",
+          organization: "Hatton National Bank",
+          addressLines: [],
+          salutation: "Sir / Madam",
+        },
+        auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+        group,
+      },
+      "fd",
+    );
+    const html = renderAuditLetterHtml(model!);
+    expect(model?.sections[0]?.lines[0]?.accountOrRef).toBe("001234567890");
+    expect(html).toContain("001234567890");
+    expect(html).not.toContain(">202<");
+  });
 });
