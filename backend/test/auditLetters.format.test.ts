@@ -4,6 +4,7 @@ import { accountLetterLines, buildOurRef, emptyDfccGroup } from "../src/letters/
 import { renderAuditLetterHtml } from "../src/letters/renderHtml.js";
 import { buildAuditLetterModel } from "../src/letters/buildLetter.js";
 import { letterBodyFontFromBody } from "../src/letters/letterFont.js";
+import { LETTER_LEFT_MARGIN_CM, LETTER_LEFT_MARGIN_TWIPS } from "../src/letters/layout.js";
 import {
   formatAccountAmount,
   formatAddresseeLines,
@@ -112,6 +113,42 @@ describe("audit letter formatting", () => {
     expect(html).toContain("1,274,357,833.52");
   });
 
+  it("shows the debenture quantity as a rupee amount", () => {
+    const html = renderAuditLetterHtml({
+      letterDateLabel: "13th January 2026",
+      asAtLabel: "31st December 2025",
+      ourRef: "MSPS/2026/23",
+      addressee: {
+        contactName: "Manager",
+        contactTitle: "",
+        organization: "Hatton National Bank",
+        addressLines: ["Colombo"],
+        salutation: "Sir",
+      },
+      auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+      mspsEmail: "msps@sltnet.lk",
+      product: "debenture",
+      sections: [
+        {
+          product: "debenture",
+          title: "Debentures",
+          lines: [],
+          issues: [
+            {
+              id: "hnb-2019",
+              title: "Hatton National Bank – Debenture Issue 2019",
+              quantityDisplay: "2,543,000",
+              rateDisplay: "12.80%",
+              trustee: "Bank of Ceylon",
+            },
+          ],
+        },
+      ],
+    });
+    expect(html).toContain("Rs.2,543,000 (Rs. 100/- per debenture)");
+    expect(html).not.toContain("2,543,000 debentures");
+  });
+
   it("uses the chosen letter body font and size", () => {
     expect(letterBodyFontFromBody({ fontStyle: "arial", fontSize: "12" })).toEqual({
       style: "arial",
@@ -121,7 +158,7 @@ describe("audit letter formatting", () => {
       style: "cambria",
       sizePt: 11,
     });
-    expect(letterBodyFontFromBody({})).toEqual({ style: "times", sizePt: 10 });
+    expect(letterBodyFontFromBody({})).toEqual({ style: "times", sizePt: 12 });
 
     const model = buildAuditLetterModel(
       {
@@ -153,8 +190,42 @@ describe("audit letter formatting", () => {
     const html = renderAuditLetterHtml(model!);
     expect(html).toContain('font-family: Georgia, \'Times New Roman\', serif');
     expect(html).toContain("font-size: 12pt");
-    expect(html).toContain("font-size: 10pt");
+    expect(html).toContain(".letter-content { font-family: Georgia, 'Times New Roman', serif; font-size: 12pt; }");
     expect(html).toContain("Old English Text MT");
+  });
+
+  it("sets a 2 cm left margin on the letter", () => {
+    expect(LETTER_LEFT_MARGIN_CM).toBe(2);
+    expect(LETTER_LEFT_MARGIN_TWIPS).toBe(1134);
+    const model = buildAuditLetterModel(
+      {
+        asAtDate: "2025-12-31",
+        letterDate: "2026-01-13",
+        ourRefSeq: "23",
+        addressee: {
+          contactName: "Mr. Sanjeewa Subasinghe",
+          contactTitle: "Branch Manager",
+          organization: "DFCC Bank PLC",
+          addressLines: ["Colombo 02"],
+          salutation: "Sir",
+        },
+        auditor: { name: "KPMG", addressLines: ["Colombo 03"] },
+        group: emptyDfccGroup(),
+        savingsAccounts: [
+          {
+            accountType: "DFCC Savings",
+            accountNumber: "",
+            bankName: "DFCC Bank",
+            balance: 1_274_357_833.52,
+          },
+        ],
+        currentOrdinaryBalance: 23_488_074.34,
+      },
+      "account",
+    );
+    const html = renderAuditLetterHtml(model!);
+    expect(html).toContain("padding: 24px 24px 24px 2cm");
+    expect(html).toContain("margin: 1.5cm 1.5cm 1.5cm 2cm");
   });
 
   it("formats rates and our ref", () => {

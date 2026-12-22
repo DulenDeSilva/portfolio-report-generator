@@ -13,6 +13,7 @@ import {
   WidthType,
 } from "docx";
 import { formatAddresseeLines } from "./format.js";
+import { LETTER_LEFT_MARGIN_TWIPS } from "./layout.js";
 import { resolveLetterBodyFont, type LetterFontFaces } from "./letterFont.js";
 import type { AuditLetterModel, LetterInvestmentLine, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
@@ -73,7 +74,7 @@ function debentureParagraphs(section: LetterProductSection, body: LetterFontFace
     blocks.push(
       ...blank(1),
       p(issue.title, { bold: true }, body),
-      p(`${issue.quantityDisplay} debentures (Rs. 100/- per debenture)`, undefined, body),
+      p(`Rs.${issue.quantityDisplay} (Rs. 100/- per debenture)`, undefined, body),
       p(`Interest Rate Applicable – ${issue.rateDisplay} p.a.`, undefined, body),
       p(`Trustee to the Issue – ${issue.trustee || "________________"}`, undefined, body),
     );
@@ -255,7 +256,13 @@ export async function renderAuditLetterDocx(model: AuditLetterModel): Promise<Bu
   const document = new Document({
     sections: [
       {
-        properties: {},
+        properties: {
+          page: {
+            margin: {
+              left: LETTER_LEFT_MARGIN_TWIPS,
+            },
+          },
+        },
         headers: {
           default: new Header({
             children: [],

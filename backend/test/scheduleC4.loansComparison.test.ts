@@ -75,4 +75,24 @@ describe("Schedule C4 loans to members comparison", () => {
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(xlsx.length).toBeGreaterThan(100);
   });
+
+  it("prints the comparison as whole rupees", async () => {
+    const report = buildScheduleC4(master(), {
+      loansAsAtDate: "2026-09-15",
+      loansAsAtAmount: "6508701637",
+      loansCompareDate: "2026-06-15",
+      loansCompareAmount: "6401188443",
+    });
+    const pdf = await renderScheduleC4PdfBuffer(report);
+    const { PDFParse } = await import("pdf-parse");
+    const parsed = await new PDFParse({ data: pdf }).getText();
+    expect(parsed.text).toContain("Loans to Members");
+    expect(parsed.text).toContain("As at 15.09.2026");
+    expect(parsed.text).toContain("6,508,701,637");
+    expect(parsed.text).toContain("As at 15.06.2026");
+    expect(parsed.text).toContain("6,401,188,443");
+    expect(parsed.text).toContain("Increase");
+    expect(parsed.text).toContain("107,513,194");
+    expect(parsed.text).not.toContain("6,508,701,637.00");
+  });
 });

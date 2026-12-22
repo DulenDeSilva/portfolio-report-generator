@@ -719,6 +719,27 @@ export async function fetchSavingsAccountBalances(
   );
 }
 
+export interface ItmsMemberLoanEntry {
+  loan_date?: string | Date | null;
+  loan_amount?: number | string | null;
+  figure_type?: string | null;
+}
+
+/** Member loan balance entries, including whether each one is a Committee Meeting Figure. */
+export async function fetchMemberLoanEntries(
+  config: ItmsConfig = loadItmsConfig(),
+  accessToken?: string,
+): Promise<ItmsMemberLoanEntry[]> {
+  const token = await resolveItmsToken(accessToken, config);
+  return unwrapDataArray<ItmsMemberLoanEntry>(
+    await readJson<unknown>(
+      await fetch(`${config.baseUrl}/member-loans`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    ),
+  );
+}
+
 /** Loans to members outstanding on the as-at date, from the ITMS member loan register. */
 export async function fetchLoansToMembers(
   asAtDate: string,

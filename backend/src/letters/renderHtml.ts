@@ -21,7 +21,7 @@ function debentureBlocks(section: LetterProductSection): string {
       (issue) => `
       <p>
         <strong>${esc(issue.title)}</strong><br/>
-        ${esc(issue.quantityDisplay)} debentures (Rs. 100/- per debenture)<br/>
+        Rs.${esc(issue.quantityDisplay)} (Rs. 100/- per debenture)<br/>
         Interest Rate Applicable – ${esc(issue.rateDisplay)} p.a.<br/>
         Trustee to the Issue – ${esc(issue.trustee || "________________")}
       </p>`,
@@ -109,7 +109,8 @@ export function renderAuditLetterHtml(model: AuditLetterModel): string {
 <head>
 <meta charset="utf-8"/>
 <style>
-  body { font-family: "Times New Roman", Times, serif; color: #111; margin: 0; padding: 24px; max-width: 800px; }
+  @page { size: A4; margin: 1.5cm 1.5cm 1.5cm 2cm; }
+  body { font-family: "Times New Roman", Times, serif; color: #111; margin: 0; padding: 24px 24px 24px 2cm; max-width: 800px; }
   .letterhead { border-bottom: 1px solid #ccc; padding-bottom: 12px; margin-bottom: 16px; text-align: center; font-family: "Times New Roman", Times, serif; }
   .letterhead h1 { font-family: "Old English Text MT", serif; font-weight: normal; font-size: 28px; margin: 0 0 4px; }
   .letterhead .sub { font-size: 13px; margin: 0 0 8px; }

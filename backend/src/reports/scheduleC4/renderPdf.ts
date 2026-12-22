@@ -1,6 +1,6 @@
 import { createWriteStream } from "node:fs";
 import { Writable } from "node:stream";
-import { formatMoney } from "../../core/money.js";
+import { formatMoney, formatWhole } from "../../core/money.js";
 import { periodWiseMaturityBarChartPng } from "../shared/chartImage.js";
 import {
   CONTENT_W,
@@ -47,8 +47,8 @@ function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: numb
 
   y = drawSingleRowTableHeaders(doc, y, cols, width, { rowH, fontSize: 9, left });
   for (const row of [
-    { label: `As at ${cmp.asAtLabel}`, amount: formatMoney(cmp.asAtAmount) },
-    { label: `As at ${cmp.compareLabel}`, amount: formatMoney(cmp.compareAmount) },
+    { label: `As at ${cmp.asAtLabel}`, amount: formatWhole(cmp.asAtAmount) },
+    { label: `As at ${cmp.compareLabel}`, amount: formatWhole(cmp.compareAmount) },
   ]) {
     y = drawBorderedDataRow(doc, y, cols, row, rowH, false, 9, left);
   }
@@ -56,7 +56,7 @@ function drawLoansComparison(doc: PdfDoc, report: ScheduleC4Report, startY: numb
     doc,
     y,
     cols,
-    { label: cmp.direction, amount: formatMoney(cmp.difference) },
+    { label: cmp.direction, amount: formatWhole(cmp.difference) },
     rowH,
     true,
     9,

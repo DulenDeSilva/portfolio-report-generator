@@ -2,6 +2,12 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import { formatAddresseeLines } from "./format.js";
+import {
+  LETTER_LEFT_MARGIN_PT,
+  LETTER_PDF_CONTENT_WIDTH_PT,
+  LETTER_PDF_RIGHT_EDGE_PT,
+  LETTER_PDF_RIGHT_MARGIN_PT,
+} from "./layout.js";
 import { resolveLetterBodyFont, type LetterFontFaces } from "./letterFont.js";
 import type { AuditLetterModel, LetterProductSection } from "./types.js";
 import { DEBENTURE_HOLDER, MSPS_LETTERHEAD } from "./types.js";
@@ -43,6 +49,63 @@ function registerBodyFonts(doc: PDFKit.PDFDocument, font: LetterFontFaces): { re
   return { regular: font.pdf.regular, bold: font.pdf.bold };
 }
 
+interface PdfTableColumn {
+  header: string;
+  width: number;
+  align?: "left" | "right";
+}
+
+function columnWidths(weights: number[]): number[] {
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  return weights.map((weight) => (LETTER_PDF_CONTENT_WIDTH_PT * weight) / total);
+}
+
+function drawPdfTable(
+  doc: PDFKit.PDFDocument,
+  fonts: { regular: string; bold: string },
+  fontSize: number,
+  columns: PdfTableColumn[],
+  rows: string[][],
+): void {
+  const left = LETTER_LEFT_MARGIN_PT;
+  const padX = 4;
+  const padY = 3;
+  let y = doc.y + 6;
+
+  const drawRow = (values: string[], bold: boolean) => {
+    doc.font(bold ? fonts.bold : fonts.regular).fontSize(fontSize);
+    const textHeights = values.map((value, index) =>
+      doc.heightOfString(value || " ", { width: Math.max(12, columns[index]!.width - padX * 2) }),
+    );
+    const rowHeight = Math.max(fontSize + padY * 2, ...textHeights.map((height) => height + padY * 2));
+    if (y + rowHeight > doc.page.height - doc.page.margins.bottom) {
+      doc.addPage();
+      y = doc.page.margins.top;
+    }
+    let x = left;
+    doc.lineWidth(0.6).strokeColor("#000000");
+    for (let index = 0; index < columns.length; index++) {
+      const column = columns[index]!;
+      doc.rect(x, y, column.width, rowHeight).stroke();
+      doc.fillColor("#000000").text(values[index] ?? "", x + padX, y + padY, {
+        width: Math.max(12, column.width - padX * 2),
+        align: column.align ?? "left",
+      });
+      x += column.width;
+    }
+    y += rowHeight;
+  };
+
+  drawRow(
+    columns.map((column) => column.header),
+    true,
+  );
+  for (const row of rows) drawRow(row, false);
+
+  doc.x = left;
+  doc.y = y + 8;
+}
+
 function writeInvestmentTable(
   doc: PDFKit.PDFDocument,
   section: LetterProductSection,
@@ -52,11 +115,22 @@ function writeInvestmentTable(
 ): void {
   doc.moveDown(0.4);
   if (section.product === "account") {
-    doc.font(fonts.bold).fontSize(tableSize).text("Account Type          Account Number          Amount (Rs.)");
-    doc.font(fonts.regular).fontSize(tableSize);
-    for (const account of section.accounts ?? []) {
-      doc.text(`${account.accountType}          ${account.accountNumber}          ${account.amountDisplay}`);
-    }
+    const widths = columnWidths([2.2, 1.7, 1.5]);
+    drawPdfTable(
+      doc,
+      fonts,
+      tableSize,
+      [
+        { header: "Account Type", width: widths[0]! },
+        { header: "Account Number", width: widths[1]! },
+        { header: "Amount (Rs.)", width: widths[2]!, align: "right" },
+      ],
+      (section.accounts ?? []).map((account) => [
+        account.accountType,
+        account.accountNumber,
+        account.amountDisplay,
+      ]),
+    );
     return;
   }
   if (section.product === "debenture") {
@@ -64,7 +138,7 @@ function writeInvestmentTable(
     for (const issue of section.issues ?? []) {
       doc.moveDown(0.3);
       doc.font(fonts.bold).fontSize(bodySize).text(issue.title);
-      doc.font(fonts.regular).text(`${issue.quantityDisplay} debentures (Rs. 100/- per debenture)`);
+      doc.font(fonts.regular).text(`Rs.${issue.quantityDisplay} (Rs. 100/- per debenture)`);
       doc.text(`Interest Rate Applicable – ${issue.rateDisplay} p.a.`);
       doc.text(`Trustee to the Issue – ${issue.trustee || "________________"}`);
     }
@@ -75,19 +149,41 @@ function writeInvestmentTable(
     return;
   }
   doc.font(fonts.bold).fontSize(bodySize).text(section.title);
-  doc.font(fonts.bold).fontSize(tableSize);
   const refHeader = section.product === "repo" ? "Ref No." : "Account No.";
-  doc.text(`Invest. Type | ${refHeader} | Deposit | Maturity | Amount (Rs.) | Rate`);
-  doc.font(fonts.regular).fontSize(tableSize);
-  for (const line of section.lines) {
-    doc.text(
-      `${line.investType} | ${line.accountOrRef} | ${line.depositDate} | ${line.maturityDate} | ${line.amountDisplay} | ${line.rateDisplay}`,
-    );
-  }
+  const widths = columnWidths([0.9, 1.7, 1.3, 1.3, 1.6, 0.9]);
+  drawPdfTable(
+    doc,
+    fonts,
+    tableSize,
+    [
+      { header: "Invest. Type", width: widths[0]! },
+      { header: refHeader, width: widths[1]! },
+      { header: "Date of Deposit", width: widths[2]! },
+      { header: "Date of Maturity", width: widths[3]! },
+      { header: "Amount (Rs.)", width: widths[4]!, align: "right" },
+      { header: "Rate", width: widths[5]!, align: "right" },
+    ],
+    section.lines.map((line) => [
+      line.investType,
+      line.accountOrRef,
+      line.depositDate,
+      line.maturityDate,
+      line.amountDisplay,
+      line.rateDisplay,
+    ]),
+  );
 }
 
 export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buffer> {
-  const doc = new PDFDocument({ margin: 50, size: "A4" });
+  const doc = new PDFDocument({
+    size: "A4",
+    margins: {
+      top: 50,
+      bottom: 50,
+      left: LETTER_LEFT_MARGIN_PT,
+      right: LETTER_PDF_RIGHT_MARGIN_PT,
+    },
+  });
   const chunks: Buffer[] = [];
   const done = collect(doc, chunks);
 
@@ -96,8 +192,14 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   const bodyFont = resolveLetterBodyFont(model.bodyFont);
   const fonts = registerBodyFonts(doc, bodyFont);
   doc.font(oldEnglish ? "OldEnglish" : "Times-Bold").fontSize(22);
-  doc.text(MSPS_LETTERHEAD.title, 50, 46, { width: 495, align: "center" });
-  doc.font("Times-Roman").fontSize(10).text(MSPS_LETTERHEAD.trustees, 50, doc.y + 2, { width: 495, align: "center" });
+  doc.text(MSPS_LETTERHEAD.title, LETTER_LEFT_MARGIN_PT, 46, {
+    width: LETTER_PDF_CONTENT_WIDTH_PT,
+    align: "center",
+  });
+  doc.font("Times-Roman").fontSize(10).text(MSPS_LETTERHEAD.trustees, LETTER_LEFT_MARGIN_PT, doc.y + 2, {
+    width: LETTER_PDF_CONTENT_WIDTH_PT,
+    align: "center",
+  });
   let y = doc.y + 8;
   doc.font("Times-Roman").fontSize(9);
   for (const line of [
@@ -105,11 +207,11 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
     ...MSPS_LETTERHEAD.phones,
     MSPS_LETTERHEAD.website,
   ]) {
-    doc.text(line, 300, y, { width: 245, align: "right" });
+    doc.text(line, LETTER_LEFT_MARGIN_PT, y, { width: LETTER_PDF_CONTENT_WIDTH_PT, align: "right" });
     y += 12;
   }
 
-  doc.x = 50;
+  doc.x = LETTER_LEFT_MARGIN_PT;
   doc.y = y + 10;
   doc.moveDown(0.4);
   doc.font(fonts.regular).fontSize(bodyFont.sizePt);
@@ -117,10 +219,13 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   doc.moveDown(1);
   doc.text("Private & Confidential");
   doc.moveDown(1);
-  doc.font(fonts.bold).text("URGENT", 50, doc.y, { width: 495, align: "center" });
+  doc.font(fonts.bold).text("URGENT", LETTER_LEFT_MARGIN_PT, doc.y, {
+    width: LETTER_PDF_CONTENT_WIDTH_PT,
+    align: "center",
+  });
   doc.moveDown(1);
   doc.moveDown(1);
-  doc.font(fonts.regular).text(`Our Ref. ${model.ourRef}`, 50, doc.y);
+  doc.font(fonts.regular).text(`Our Ref. ${model.ourRef}`, LETTER_LEFT_MARGIN_PT, doc.y);
   doc.moveDown(0.8);
   writeAddressee(doc, model);
   doc.moveDown(0.8);
@@ -153,7 +258,12 @@ export async function renderAuditLetterPdf(model: AuditLetterModel): Promise<Buf
   doc.text("-/rp");
 
   doc.moveDown(1.5);
-  doc.moveTo(50, doc.y).lineTo(545, doc.y).dash(3, { space: 3 }).stroke().undash();
+  doc
+    .moveTo(LETTER_LEFT_MARGIN_PT, doc.y)
+    .lineTo(LETTER_PDF_RIGHT_EDGE_PT, doc.y)
+    .dash(3, { space: 3 })
+    .stroke()
+    .undash();
   doc.moveDown(1);
 
   doc.font(fonts.bold).text(`To: M/s. ${model.auditor.name}`);
