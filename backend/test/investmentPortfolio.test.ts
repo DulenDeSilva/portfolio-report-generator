@@ -88,8 +88,13 @@ describe("investment portfolio from ITMS", () => {
     expect(bond?.type).toBe("T/Bond");
     expect(bond?.interestRate).toBeCloseTo(11.25, 2);
     expect(bond?.couponRate).toBeCloseTo(0.12, 5);
-    const bondRow = wb.getWorksheet("Schedule - B")!.getRow(bond!.sourceRow);
+    const sheet = wb.getWorksheet("Schedule - B")!;
+    const bondRow = sheet.getRow(bond!.sourceRow);
     expect(bondRow.getCell(8).numFmt).toBe("0.00%");
+    expect(sheet.getColumn(5).width).toBeGreaterThanOrEqual(22);
+    const bocTotal = sheet.getRows(7, 20)?.find((excelRow) => excelRow.getCell(2).value === "Total - Bank of Ceylon" && excelRow.getCell(5).value != null && excelRow.getCell(1).value == null);
+    expect(bocTotal?.getCell(2).value).toBe("Total - Bank of Ceylon");
+    expect(sheet.getColumn(2).width).toBeGreaterThanOrEqual(32);
   });
 
   it("renders a pdf", async () => {
