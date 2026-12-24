@@ -34,23 +34,28 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
       fitToHeight: 0,
       margins: PAGE_MARGINS,
     },
-    views: [{ showGridLines: false }],
+    views: [{ showGridLines: false, state: "frozen", ySplit: 6 }],
   });
 
-  ws.getColumn(1).width = 22;
-  ws.getColumn(2).width = 28;
-  ws.getColumn(3).width = 20;
-  ws.getColumn(4).width = 18;
-  ws.getColumn(5).width = 18;
-  ws.getColumn(6).width = 14;
-  ws.getColumn(7).width = 14;
+  // Widths fit the longest institution names, whole-rupee totals, dates, and ISINs.
+  ws.getColumn(1).width = 12;
+  ws.getColumn(2).width = 32;
+  ws.getColumn(3).width = 16;
+  ws.getColumn(4).width = 20;
+  ws.getColumn(5).width = 22;
+  ws.getColumn(6).width = 12;
+  ws.getColumn(7).width = 12;
   ws.getColumn(8).width = 14;
   ws.getColumn(9).width = 14;
-  ws.getColumn(10).width = 16;
+  ws.getColumn(10).width = 15;
   ws.getColumn(11).width = 16;
 
-  ws.mergeCells(2, 1, 2, 12);
-  ws.mergeCells(3, 1, 3, 12);
+  ws.mergeCells(2, 1, 2, 11);
+  ws.mergeCells(3, 1, 3, 11);
+  const schedule = ws.getCell(1, 11);
+  schedule.value = "Schedule - B";
+  schedule.font = { bold: true, size: 11 };
+  schedule.alignment = { horizontal: "right" };
   const entity = ws.getCell(2, 1);
   entity.value = report.entity;
   entity.font = { bold: true, size: 14 };
@@ -65,6 +70,8 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   let row = 7;
   const sectionRows = new Map<SectionKind, number>();
   for (const section of report.sections) {
+    writeSectionBanner(ws, row, section.summaryLabel);
+    row++;
     const subtotalRows: number[] = [];
     for (const group of section.groups) {
       const start = row;
@@ -74,8 +81,13 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
       }
       const formula = `SUM(D${start}:D${row - 1})`;
       const result = group.rows.reduce((sum, line) => sum + wholeRupees(line.amount), 0);
+      ws.mergeCells(row, 2, row, 4);
+      const subtotalLabel = ws.getCell(row, 2);
+      subtotalLabel.value = `Total - ${group.institution}`;
+      subtotalLabel.font = { bold: true, size: 11 };
+      subtotalLabel.alignment = { horizontal: "left", vertical: "middle" };
       moneyFormula(ws.getCell(row, 5), formula, result, true);
-      paintTotalRow(ws, row, { height: 22, amountCols: [5], fullRow: false });
+      paintTotalRow(ws, row, { height: 22, amountCols: [5] });
       subtotalRows.push(row);
       row++;
     }
@@ -132,20 +144,14 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   const portfolioRow = row;
   row += 3;
 
-  ws.mergeCells(row, 3, row, 9);
-  const summaryTitle = ws.getCell(row, 3);
+  ws.mergeCells(row, 2, row, 7);
+  const summaryTitle = ws.getCell(row, 2);
   summaryTitle.value = `Portfolio Summary as at ${report.asAtLabel}`;
   summaryTitle.font = { bold: true, size: 13 };
   summaryTitle.alignment = { horizontal: "center" };
   row += 2;
 
-  ws.getCell(row, 3).value = "Type of Investment";
-  ws.getCell(row, 5).value = "Amount (Rs.)";
-  ws.getCell(row, 8).value = "% of Total Portfolio";
-  for (const col of [3, 5, 8]) {
-    ws.getCell(row, col).font = { bold: true };
-    ws.getCell(row, col).border = THIN_BORDER;
-  }
+  writeSummaryHeader(ws, row);
   row++;
 
   const summaryLines: { label: string; source: string; result: number }[] = [
@@ -158,28 +164,25 @@ function buildWorkbook(report: InvestmentPortfolioReport): ExcelJS.Workbook {
   ];
   const summaryStart = row;
   for (const line of summaryLines) {
-    ws.getCell(row, 3).value = line.label;
-    ws.getCell(row, 3).border = THIN_BORDER;
-    moneyFormula(ws.getCell(row, 5), line.source, line.result);
-    const share = ws.getCell(row, 8);
-    share.value = { formula: `IF(E${portfolioRow}=0,0,E${row}/E${portfolioRow})`, result: portfolioShare(line.result, investmentsResult + savings + loans) };
-    share.numFmt = "0.00%";
-    share.alignment = { horizontal: "right" };
-    share.border = THIN_BORDER;
+    writeSummaryLine(ws, row, line.label, line.source, line.result, portfolioRow, investmentsResult + savings + loans);
     row++;
   }
-  ws.getCell(row, 3).value = "Total Portfolio";
-  ws.getCell(row, 3).font = { bold: true };
-  ws.getCell(row, 3).border = THIN_BORDER;
-  moneyFormula(ws.getCell(row, 5), `SUM(E${summaryStart}:E${row - 1})`, investmentsResult + savings + loans, true);
-  const shareTotal = ws.getCell(row, 8);
-  shareTotal.value = { formula: `SUM(H${summaryStart}:H${row - 1})`, result: 1 };
+  writeSummaryLine(
+    ws,
+    row,
+    "Total Portfolio",
+    `SUM(E${summaryStart}:E${row - 1})`,
+    investmentsResult + savings + loans,
+    portfolioRow,
+    investmentsResult + savings + loans,
+    true,
+  );
+  const shareTotal = ws.getCell(row, 6);
+  shareTotal.value = { formula: `SUM(F${summaryStart}:F${row - 1})`, result: 1 };
   shareTotal.numFmt = "0.00%";
-  shareTotal.font = { bold: true };
-  shareTotal.alignment = { horizontal: "right" };
-  shareTotal.border = THIN_BORDER;
 
-  ws.pageSetup.printArea = `A1:M${row}`;
+  ws.pageSetup.printArea = `A1:K${row}`;
+  ws.pageSetup.printTitlesRow = "5:6";
   return wb;
 }
 
@@ -229,14 +232,15 @@ function writeHeaders(ws: ExcelJS.Worksheet, row: number): void {
     9: "DATE",
     10: "DATE",
   };
-  ws.getRow(row).height = 18;
-  ws.getRow(row + 1).height = 18;
+  ws.getRow(row).height = 20;
+  ws.getRow(row + 1).height = 20;
   for (let col = 1; col <= 11; col++) {
     for (const headerRow of [row, row + 1]) {
       const cell = ws.getCell(headerRow, col);
-      cell.font = { bold: true, size: 9 };
+      cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
       cell.alignment = { horizontal: "center", vertical: "middle", wrapText: false };
       cell.border = THIN_BORDER;
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } };
     }
   }
   for (const [col, value] of Object.entries(top)) {
@@ -264,8 +268,14 @@ function writeHolding(
   if (line.startDate) ws.getCell(row, 9).value = formatCalendar(line.startDate);
   if (line.maturityDate) ws.getCell(row, 10).value = formatCalendar(line.maturityDate);
   if (line.isin) ws.getCell(row, 11).value = line.isin;
-  for (const col of [1, 2, 3, 4, 6, 7, 8, 9, 10, 11]) {
-    if (ws.getCell(row, col).value != null) ws.getCell(row, col).border = THIN_BORDER;
+  ws.getRow(row).height = 20;
+  for (let col = 1; col <= 11; col++) {
+    const cell = ws.getCell(row, col);
+    cell.border = THIN_BORDER;
+    cell.alignment = {
+      horizontal: col === 1 || col === 7 || col === 9 || col === 10 ? "center" : cell.alignment?.horizontal ?? "left",
+      vertical: "middle",
+    };
   }
 }
 
@@ -288,7 +298,8 @@ function paintTotalRow(
     pattern: "solid",
     fgColor: { argb: opts.strong ? "FF1F4E78" : "FFC5D8F0" },
   };
-  for (let col = 1; col <= 5; col++) {
+  const lastCol = fullRow ? 11 : 5;
+  for (let col = 1; col <= lastCol; col++) {
     if (!fullRow && !amountCols.includes(col)) continue;
     const cell = ws.getCell(row, col);
     const isAmount = amountCols.includes(col) && cell.value != null;
@@ -307,9 +318,84 @@ function paintTotalRow(
 }
 
 function writeFooterLabel(ws: ExcelJS.Worksheet, row: number, label: string): void {
+  ws.mergeCells(row, 2, row, 4);
   const cell = ws.getCell(row, 2);
   cell.value = label;
   cell.font = { bold: true };
+  cell.alignment = { horizontal: "left", vertical: "middle" };
+}
+
+function writeSectionBanner(ws: ExcelJS.Worksheet, row: number, label: string): void {
+  ws.mergeCells(row, 1, row, 11);
+  const cell = ws.getCell(row, 1);
+  cell.value = label;
+  cell.font = { bold: true, size: 11, color: { argb: "FF1F4E78" } };
+  cell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+  cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD6E3F0" } };
+  ws.getRow(row).height = 22;
+  for (let col = 1; col <= 11; col++) {
+    ws.getCell(row, col).border = THIN_BORDER;
+    ws.getCell(row, col).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFD6E3F0" } };
+  }
+}
+
+function writeSummaryHeader(ws: ExcelJS.Worksheet, row: number): void {
+  ws.mergeCells(row, 2, row, 4);
+  ws.mergeCells(row, 6, row, 7);
+  ws.getRow(row).height = 22;
+  const headers: [number, string][] = [
+    [2, "Type of Investment"],
+    [5, "Amount (Rs.)"],
+    [6, "% of Total Portfolio"],
+  ];
+  for (const [col, value] of headers) {
+    const cell = ws.getCell(row, col);
+    cell.value = value;
+    cell.font = { bold: true, size: 10, color: { argb: "FFFFFFFF" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } };
+  }
+  for (let col = 2; col <= 7; col++) {
+    const cell = ws.getCell(row, col);
+    cell.border = THIN_BORDER;
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } };
+  }
+}
+
+function writeSummaryLine(
+  ws: ExcelJS.Worksheet,
+  row: number,
+  label: string,
+  source: string,
+  result: number,
+  portfolioRow: number,
+  portfolioTotal: number,
+  bold = false,
+): void {
+  ws.mergeCells(row, 2, row, 4);
+  ws.mergeCells(row, 6, row, 7);
+  ws.getRow(row).height = 20;
+  const labelCell = ws.getCell(row, 2);
+  labelCell.value = label;
+  labelCell.alignment = { horizontal: "left", vertical: "middle", indent: 1 };
+  if (bold) labelCell.font = { bold: true };
+  moneyFormula(ws.getCell(row, 5), source, result, bold);
+  const share = ws.getCell(row, 6);
+  share.value = {
+    formula: `IF(E${portfolioRow}=0,0,E${row}/E${portfolioRow})`,
+    result: portfolioShare(result, portfolioTotal),
+  };
+  share.numFmt = "0.00%";
+  share.alignment = { horizontal: "right", vertical: "middle" };
+  if (bold) share.font = { bold: true };
+  const fill: ExcelJS.Fill | undefined = bold
+    ? { type: "pattern", pattern: "solid", fgColor: { argb: "FFD6E3F0" } }
+    : undefined;
+  for (let col = 2; col <= 7; col++) {
+    const cell = ws.getCell(row, col);
+    cell.border = THIN_BORDER;
+    if (fill) cell.fill = fill;
+  }
 }
 
 function moneyValue(cell: ExcelJS.Cell, value: number, bold = false): void {

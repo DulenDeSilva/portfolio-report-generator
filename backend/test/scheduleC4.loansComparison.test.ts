@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { money } from "../src/core/money.js";
 import type { Holding, MasterPortfolio } from "../src/core/types.js";
@@ -74,6 +75,17 @@ describe("Schedule C4 loans to members comparison", () => {
     const xlsx = await renderScheduleC4ExcelBuffer(report);
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     expect(xlsx.length).toBeGreaterThan(100);
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsx);
+    const sheet = wb.getWorksheet("Period wise")!;
+    expect(sheet.getCell(1, 1).value).toBe("The Mercantile Service Provident Society");
+    expect(sheet.getCell(1, 6).value).toBe("Schedule - B (4)");
+    expect(sheet.getCell(2, 1).value).toBe("Total Investments as at 15th June 2026 - Period wise");
+    expect(sheet.getCell(5, 3).border?.left?.style).toBe("thin");
+    const labels = sheet.getColumn(2).values.map((value) => String(value ?? ""));
+    expect(labels).toContain("Loans to Members");
+    expect(labels).toContain("Increase");
   });
 
   it("prints the comparison as whole rupees", async () => {

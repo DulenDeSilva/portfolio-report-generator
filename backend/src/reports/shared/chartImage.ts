@@ -636,7 +636,7 @@ export function periodWiseMaturityBarChartPng(
 
   years.forEach((y, i) => {
     // Leave room above every bar so value labels never sit on dark fill.
-    const labelHeadroom = 18;
+    const labelHeadroom = 28;
     const barH = (y.total / yMax) * (plotH - labelHeadroom);
     const bx = plotX + gap + i * (barW + gap);
     const by = plotY + plotH - barH;
@@ -653,10 +653,14 @@ export function periodWiseMaturityBarChartPng(
       ctx.fillRect(bx, by, barW, barH);
     }
 
-    const valueLabel = formatCompactChartMoney(y.total);
-    drawFittedCenteredText(ctx, valueLabel, bx + barW / 2, by - 3, Math.max(barW + 18, 42), {
-      maxSize: 9,
-      minSize: 6.5,
+    const slotW = Math.max(barW + gap - 2, 18);
+    const longLabel = formatCompactChartMoney(y.total);
+    ctx.font = canvasFont(7);
+    const valueLabel = ctx.measureText(longLabel).width <= slotW ? longLabel : formatBillionsLabel(y.total);
+    const shortFits = ctx.measureText(valueLabel).width <= slotW;
+    drawFittedCenteredText(ctx, valueLabel, bx + barW / 2, by - 3 - (shortFits || i % 2 === 0 ? 0 : 11), slotW, {
+      maxSize: 8,
+      minSize: 6,
       baseline: "bottom",
       fontFamily: canvasFontFamily(),
     });
@@ -808,10 +812,14 @@ function formatChartMoney(n: number): string {
 
 /** Compact bar labels aligned with the billions axis (e.g. 9.79 Bn, 0.25 Bn). */
 function formatCompactChartMoney(n: number): string {
-  return `${(n / 1_000_000_000).toLocaleString("en-US", {
+  return `${formatBillionsLabel(n)} Bn`;
+}
+
+function formatBillionsLabel(n: number): string {
+  return (n / 1_000_000_000).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })} Bn`;
+  });
 }
 
 /** Y-axis ticks in billions for the period-wise chart. */
